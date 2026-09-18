@@ -33,6 +33,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
   late bool _sound = _initial.soundAlarm;
   late bool _alarmRepeat = _initial.alarmRepeat;
   late bool _unreachable = _initial.unreachableAlerts;
+  late String _theme = _initial.themeMode;
   String? _testResult;
   bool _testing = false;
 
@@ -63,6 +64,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
         alarmRepeatSeconds:
             _int(_alarmEvery, _initial.alarmRepeatSeconds, min: 10),
         unreachableAlerts: _unreachable,
+        themeMode: _theme,
       );
 
   int _int(TextEditingController c, int fallback, {required int min}) {
@@ -106,6 +108,19 @@ class _SettingsDialogState extends State<SettingsDialog> {
                 Expanded(child: _field(_timeout, 'Request timeout (seconds)')),
               ]),
               _field(_cooldown, 'Repeat alert after (minutes, unless a rule overrides)'),
+              const Divider(height: 24),
+              _heading('Appearance'),
+              DropdownButtonFormField<String>(
+                initialValue: _theme,
+                decoration: const InputDecoration(labelText: 'Theme', isDense: true),
+                items: const [
+                  DropdownMenuItem(value: 'system', child: Text('Follow system')),
+                  DropdownMenuItem(value: 'light', child: Text('Light')),
+                  DropdownMenuItem(value: 'dark', child: Text('Dark')),
+                ],
+                onChanged: (v) => setState(() => _theme = v ?? _theme),
+              ),
+              const SizedBox(height: 12),
               const Divider(height: 24),
               _heading('Page scope'),
               _field(_titleFilter, 'Table headings to read (comma-separated, any may match)'),

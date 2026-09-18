@@ -11,11 +11,11 @@ pad = int(S * 100 / 1024)  # Apple grid: 824/1024 squircle inside 1024 canvas
 box = (pad, pad, S - pad, S - pad)
 radius = int((S - 2 * pad) * 0.2237)
 
-TEAL_TOP = (18, 128, 122)
-TEAL_BOTTOM = (7, 78, 84)
+# Monochrome: near-black tile, white mark. Reads on light and dark desktops.
+TILE_TOP = (46, 46, 48)
+TILE_BOTTOM = (10, 10, 12)
 LINE = (255, 255, 255)
-CORAL = (255, 96, 84)
-CORAL_DARK = (196, 48, 40)
+EDGE = (255, 255, 255, 46)   # hairline so the tile has an edge on dark backgrounds
 
 
 def vertical_gradient(size, top, bottom):
@@ -39,7 +39,7 @@ shadow = shadow.filter(ImageFilter.GaussianBlur(S // 110))
 img.alpha_composite(shadow)
 
 # Gradient tile clipped to a squircle-ish rounded rectangle.
-tile = vertical_gradient((S, S), TEAL_TOP, TEAL_BOTTOM).convert("RGBA")
+tile = vertical_gradient((S, S), TILE_TOP, TILE_BOTTOM).convert("RGBA")
 mask = Image.new("L", (S, S), 0)
 ImageDraw.Draw(mask).rounded_rectangle(box, radius=radius, fill=255)
 tile.putalpha(mask)
@@ -48,7 +48,7 @@ img.alpha_composite(tile)
 # Faint upper highlight for depth: a wide, blurred lighter band near the top.
 hl = Image.new("RGBA", (S, S), (0, 0, 0, 0))
 ImageDraw.Draw(hl).ellipse(
-    (box[0] - S // 6, box[1] - S // 3, box[2] + S // 6, box[1] + S // 3), fill=(255, 255, 255, 26)
+    (box[0] - S // 6, box[1] - S // 3, box[2] + S // 6, box[1] + S // 3), fill=(255, 255, 255, 18)
 )
 hl = hl.filter(ImageFilter.GaussianBlur(S // 22))
 # Keep the blurred highlight only inside the tile: alpha = blurred alpha AND tile mask.
@@ -74,13 +74,15 @@ draw.line(pts, fill=LINE, width=w, joint="curve")
 for p in (pts[0],):
     draw.ellipse((p[0] - w / 2, p[1] - w / 2, p[0] + w / 2, p[1] + w / 2), fill=LINE)
 
-# Terminal dot: the flatline event. Ring in white so it separates from teal.
-dot_r = int(S * 0.072)
+# Terminal dot: the flatline event.
+dot_r = int(S * 0.082)
 dx, dy = pts[-1][0] + dot_r * 0.55, cy
-draw.ellipse((dx - dot_r - w * 0.42, dy - dot_r - w * 0.42, dx + dot_r + w * 0.42, dy + dot_r + w * 0.42), fill=LINE)
-draw.ellipse((dx - dot_r, dy - dot_r, dx + dot_r, dy + dot_r), fill=CORAL)
-# small specular on the dot
-draw.ellipse((dx - dot_r * 0.55, dy - dot_r * 0.62, dx - dot_r * 0.05, dy - dot_r * 0.18), fill=(255, 190, 182))
+draw.ellipse((dx - dot_r, dy - dot_r, dx + dot_r, dy + dot_r), fill=LINE)
+
+# Hairline edge inside the tile so it does not merge with a dark desktop.
+edge = Image.new("RGBA", (S, S), (0, 0, 0, 0))
+ImageDraw.Draw(edge).rounded_rectangle(box, radius=radius, outline=EDGE, width=int(S * 0.006))
+img.alpha_composite(edge)
 
 master = img.resize((1024, 1024), Image.LANCZOS)
 master.save("tools/icon_master_1024.png")

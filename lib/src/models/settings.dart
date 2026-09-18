@@ -18,6 +18,7 @@ class Settings {
     this.alarmRepeat = true,
     this.alarmRepeatSeconds = 60,
     this.unreachableAlerts = true,
+    this.themeMode = 'system',
   });
 
   final String monitorUrl;
@@ -49,6 +50,9 @@ class Settings {
   /// Notify / post to Teams when the page cannot be fetched.
   final bool unreachableAlerts;
 
+  /// 'system', 'light', or 'dark'.
+  final String themeMode;
+
   Duration get pollInterval => Duration(seconds: pollIntervalSeconds);
   Duration get requestTimeout => Duration(seconds: requestTimeoutSeconds);
   Duration get cooldown => Duration(minutes: cooldownMinutes);
@@ -69,6 +73,7 @@ class Settings {
     bool? alarmRepeat,
     int? alarmRepeatSeconds,
     bool? unreachableAlerts,
+    String? themeMode,
   }) {
     return Settings(
       monitorUrl: monitorUrl ?? this.monitorUrl,
@@ -87,6 +92,7 @@ class Settings {
       alarmRepeat: alarmRepeat ?? this.alarmRepeat,
       alarmRepeatSeconds: alarmRepeatSeconds ?? this.alarmRepeatSeconds,
       unreachableAlerts: unreachableAlerts ?? this.unreachableAlerts,
+      themeMode: themeMode ?? this.themeMode,
     );
   }
 
@@ -105,6 +111,7 @@ class Settings {
         'alarmRepeat': alarmRepeat,
         'alarmRepeatSeconds': alarmRepeatSeconds,
         'unreachableAlerts': unreachableAlerts,
+        'themeMode': themeMode,
       };
 
   static Settings fromMap(Map<String, Object?> map) {
@@ -130,6 +137,11 @@ class Settings {
           map['alarmRepeatSeconds'] as int? ?? d.alarmRepeatSeconds,
       unreachableAlerts:
           map['unreachableAlerts'] as bool? ?? d.unreachableAlerts,
+      themeMode: switch (map['themeMode']) {
+        'light' => 'light',
+        'dark' => 'dark',
+        _ => 'system',
+      },
     );
   }
 

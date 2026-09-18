@@ -30,4 +30,11 @@ void main() {
     expect(Settings.fromMap({'tableTitleFilter': 'Custom'}).tableTitleFilter, 'Custom');
     expect(Settings.fromMap({}).tableTitleFilter, BrokerPageParser.defaultTableTitleFilter);
   });
+
+  test('themeMode defaults to system and rejects unknown values', () {
+    expect(const Settings().themeMode, 'system');
+    expect(Settings.fromMap({'themeMode': 'dark'}).themeMode, 'dark');
+    expect(Settings.fromMap({'themeMode': 'purple'}).themeMode, 'system');
+    expect(const Settings(themeMode: 'light').toMap()['themeMode'], 'light');
+  });
 }
