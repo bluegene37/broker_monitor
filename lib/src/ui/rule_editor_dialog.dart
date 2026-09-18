@@ -1,0 +1,278 @@
+import 'package:flutter/material.dart';
+
+import '../models/broker_row.dart';
+import '../monitor_controller.dart';
+import '../rules/rule.dart';
+
+/// Edits one rule. Pops the edited [Rule] on Save, null on Cancel.
+class RuleEditorDialog extends StatefulWidget {
+  const RuleEditorDialog({
+    required this.rule,
+    required this.controller,
+    this.isNew = false,
+    super.key,
+  });
+
+  final Rule rule;
+  final MonitorController controller;
+  final bool isNew;
+
+  @override
+  State<RuleEditorDialog> createState() => _RuleEditorDialogState();
+}
+
+class _ConditionDraft {
+  _ConditionDraft(Condition c)
+      : field = c.field,
+        op = c.op,
+        value = TextEditingController(text: c.value);
+
+  RuleField field;
+  ConditionOp op;
+  final TextEditingController value;
+
+  Condition build() => Condition(field: field, op: op, value: value.text);
+}
+
+class _RuleEditorDialogState extends State<RuleEditorDialog> {
+  late final _name = TextEditingController(text: widget.rule.name);
+  late final _cooldown = TextEditingController(
+    text: widget.rule.cooldownMinutes?.toString() ?? '',
+  );
+  late RuleKind _kind = widget.rule.kind;
+  late Severity _severity = widget.rule.severity;
+  late bool _desktop = widget.rule.desktop;
+  late bool _sound = widget.rule.sound;
+  late bool _teams = widget.rule.teams;
+  late final List<_ConditionDraft> _conditions = [
+    for (final c in widget.rule.conditions) _ConditionDraft(c),
+  ];
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _cooldown.dispose();
+    for (final c in _conditions) {
+      c.value.dispose();
+    }
+    super.dispose();
+  }
+
+  Rule _draft() => widget.rule.copyWith(
+        name: _name.text.trim(),
+        kind: _kind,
+        severity: _severity,
+        desktop: _desktop,
+        sound: _sound,
+        teams: _teams,
+        conditions: [for (final c in _conditions) c.build()],
+        cooldownMinutes: () {
+          final v = int.tryParse(_cooldown.text.trim());
+          return v == null || v < 1 ? null : v;
+        },
+      );
+
+  void _addCondition() => setState(() {
+        _conditions.add(_ConditionDraft(
+          const Condition(
+            field: RuleField.elapse,
+            op: ConditionOp.lessOrEqual,
+            value: '1',
+          ),
+        ));
+      });
+
+  @override
+  Widget build(BuildContext context) {
+    final draft = _draft();
+    final error = draft.validationError;
+    final isAlert = _kind == RuleKind.alert;
+    final sample = widget.controller.previewRows ?? widget.controller.allRows;
+    final matched = error == null
+        ? widget.controller.rowsMatching(draft)
+        : const <BrokerRow>[];
+    final source = widget.controller.previewName ?? 'the last poll';
+    final titleStyle = Theme.of(context).textTheme.titleSmall;
+
+    return AlertDialog(
+      title: Text(widget.isNew ? 'New rule' : 'Edit rule'),
+      content: SizedBox(
+        width: 680,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: _name,
+                decoration: const InputDecoration(labelText: 'Rule name', isDense: true),
+                onChanged: (_) => setState(() {}),
+              ),
+              const SizedBox(height: 12),
+              Row(children: [
+                Expanded(
+                  child: DropdownButtonFormField<RuleKind>(
+                    initialValue: _kind,
+                    decoration: const InputDecoration(labelText: 'Kind', isDense: true),
+                    items: const [
+                      DropdownMenuItem(value: RuleKind.alert, child: Text('Alert when matched')),
+                      DropdownMenuItem(value: RuleKind.ignore, child: Text('Ignore matched rows')),
+                    ],
+                    onChanged: (v) => setState(() => _kind = v ?? _kind),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: DropdownButtonFormField<Severity>(
+                    initialValue: _severity,
+                    decoration: const InputDecoration(labelText: 'Severity', isDense: true),
+                    items: [
+                      for (final s in Severity.values)
+                        DropdownMenuItem(value: s, child: Text(s.name)),
+                    ],
+                    onChanged: isAlert
+                        ? (v) => setState(() => _severity = v ?? _severity)
+                        : null,
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 16),
+              Text('Conditions (all must match)', style: titleStyle),
+              const SizedBox(height: 4),
+              if (_conditions.isEmpty)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: Text('No conditions: this rule matches every row.'),
+                ),
+              for (var i = 0; i < _conditions.length; i++) _conditionRow(i),
+              TextButton.icon(
+                onPressed: _addCondition,
+                icon: const Icon(Icons.add),
+                label: const Text('Add condition'),
+              ),
+              const Divider(height: 24),
+              if (isAlert) ...[
+                Text('Actions', style: titleStyle),
+                Row(children: [
+                  _check('Desktop notification', _desktop, (v) => _desktop = v),
+                  _check('Sound', _sound, (v) => _sound = v),
+                  _check('Teams', _teams, (v) => _teams = v),
+                ]),
+                TextField(
+                  controller: _cooldown,
+                  decoration: const InputDecoration(
+                    labelText: 'Repeat alert after (minutes, blank = global setting)',
+                    isDense: true,
+                  ),
+                  onChanged: (_) => setState(() {}),
+                ),
+                const Divider(height: 24),
+              ],
+              Text('Test against $source', style: titleStyle),
+              const SizedBox(height: 4),
+              if (error != null)
+                Text(error, style: TextStyle(color: Theme.of(context).colorScheme.error))
+              else if (sample.isEmpty)
+                const Text('Nothing to test yet: poll once or open a preview file.')
+              else ...[
+                Text('Matches ${matched.length} of ${sample.length} rows.'),
+                for (final r in matched.take(20))
+                  Text(
+                    '  ${r.program} on ${r.server}  (${r.tableTitle}, elapse ${r.elapse ?? '?'}, ${r.status})',
+                    style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                  ),
+                if (matched.length > 20) Text('  ... and ${matched.length - 20} more'),
+              ],
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: error == null ? () => Navigator.of(context).pop(draft) : null,
+          child: const Text('Save'),
+        ),
+      ],
+    );
+  }
+
+  Widget _check(String label, bool value, void Function(bool) set) => Expanded(
+        child: CheckboxListTile(
+          contentPadding: EdgeInsets.zero,
+          dense: true,
+          controlAffinity: ListTileControlAffinity.leading,
+          title: Text(label),
+          value: value,
+          onChanged: (v) => setState(() => set(v ?? false)),
+        ),
+      );
+
+  Widget _conditionRow(int i) {
+    final c = _conditions[i];
+    final needsValue = c.op != ConditionOp.isEmpty;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(children: [
+        SizedBox(
+          width: 130,
+          child: DropdownButtonFormField<RuleField>(
+            initialValue: c.field,
+            isExpanded: true,
+            decoration: const InputDecoration(isDense: true),
+            items: [
+              for (final f in RuleField.values)
+                DropdownMenuItem(
+                  value: f,
+                  child: Text(f.label, overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            onChanged: (f) => setState(() {
+              if (f == null) return;
+              c.field = f;
+              if (c.op.numeric != f.isNumeric) c.op = ConditionOp.forField(f).first;
+            }),
+          ),
+        ),
+        const SizedBox(width: 8),
+        SizedBox(
+          width: 220,
+          child: DropdownButtonFormField<ConditionOp>(
+            key: ValueKey('$i-${c.field.name}'),
+            initialValue: c.op,
+            isExpanded: true,
+            decoration: const InputDecoration(isDense: true),
+            items: [
+              for (final o in ConditionOp.forField(c.field))
+                DropdownMenuItem(
+                  value: o,
+                  child: Text(o.label, overflow: TextOverflow.ellipsis),
+                ),
+            ],
+            onChanged: (o) => setState(() => c.op = o ?? c.op),
+          ),
+        ),
+        const SizedBox(width: 8),
+        Expanded(
+          child: needsValue
+              ? TextField(
+                  controller: c.value,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: c.field.isNumeric ? 'number' : 'text',
+                  ),
+                  onChanged: (_) => setState(() {}),
+                )
+              : const SizedBox.shrink(),
+        ),
+        IconButton(
+          tooltip: 'Remove condition',
+          icon: const Icon(Icons.close),
+          onPressed: () => setState(() => _conditions.removeAt(i).value.dispose()),
+        ),
+      ]),
+    );
+  }
+}

@@ -1,0 +1,149 @@
+import '../parser/broker_page_parser.dart';
+
+/// User-editable configuration, persisted with shared_preferences.
+/// What counts as a failure lives in the rule set, not here.
+class Settings {
+  const Settings({
+    this.monitorUrl = 'http://brokermonitor.enets.local/',
+    this.pollIntervalSeconds = 60,
+    this.requestTimeoutSeconds = 90,
+    this.tableTitleFilter = BrokerPageParser.defaultTableTitleFilter,
+    this.tableIndexes = const <int>{},
+    this.cooldownMinutes = 15,
+    this.desktopNotifications = true,
+    this.teamsEnabled = false,
+    this.teamsWebhookUrl = '',
+    this.unreachableAfterFailures = 3,
+    this.soundAlarm = true,
+    this.alarmRepeat = true,
+    this.alarmRepeatSeconds = 60,
+    this.unreachableAlerts = true,
+  });
+
+  final String monitorUrl;
+  final int pollIntervalSeconds;
+  final int requestTimeoutSeconds;
+
+  /// Comma-separated, case-insensitive heading substrings; a table is read
+  /// when its heading contains any of them. Empty = all tables with elapse.
+  final String tableTitleFilter;
+
+  /// Zero-based indexes of tables to watch. Empty = all tables that match
+  /// [tableTitleFilter] and have an elapse column.
+  final Set<int> tableIndexes;
+
+  /// Global re-alert interval; a rule can override it.
+  final int cooldownMinutes;
+  final bool desktopNotifications;
+  final bool teamsEnabled;
+  final String teamsWebhookUrl;
+  final int unreachableAfterFailures;
+
+  /// Master switch for the audible alarm.
+  final bool soundAlarm;
+
+  /// Replay the alarm for critical rules until acknowledged.
+  final bool alarmRepeat;
+  final int alarmRepeatSeconds;
+
+  /// Notify / post to Teams when the page cannot be fetched.
+  final bool unreachableAlerts;
+
+  Duration get pollInterval => Duration(seconds: pollIntervalSeconds);
+  Duration get requestTimeout => Duration(seconds: requestTimeoutSeconds);
+  Duration get cooldown => Duration(minutes: cooldownMinutes);
+  Duration get alarmRepeatEvery => Duration(seconds: alarmRepeatSeconds);
+
+  Settings copyWith({
+    String? monitorUrl,
+    int? pollIntervalSeconds,
+    int? requestTimeoutSeconds,
+    String? tableTitleFilter,
+    Set<int>? tableIndexes,
+    int? cooldownMinutes,
+    bool? desktopNotifications,
+    bool? teamsEnabled,
+    String? teamsWebhookUrl,
+    int? unreachableAfterFailures,
+    bool? soundAlarm,
+    bool? alarmRepeat,
+    int? alarmRepeatSeconds,
+    bool? unreachableAlerts,
+  }) {
+    return Settings(
+      monitorUrl: monitorUrl ?? this.monitorUrl,
+      pollIntervalSeconds: pollIntervalSeconds ?? this.pollIntervalSeconds,
+      requestTimeoutSeconds:
+          requestTimeoutSeconds ?? this.requestTimeoutSeconds,
+      tableTitleFilter: tableTitleFilter ?? this.tableTitleFilter,
+      tableIndexes: tableIndexes ?? this.tableIndexes,
+      cooldownMinutes: cooldownMinutes ?? this.cooldownMinutes,
+      desktopNotifications: desktopNotifications ?? this.desktopNotifications,
+      teamsEnabled: teamsEnabled ?? this.teamsEnabled,
+      teamsWebhookUrl: teamsWebhookUrl ?? this.teamsWebhookUrl,
+      unreachableAfterFailures:
+          unreachableAfterFailures ?? this.unreachableAfterFailures,
+      soundAlarm: soundAlarm ?? this.soundAlarm,
+      alarmRepeat: alarmRepeat ?? this.alarmRepeat,
+      alarmRepeatSeconds: alarmRepeatSeconds ?? this.alarmRepeatSeconds,
+      unreachableAlerts: unreachableAlerts ?? this.unreachableAlerts,
+    );
+  }
+
+  Map<String, Object> toMap() => {
+        'monitorUrl': monitorUrl,
+        'pollIntervalSeconds': pollIntervalSeconds,
+        'requestTimeoutSeconds': requestTimeoutSeconds,
+        'tableTitleFilter': tableTitleFilter,
+        'tableIndexes': tableIndexes.join(','),
+        'cooldownMinutes': cooldownMinutes,
+        'desktopNotifications': desktopNotifications,
+        'teamsEnabled': teamsEnabled,
+        'teamsWebhookUrl': teamsWebhookUrl,
+        'unreachableAfterFailures': unreachableAfterFailures,
+        'soundAlarm': soundAlarm,
+        'alarmRepeat': alarmRepeat,
+        'alarmRepeatSeconds': alarmRepeatSeconds,
+        'unreachableAlerts': unreachableAlerts,
+      };
+
+  static Settings fromMap(Map<String, Object?> map) {
+    const d = Settings();
+    return Settings(
+      monitorUrl: map['monitorUrl'] as String? ?? d.monitorUrl,
+      pollIntervalSeconds:
+          map['pollIntervalSeconds'] as int? ?? d.pollIntervalSeconds,
+      requestTimeoutSeconds:
+          map['requestTimeoutSeconds'] as int? ?? d.requestTimeoutSeconds,
+      tableTitleFilter: _upgradeFilter(map['tableTitleFilter'] as String?),
+      tableIndexes: parseIndexes(map['tableIndexes'] as String? ?? ''),
+      cooldownMinutes: map['cooldownMinutes'] as int? ?? d.cooldownMinutes,
+      desktopNotifications:
+          map['desktopNotifications'] as bool? ?? d.desktopNotifications,
+      teamsEnabled: map['teamsEnabled'] as bool? ?? d.teamsEnabled,
+      teamsWebhookUrl: map['teamsWebhookUrl'] as String? ?? d.teamsWebhookUrl,
+      unreachableAfterFailures: map['unreachableAfterFailures'] as int? ??
+          d.unreachableAfterFailures,
+      soundAlarm: map['soundAlarm'] as bool? ?? d.soundAlarm,
+      alarmRepeat: map['alarmRepeat'] as bool? ?? d.alarmRepeat,
+      alarmRepeatSeconds:
+          map['alarmRepeatSeconds'] as int? ?? d.alarmRepeatSeconds,
+      unreachableAlerts:
+          map['unreachableAlerts'] as bool? ?? d.unreachableAlerts,
+    );
+  }
+
+  /// Versions before the rules update stored the single word "failed";
+  /// upgrade it to the explicit two-table default.
+  static String _upgradeFilter(String? stored) =>
+      stored == null || stored.trim().toLowerCase() == 'failed'
+          ? BrokerPageParser.defaultTableTitleFilter
+          : stored;
+
+  /// Parses "0, 1,3" into {0, 1, 3}. Ignores anything that is not a number.
+  static Set<int> parseIndexes(String text) => text
+      .split(RegExp(r'[,\s]+'))
+      .map((s) => int.tryParse(s.trim()))
+      .whereType<int>()
+      .toSet();
+}

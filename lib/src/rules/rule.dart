@@ -1,0 +1,213 @@
+import 'dart:math';
+
+enum RuleKind { alert, ignore }
+
+enum Severity { critical, warning, info }
+
+enum RuleField {
+  table('Table'),
+  app('App'),
+  program('Program'),
+  server('Server'),
+  time('Time'),
+  status('Status'),
+  elapse('Elapse');
+
+  const RuleField(this.label);
+
+  final String label;
+
+  bool get isNumeric => this == RuleField.elapse;
+}
+
+enum ConditionOp {
+  contains('contains', false),
+  notContains('does not contain', false),
+  equals('equals', false),
+  notEquals('does not equal', false),
+  startsWith('starts with', false),
+  regex('matches regex', false),
+  lessOrEqual('is at or below', true),
+  less('is below', true),
+  equalTo('is exactly', true),
+  greaterOrEqual('is at or above', true),
+  greater('is above', true),
+  isEmpty('is empty / not a number', true);
+
+  const ConditionOp(this.label, this.numeric);
+
+  final String label;
+  final bool numeric;
+
+  /// Operators that make sense for [field].
+  static List<ConditionOp> forField(RuleField field) =>
+      values.where((o) => o.numeric == field.isNumeric).toList();
+}
+
+/// One field/operator/value test. All conditions of a rule must match.
+class Condition {
+  const Condition({required this.field, required this.op, this.value = ''});
+
+  final RuleField field;
+  final ConditionOp op;
+  final String value;
+
+  Condition copyWith({RuleField? field, ConditionOp? op, String? value}) =>
+      Condition(field: field ?? this.field, op: op ?? this.op, value: value ?? this.value);
+
+  String describe() {
+    if (op == ConditionOp.isEmpty) return '${field.label} ${op.label}';
+    final shown = field.isNumeric ? value.trim() : "'$value'";
+    return '${field.label} ${op.label} $shown';
+  }
+
+  /// Null when the condition can be evaluated, else a short reason.
+  String? get validationError {
+    if (op.numeric != field.isNumeric) return 'operator does not fit field';
+    if (op == ConditionOp.isEmpty) return null;
+    if (field.isNumeric) {
+      return int.tryParse(value.trim()) == null ? 'needs a number' : null;
+    }
+    if (op == ConditionOp.regex) {
+      try {
+        RegExp(value);
+      } on FormatException catch (e) {
+        return 'bad regex: ${e.message}';
+      }
+    }
+    return null;
+  }
+
+  Map<String, Object?> toJson() => {'field': field.name, 'op': op.name, 'value': value};
+
+  static Condition fromJson(Map<String, Object?> json) => Condition(
+        field: _enumByName(RuleField.values, json['field'], 'field'),
+        op: _enumByName(ConditionOp.values, json['op'], 'op'),
+        value: json['value'] as String? ?? '',
+      );
+}
+
+class Rule {
+  const Rule({
+    required this.id,
+    required this.name,
+    this.enabled = true,
+    this.kind = RuleKind.alert,
+    this.conditions = const [],
+    this.severity = Severity.critical,
+    this.desktop = true,
+    this.sound = true,
+    this.teams = true,
+    this.cooldownMinutes,
+  });
+
+  final String id;
+  final String name;
+  final bool enabled;
+  final RuleKind kind;
+  final List<Condition> conditions;
+  final Severity severity;
+  final bool desktop;
+  final bool sound;
+  final bool teams;
+
+  /// Null means "use the global cooldown".
+  final int? cooldownMinutes;
+
+  Duration? get cooldown =>
+      cooldownMinutes == null ? null : Duration(minutes: cooldownMinutes!);
+
+  String get summary =>
+      conditions.isEmpty ? 'every row' : conditions.map((c) => c.describe()).join(' AND ');
+
+  String? get validationError {
+    if (name.trim().isEmpty) return 'name is empty';
+    for (var i = 0; i < conditions.length; i++) {
+      final e = conditions[i].validationError;
+      if (e != null) return 'condition ${i + 1}: $e';
+    }
+    return null;
+  }
+
+  bool get isValid => validationError == null;
+
+  static final _random = Random();
+
+  static String newId() =>
+      '${DateTime.now().microsecondsSinceEpoch.toRadixString(36)}'
+      '${_random.nextInt(1 << 30).toRadixString(36)}';
+
+  /// [cooldownMinutes] is a function so the value can be cleared:
+  /// `() => 5` sets it, `() => null` clears it, omit to keep.
+  Rule copyWith({
+    String? id,
+    String? name,
+    bool? enabled,
+    RuleKind? kind,
+    List<Condition>? conditions,
+    Severity? severity,
+    bool? desktop,
+    bool? sound,
+    bool? teams,
+    int? Function()? cooldownMinutes,
+  }) {
+    return Rule(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      enabled: enabled ?? this.enabled,
+      kind: kind ?? this.kind,
+      conditions: conditions ?? this.conditions,
+      severity: severity ?? this.severity,
+      desktop: desktop ?? this.desktop,
+      sound: sound ?? this.sound,
+      teams: teams ?? this.teams,
+      cooldownMinutes: cooldownMinutes == null ? this.cooldownMinutes : cooldownMinutes(),
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+        'id': id,
+        'name': name,
+        'enabled': enabled,
+        'kind': kind.name,
+        'conditions': [for (final c in conditions) c.toJson()],
+        'severity': severity.name,
+        'desktop': desktop,
+        'sound': sound,
+        'teams': teams,
+        'cooldownMinutes': cooldownMinutes,
+      };
+
+  /// Throws [FormatException] on missing id or unknown enum names.
+  static Rule fromJson(Map<String, Object?> json) {
+    final id = json['id'];
+    if (id is! String || id.isEmpty) throw const FormatException('rule has no id');
+    final rawConditions = json['conditions'];
+    final conditions = <Condition>[];
+    if (rawConditions is List) {
+      for (final c in rawConditions) {
+        if (c is! Map) throw const FormatException('condition is not an object');
+        conditions.add(Condition.fromJson(c.cast<String, Object?>()));
+      }
+    }
+    return Rule(
+      id: id,
+      name: json['name'] as String? ?? '',
+      enabled: json['enabled'] as bool? ?? true,
+      kind: _enumByName(RuleKind.values, json['kind'] ?? 'alert', 'kind'),
+      conditions: conditions,
+      severity: _enumByName(Severity.values, json['severity'] ?? 'critical', 'severity'),
+      desktop: json['desktop'] as bool? ?? true,
+      sound: json['sound'] as bool? ?? true,
+      teams: json['teams'] as bool? ?? true,
+      cooldownMinutes: json['cooldownMinutes'] as int?,
+    );
+  }
+}
+
+T _enumByName<T extends Enum>(List<T> values, Object? name, String what) {
+  for (final v in values) {
+    if (v.name == name) return v;
+  }
+  throw FormatException('unknown $what "$name"');
+}

@@ -1,0 +1,100 @@
+import 'dart:convert';
+
+import 'package:broker_monitor/src/rules/rule.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  const failedTable = Condition(field: RuleField.table, op: ConditionOp.contains, value: 'failed');
+  const lowElapse = Condition(field: RuleField.elapse, op: ConditionOp.lessOrEqual, value: '1');
+
+  group('Condition', () {
+    test('describes itself in words', () {
+      expect(failedTable.describe(), "Table contains 'failed'");
+      expect(lowElapse.describe(), 'Elapse is at or below 1');
+      expect(
+        const Condition(field: RuleField.elapse, op: ConditionOp.isEmpty).describe(),
+        'Elapse is empty / not a number',
+      );
+    });
+
+    test('validates numeric values, regexes, and operator/field fit', () {
+      expect(lowElapse.validationError, isNull);
+      expect(
+        const Condition(field: RuleField.elapse, op: ConditionOp.less, value: 'abc').validationError,
+        'needs a number',
+      );
+      expect(
+        const Condition(field: RuleField.server, op: ConditionOp.regex, value: '(').validationError,
+        startsWith('bad regex'),
+      );
+      expect(
+        const Condition(field: RuleField.server, op: ConditionOp.regex, value: r'WEB\d+').validationError,
+        isNull,
+      );
+      expect(
+        const Condition(field: RuleField.server, op: ConditionOp.lessOrEqual, value: '1').validationError,
+        'operator does not fit field',
+      );
+    });
+
+    test('operators are split by field type', () {
+      expect(ConditionOp.forField(RuleField.elapse), everyElement((ConditionOp o) => o.numeric));
+      expect(ConditionOp.forField(RuleField.app), everyElement((ConditionOp o) => !o.numeric));
+    });
+  });
+
+  group('Rule', () {
+    final rule = Rule(
+      id: 'r1',
+      name: 'Failed broker',
+      conditions: const [failedTable, lowElapse],
+      cooldownMinutes: 5,
+    );
+
+    test('round-trips through JSON', () {
+      final json = jsonDecode(jsonEncode(rule.toJson())) as Map<String, Object?>;
+      final back = Rule.fromJson(json);
+      expect(back.id, 'r1');
+      expect(back.name, 'Failed broker');
+      expect(back.enabled, isTrue);
+      expect(back.kind, RuleKind.alert);
+      expect(back.severity, Severity.critical);
+      expect(back.conditions.length, 2);
+      expect(back.conditions[1].op, ConditionOp.lessOrEqual);
+      expect(back.desktop && back.sound && back.teams, isTrue);
+      expect(back.cooldownMinutes, 5);
+      expect(back.cooldown, const Duration(minutes: 5));
+    });
+
+    test('fromJson ignores unknown keys and rejects unknown enum names', () {
+      final json = {...rule.toJson(), 'extra': 1};
+      expect(Rule.fromJson(json).id, 'r1');
+      expect(
+        () => Rule.fromJson({...rule.toJson(), 'kind': 'bogus'}),
+        throwsFormatException,
+      );
+      expect(() => Rule.fromJson({'name': 'x'}), throwsFormatException, reason: 'id is required');
+    });
+
+    test('summary joins conditions with AND', () {
+      expect(rule.summary, "Table contains 'failed' AND Elapse is at or below 1");
+      expect(rule.copyWith(conditions: const []).summary, 'every row');
+    });
+
+    test('validationError reports the first problem', () {
+      expect(rule.validationError, isNull);
+      expect(rule.copyWith(name: ' ').validationError, 'name is empty');
+      final bad = rule.copyWith(conditions: const [
+        failedTable,
+        Condition(field: RuleField.app, op: ConditionOp.regex, value: '['),
+      ]);
+      expect(bad.validationError, startsWith('condition 2: bad regex'));
+      expect(bad.isValid, isFalse);
+    });
+
+    test('newId is unique enough', () {
+      final ids = {for (var i = 0; i < 100; i++) Rule.newId()};
+      expect(ids.length, 100);
+    });
+  });
+}
