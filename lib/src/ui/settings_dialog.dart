@@ -34,6 +34,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
   late bool _alarmRepeat = _initial.alarmRepeat;
   late bool _unreachable = _initial.unreachableAlerts;
   late String _theme = _initial.themeMode;
+  late bool _repeatOngoing = _initial.repeatOngoingAlerts;
   String? _testResult;
   bool _testing = false;
 
@@ -65,6 +66,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
             _int(_alarmEvery, _initial.alarmRepeatSeconds, min: 10),
         unreachableAlerts: _unreachable,
         themeMode: _theme,
+        repeatOngoingAlerts: _repeatOngoing,
       );
 
   int _int(TextEditingController c, int fallback, {required int min}) {
@@ -107,7 +109,17 @@ class _SettingsDialogState extends State<SettingsDialog> {
                 const SizedBox(width: 12),
                 Expanded(child: _field(_timeout, 'Request timeout (seconds)')),
               ]),
-              _field(_cooldown, 'Repeat alert after (minutes, unless a rule overrides)'),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Repeat alerts for ongoing failures'),
+                subtitle: const Text(
+                  'Off: a failure alerts once and stays quiet until it recovers and fails again.',
+                ),
+                value: _repeatOngoing,
+                onChanged: (v) => setState(() => _repeatOngoing = v),
+              ),
+              if (_repeatOngoing)
+                _field(_cooldown, 'Repeat after (minutes, unless a rule overrides)'),
               const Divider(height: 24),
               _heading('Appearance'),
               DropdownButtonFormField<String>(

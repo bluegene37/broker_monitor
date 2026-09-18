@@ -25,6 +25,28 @@ class BrokerRow {
   /// Identity used to decide whether two polls saw the same broker.
   String get key => '$tableIndex|$app|$program|$server';
 
+  Map<String, Object?> toJson() => {
+        'tableIndex': tableIndex,
+        'tableTitle': tableTitle,
+        'app': app,
+        'program': program,
+        'server': server,
+        'time': time,
+        'elapse': elapse,
+        'status': status,
+      };
+
+  static BrokerRow fromJson(Map<String, Object?> json) => BrokerRow(
+        tableIndex: json['tableIndex'] as int? ?? 0,
+        tableTitle: json['tableTitle'] as String? ?? '',
+        app: json['app'] as String? ?? '',
+        program: json['program'] as String? ?? '',
+        server: json['server'] as String? ?? '',
+        time: json['time'] as String? ?? '',
+        elapse: json['elapse'] as int?,
+        status: json['status'] as String? ?? '',
+      );
+
   @override
   String toString() =>
       '$program on $server (app $app, elapse ${elapse ?? '?'}, $status)';

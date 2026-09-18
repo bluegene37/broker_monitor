@@ -19,6 +19,7 @@ class Settings {
     this.alarmRepeatSeconds = 60,
     this.unreachableAlerts = true,
     this.themeMode = 'system',
+    this.repeatOngoingAlerts = false,
   });
 
   final String monitorUrl;
@@ -53,6 +54,10 @@ class Settings {
   /// 'system', 'light', or 'dark'.
   final String themeMode;
 
+  /// Off (default): a failure alerts once. On: it alerts again after the
+  /// cooldown for as long as it stays on the page.
+  final bool repeatOngoingAlerts;
+
   Duration get pollInterval => Duration(seconds: pollIntervalSeconds);
   Duration get requestTimeout => Duration(seconds: requestTimeoutSeconds);
   Duration get cooldown => Duration(minutes: cooldownMinutes);
@@ -74,6 +79,7 @@ class Settings {
     int? alarmRepeatSeconds,
     bool? unreachableAlerts,
     String? themeMode,
+    bool? repeatOngoingAlerts,
   }) {
     return Settings(
       monitorUrl: monitorUrl ?? this.monitorUrl,
@@ -93,6 +99,7 @@ class Settings {
       alarmRepeatSeconds: alarmRepeatSeconds ?? this.alarmRepeatSeconds,
       unreachableAlerts: unreachableAlerts ?? this.unreachableAlerts,
       themeMode: themeMode ?? this.themeMode,
+      repeatOngoingAlerts: repeatOngoingAlerts ?? this.repeatOngoingAlerts,
     );
   }
 
@@ -112,6 +119,7 @@ class Settings {
         'alarmRepeatSeconds': alarmRepeatSeconds,
         'unreachableAlerts': unreachableAlerts,
         'themeMode': themeMode,
+        'repeatOngoingAlerts': repeatOngoingAlerts,
       };
 
   static Settings fromMap(Map<String, Object?> map) {
@@ -142,6 +150,8 @@ class Settings {
         'dark' => 'dark',
         _ => 'system',
       },
+      repeatOngoingAlerts:
+          map['repeatOngoingAlerts'] as bool? ?? d.repeatOngoingAlerts,
     );
   }
 

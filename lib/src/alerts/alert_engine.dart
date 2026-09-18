@@ -65,11 +65,16 @@ class AlertEngine {
   const AlertEngine({
     required this.cooldown,
     this.unreachableAfter = 3,
+    this.repeatOngoing = true,
   });
 
   /// Global cooldown; a rule's own `cooldownMinutes` overrides it.
   final Duration cooldown;
   final int unreachableAfter;
+
+  /// When false an ongoing failure alerts once and never again until it
+  /// recovers and fails afresh. The cooldown is then unused for rows.
+  final bool repeatOngoing;
 
   AlertResult onPoll(AlertState prev, List<RuleMatch> matches, DateTime now) {
     final events = <AlertEvent>[];
@@ -84,7 +89,8 @@ class AlertEngine {
       if (!prev.active.containsKey(m.key) || last == null) {
         fresh.add(m);
         nextAlerted[m.key] = now;
-      } else if (now.difference(last) >= (m.rule.cooldown ?? cooldown)) {
+      } else if (repeatOngoing &&
+          now.difference(last) >= (m.rule.cooldown ?? cooldown)) {
         stale.add(m);
         nextAlerted[m.key] = now;
       }

@@ -37,4 +37,10 @@ void main() {
     expect(Settings.fromMap({'themeMode': 'purple'}).themeMode, 'system');
     expect(const Settings(themeMode: 'light').toMap()['themeMode'], 'light');
   });
+
+  test('ongoing-failure repeats are off by default and round-trip', () {
+    expect(const Settings().repeatOngoingAlerts, isFalse);
+    expect(Settings.fromMap({'repeatOngoingAlerts': true}).repeatOngoingAlerts, isTrue);
+    expect(const Settings(repeatOngoingAlerts: true).toMap()['repeatOngoingAlerts'], isTrue);
+  });
 }

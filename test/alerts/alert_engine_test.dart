@@ -48,6 +48,20 @@ void main() {
       expect(r.events, isEmpty, reason: 'cooldown restarts after re-alert');
     });
 
+    test('with repeatOngoing off an ongoing failure never re-alerts', () {
+      const quiet = AlertEngine(cooldown: Duration(minutes: 15), repeatOngoing: false);
+      var r = quiet.onPoll(const AlertState(), [match('A')], t0);
+      expect(r.events.single.kind, AlertKind.newFailure);
+      r = quiet.onPoll(r.state, [match('A')], t0.add(const Duration(hours: 3)));
+      expect(r.events, isEmpty);
+      r = quiet.onPoll(r.state, [match('A'), match('B')], t0.add(const Duration(hours: 4)));
+      expect(r.events.single.rows.map((x) => x.program), ['B'], reason: 'new ones still alert');
+      r = quiet.onPoll(r.state, [], t0.add(const Duration(hours: 5)));
+      expect(r.events.single.kind, AlertKind.recovered);
+      r = quiet.onPoll(r.state, [match('A')], t0.add(const Duration(hours: 6)));
+      expect(r.events.single.kind, AlertKind.newFailure, reason: 'fails afresh after recovery');
+    });
+
     test('a rule-level cooldown overrides the global one', () {
       var r = engine.onPoll(const AlertState(), [match('A', rule: timeoutRule)], t0);
       r = engine.onPoll(r.state, [match('A', rule: timeoutRule)], t0.add(const Duration(minutes: 2)));

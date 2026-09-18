@@ -6,6 +6,7 @@ import 'package:http/http.dart' as http;
 import 'alarm/alarm_scheduler.dart';
 import 'alarm/alarm_service.dart';
 import 'alerts/alert_engine.dart';
+import 'alerts/alert_state_store.dart';
 import 'models/broker_row.dart';
 import 'models/settings.dart';
 import 'notify/desktop_notifier.dart';
@@ -34,12 +35,15 @@ class MonitorController extends ChangeNotifier {
     required this.desktop,
     required this.teams,
     this.alarm,
+    AlertStateStore? alertStateStore,
     PageFetcher? fetcher,
     this.onAlert,
-  }) : _fetch = fetcher ?? httpFetcher;
+  })  : alertStateStore = alertStateStore ?? AlertStateStore(),
+        _fetch = fetcher ?? httpFetcher;
 
   final SettingsStore store;
   final RulesStore rulesStore;
+  final AlertStateStore alertStateStore;
   final DesktopNotifier desktop;
   final TeamsNotifier teams;
 
@@ -91,6 +95,7 @@ class MonitorController extends ChangeNotifier {
     final note = rulesStore.lastLoadNote;
     if (note != null) _log(note);
     _evaluator = RuleEvaluator(rules);
+    await _restoreAlertState();
     notifyListeners();
     start();
     _alarmTimer = Timer.periodic(const Duration(seconds: 5), (_) {
@@ -145,7 +150,24 @@ class MonitorController extends ChangeNotifier {
   AlertEngine get _engine => AlertEngine(
         cooldown: settings.cooldown,
         unreachableAfter: settings.unreachableAfterFailures,
+        repeatOngoing: settings.repeatOngoingAlerts,
       );
+
+  /// Failures alerted before the last shutdown stay silent: they are fed
+  /// back into the engine as already active and into the alarm as
+  /// acknowledged.
+  Future<void> _restoreAlertState() async {
+    final now = DateTime.now();
+    _state = await alertStateStore.load(rules, now);
+    if (_state.active.isEmpty) return;
+    _log('Restored ${_state.active.length} already-alerted failure(s); '
+        'they will not alert again');
+    _alarm.update({
+      for (final m in _state.active.values)
+        if (m.rule.severity == Severity.critical && m.rule.sound) m.key,
+    }, now);
+    _alarm.acknowledge();
+  }
 
   void loadPreview(String name, String html) {
     previewRows = _parser.parse(html);
@@ -179,6 +201,7 @@ class MonitorController extends ChangeNotifier {
       final message = e.toString().replaceFirst('Exception: ', '');
       final result = _engine.onFetchFailure(_state, now, message);
       _state = result.state;
+      await alertStateStore.save(_state);
       lastError = message;
       _log('Fetch failed (${_state.consecutiveFetchFailures}x): $message');
       await _dispatch(result.events, now);
@@ -202,6 +225,7 @@ class MonitorController extends ChangeNotifier {
             : null;
     final result = _engine.onPoll(_state, matches, now);
     _state = result.state;
+    await alertStateStore.save(_state);
     final criticalKeys = {
       for (final m in matches)
         if (m.rule.severity == Severity.critical && m.rule.sound) m.key,

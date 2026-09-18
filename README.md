@@ -33,9 +33,11 @@ know about it.
    an elapse column.
 3. Each row (App, Prog, Server, Time, Ela., Status) is tested against your
    rules. A row that matches an alert rule is a failing broker.
-4. New failures alert immediately. Ongoing failures alert again after a
-   cooldown. When a row disappears from the table, a recovery notice is
-   sent.
+4. New failures alert once. A failure that is still on the page at the
+   next poll stays quiet, and the app remembers what it has alerted across
+   restarts, so old rows are never announced twice. (Settings can turn on
+   a repeat after a cooldown.) When a row disappears from the table, a
+   recovery notice is sent.
 5. If the page cannot be fetched three times in a row, an "unreachable"
    alert is raised so a dead monitor is not mistaken for a quiet one.
 
@@ -186,7 +188,8 @@ plus an **Open monitor** button.
 | Monitor URL | the team's broker monitor page | Change here if the page moves |
 | Poll every | 60 s | Minimum 10 |
 | Request timeout | 90 s | The page is slow; keep this generous |
-| Repeat alert after | 15 min | Global cooldown; a rule can override |
+| Repeat alerts for ongoing failures | off | On: alert again after the cooldown below |
+| Repeat after | 15 min | Only when repeats are on; a rule can override |
 | Table headings to read | Last hour Failed requests, Last hour Failed App In Use requests | Comma-separated, any may match, case-insensitive |
 | Table indexes to watch | blank | Advanced: restrict by table position |
 | Play alarm sound | on | Master switch |
