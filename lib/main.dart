@@ -8,6 +8,7 @@ import 'src/notify/teams_notifier.dart';
 import 'src/rules/rules_store.dart';
 import 'src/settings/settings_store.dart';
 import 'src/tray_service.dart';
+import 'src/ui/app_theme.dart';
 import 'src/ui/home_page.dart';
 import 'src/ui/splash_screen.dart';
 
@@ -86,12 +87,8 @@ class _BrokerMonitorAppState extends State<BrokerMonitorApp> {
           'dark' => ThemeMode.dark,
           _ => ThemeMode.system,
         },
-        theme: ThemeData(colorSchemeSeed: Colors.teal, useMaterial3: true),
-        darkTheme: ThemeData(
-          colorSchemeSeed: Colors.teal,
-          brightness: Brightness.dark,
-          useMaterial3: true,
-        ),
+        theme: AppTheme.lightTheme,
+        darkTheme: AppTheme.darkTheme,
         home: AnimatedSwitcher(
           duration: const Duration(milliseconds: 350),
           child: _splashFinished
