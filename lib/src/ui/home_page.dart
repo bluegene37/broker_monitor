@@ -51,7 +51,24 @@ class _HomePageState extends State<HomePage> {
           length: 2,
           child: Scaffold(
             appBar: AppBar(
-              title: const Text('Broker Monitor'),
+              title: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(6),
+                    child: Image.asset(
+                      'assets/app_icon.png',
+                      width: 24,
+                      height: 24,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) =>
+                          const Icon(Icons.monitor_heart_outlined, size: 24),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  const Text('Broker Monitor'),
+                ],
+              ),
               backgroundColor: hasAlert ? scheme.errorContainer : null,
               bottom: TabBar(
                 tabs: [
@@ -117,6 +134,33 @@ class _HomePageState extends State<HomePage> {
                     builder: (_) => SettingsDialog(controller: c),
                   ),
                   icon: const Icon(Icons.settings_outlined),
+                ),
+                IconButton(
+                  tooltip: 'About Broker Monitor',
+                  onPressed: () => showAboutDialog(
+                    context: context,
+                    applicationName: 'Broker Monitor',
+                    applicationVersion: '1.0.0+1',
+                    applicationIcon: ClipRRect(
+                      borderRadius: BorderRadius.circular(10),
+                      child: Image.asset(
+                        'assets/app_icon.png',
+                        width: 48,
+                        height: 48,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) =>
+                            const Icon(Icons.monitor_heart_outlined, size: 48),
+                      ),
+                    ),
+                    applicationLegalese: '© 2026 local.enets',
+                    children: const [
+                      SizedBox(height: 12),
+                      Text(
+                        'Watches UniPaaS broker monitor pages and client endpoints, evaluating alert rules and raising alarms.',
+                      ),
+                    ],
+                  ),
+                  icon: const Icon(Icons.info_outline),
                 ),
               ],
             ),

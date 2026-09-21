@@ -87,6 +87,9 @@ img.alpha_composite(edge)
 master = img.resize((1024, 1024), Image.LANCZOS)
 master.save("tools/icon_master_1024.png")
 
+# Flutter in-app asset (512x512)
+master.resize((512, 512), Image.LANCZOS).save("assets/app_icon.png")
+
 # macOS asset catalog sizes (filenames already referenced by Contents.json).
 for n in (16, 32, 64, 128, 256, 512, 1024):
     master.resize((n, n), Image.LANCZOS).save(

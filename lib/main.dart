@@ -9,6 +9,7 @@ import 'src/rules/rules_store.dart';
 import 'src/settings/settings_store.dart';
 import 'src/tray_service.dart';
 import 'src/ui/home_page.dart';
+import 'src/ui/splash_screen.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -44,23 +45,43 @@ Future<void> main() async {
   );
   await tray.setup();
 
-  runApp(BrokerMonitorApp(controller: controller));
-  await controller.init();
+  final initFuture = controller.init();
+  runApp(BrokerMonitorApp(controller: controller, initFuture: initFuture));
 }
 
-class BrokerMonitorApp extends StatelessWidget {
-  const BrokerMonitorApp({required this.controller, super.key});
+class BrokerMonitorApp extends StatefulWidget {
+  const BrokerMonitorApp({
+    required this.controller,
+    this.initFuture,
+    this.showSplash = true,
+    super.key,
+  });
 
   final MonitorController controller;
+  final Future<void>? initFuture;
+  final bool showSplash;
+
+  @override
+  State<BrokerMonitorApp> createState() => _BrokerMonitorAppState();
+}
+
+class _BrokerMonitorAppState extends State<BrokerMonitorApp> {
+  late bool _splashFinished;
+
+  @override
+  void initState() {
+    super.initState();
+    _splashFinished = !widget.showSplash;
+  }
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: controller,
+      listenable: widget.controller,
       builder: (context, _) => MaterialApp(
         title: 'Broker Monitor',
         debugShowCheckedModeBanner: false,
-        themeMode: switch (controller.settings.themeMode) {
+        themeMode: switch (widget.controller.settings.themeMode) {
           'light' => ThemeMode.light,
           'dark' => ThemeMode.dark,
           _ => ThemeMode.system,
@@ -71,7 +92,16 @@ class BrokerMonitorApp extends StatelessWidget {
           brightness: Brightness.dark,
           useMaterial3: true,
         ),
-        home: HomePage(controller: controller),
+        home: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 350),
+          child: _splashFinished
+              ? HomePage(key: const ValueKey('home'), controller: widget.controller)
+              : SplashScreen(
+                  key: const ValueKey('splash'),
+                  initializationFuture: widget.initFuture,
+                  onInitialized: () => setState(() => _splashFinished = true),
+                ),
+        ),
       ),
     );
   }

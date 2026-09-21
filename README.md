@@ -52,7 +52,7 @@ the app for the current build, or build it yourself (see
 
 ### macOS
 
-1. Unzip `broker_monitor.app` and drag it into **Applications**.
+1. Open `BrokerMonitor.dmg` (or unzip `Broker Monitor.app`) and drag **Broker Monitor** into **Applications**.
 2. The first launch may be blocked because the app is not notarised.
    Right-click the app, choose **Open**, then confirm in the dialog. You
    only need to do this once.
@@ -61,13 +61,9 @@ the app for the current build, or build it yourself (see
 
 ### Windows
 
-1. Unzip the release folder anywhere, for example
-   `C:\Tools\BrokerMonitor\`. Keep the whole folder together: the `.exe`
-   needs the `data` folder and the DLLs beside it.
-2. Run `broker_monitor.exe`. If SmartScreen warns, choose **More info**,
-   then **Run anyway**.
-3. To start it with Windows, create a shortcut to the `.exe` and drop it in
-   `shell:startup` (paste that into the Explorer address bar).
+1. Run `BrokerMonitorSetup.exe` to install **Broker Monitor** to your system with desktop and start menu shortcuts (or unzip the release folder to `C:\Tools\BrokerMonitor\`).
+2. Run `broker_monitor.exe` (or launch from Start Menu / Desktop). If SmartScreen warns, choose **More info**, then **Run anyway**.
+3. To start it with Windows, check the startup option in the installer or drop a shortcut to the `.exe` into `shell:startup`.
 
 ### Where it lives
 
@@ -241,19 +237,30 @@ Run the analyzer and the unit tests with the usual Flutter commands
 evaluator, rules storage, alert engine, alarm scheduler, settings, and the
 Teams card builder. There are no network calls in the tests.
 
-### Release builds
+### Release builds & Installers
 
-```
-flutter build macos
-open build/macos/Build/Products/Release/
-```
+#### macOS
 
-```
-flutter build windows
-```
+1. Build the release bundle:
+   ```bash
+   flutter build macos --release
+   ```
+2. Package into a distributable DMG installer:
+   ```bash
+   ./tools/create_dmg.sh
+   ```
+   This generates `build/macos/BrokerMonitor.dmg` containing **Broker Monitor** and an `/Applications` drag-and-drop shortcut.
 
-The Windows output is `build\windows\x64\runner\Release\`. Ship the whole
-folder.
+#### Windows
+
+1. Build the release binaries:
+   ```bash
+   flutter build windows --release
+   ```
+2. Compile the installer using [Inno Setup 6](https://jrsoftware.org/isinfo.php):
+   - Open `windows/installer/broker_monitor.iss` in Inno Setup Compiler and click **Compile** (or run `iscc windows/installer/broker_monitor.iss`).
+   - The installer output is saved to `build\windows\installer\BrokerMonitorSetup.exe`.
+   - The installer sets up Start Menu and Desktop shortcuts, embeds the official app icon, and offers an optional auto-startup configuration.
 
 ### Project layout
 
@@ -265,17 +272,19 @@ folder.
 | `lib/src/alarm/` | Repeat-until-acknowledged scheduler and sound playback |
 | `lib/src/notify/` | Desktop notifications and Teams Adaptive Cards |
 | `lib/src/monitor_controller.dart` | Poll loop that wires everything together |
-| `lib/src/ui/` | Home page, Rules page, rule editor, Settings dialog |
+| `lib/src/ui/` | Home page, Rules page, rule editor, Settings dialog, Splash screen |
 | `lib/src/tray_service.dart` | Tray icon and menu |
-| `assets/tray/`, `assets/sound/` | Tray icons and the alarm tone |
-| `tools/make_icon.py` | Regenerates the app icon for both platforms |
+| `assets/tray/`, `assets/sound/` | Tray icons, sound files, and app icon |
+| `tools/make_icon.py` | Regenerates the app icon for macOS, Windows, and in-app assets |
+| `tools/create_dmg.sh` | Builds distributable macOS `.dmg` installer disk image |
+| `windows/installer/` | Inno Setup script for Windows installer (`.iss`) |
 
 ### App icon
 
-```
+```bash
 python3 tools/make_icon.py
 ```
 
 Renders the icon with Pillow and writes every macOS size into the asset
-catalog plus the Windows `.ico`. Colours and stroke widths are constants
-at the top of the script.
+catalog, the Windows `.ico`, and `assets/app_icon.png` for Flutter in-app display.
+Colours and stroke widths are constants at the top of the script.
