@@ -35,6 +35,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
   late bool _unreachable = _initial.unreachableAlerts;
   late String _theme = _initial.themeMode;
   late bool _repeatOngoing = _initial.repeatOngoingAlerts;
+  late bool _brokerCheck = _initial.brokerCheckEnabled;
   String? _testResult;
   bool _testing = false;
 
@@ -67,6 +68,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
         unreachableAlerts: _unreachable,
         themeMode: _theme,
         repeatOngoingAlerts: _repeatOngoing,
+        brokerCheckEnabled: _brokerCheck,
       );
 
   int _int(TextEditingController c, int fallback, {required int min}) {
@@ -98,6 +100,16 @@ class _SettingsDialogState extends State<SettingsDialog> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Enable broker table checking'),
+                subtitle: const Text(
+                  'Turn on or off automatic background polling of the broker tables.',
+                ),
+                value: _brokerCheck,
+                onChanged: (v) => setState(() => _brokerCheck = v),
+              ),
+              const SizedBox(height: 8),
               _field(_url, 'Monitor URL'),
               const Text(
                 'What counts as a failure is defined under Rules (list icon in the toolbar).',

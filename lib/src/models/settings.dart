@@ -20,6 +20,7 @@ class Settings {
     this.unreachableAlerts = true,
     this.themeMode = 'system',
     this.repeatOngoingAlerts = false,
+    this.brokerCheckEnabled = true,
   });
 
   final String monitorUrl;
@@ -58,6 +59,10 @@ class Settings {
   /// cooldown for as long as it stays on the page.
   final bool repeatOngoingAlerts;
 
+  /// On (default): broker tables are polled periodically. Off: broker checking
+  /// is paused/disabled.
+  final bool brokerCheckEnabled;
+
   Duration get pollInterval => Duration(seconds: pollIntervalSeconds);
   Duration get requestTimeout => Duration(seconds: requestTimeoutSeconds);
   Duration get cooldown => Duration(minutes: cooldownMinutes);
@@ -80,6 +85,7 @@ class Settings {
     bool? unreachableAlerts,
     String? themeMode,
     bool? repeatOngoingAlerts,
+    bool? brokerCheckEnabled,
   }) {
     return Settings(
       monitorUrl: monitorUrl ?? this.monitorUrl,
@@ -100,6 +106,7 @@ class Settings {
       unreachableAlerts: unreachableAlerts ?? this.unreachableAlerts,
       themeMode: themeMode ?? this.themeMode,
       repeatOngoingAlerts: repeatOngoingAlerts ?? this.repeatOngoingAlerts,
+      brokerCheckEnabled: brokerCheckEnabled ?? this.brokerCheckEnabled,
     );
   }
 
@@ -120,6 +127,7 @@ class Settings {
         'unreachableAlerts': unreachableAlerts,
         'themeMode': themeMode,
         'repeatOngoingAlerts': repeatOngoingAlerts,
+        'brokerCheckEnabled': brokerCheckEnabled,
       };
 
   static Settings fromMap(Map<String, Object?> map) {
@@ -152,6 +160,8 @@ class Settings {
       },
       repeatOngoingAlerts:
           map['repeatOngoingAlerts'] as bool? ?? d.repeatOngoingAlerts,
+      brokerCheckEnabled:
+          map['brokerCheckEnabled'] as bool? ?? d.brokerCheckEnabled,
     );
   }
 

@@ -43,4 +43,10 @@ void main() {
     expect(Settings.fromMap({'repeatOngoingAlerts': true}).repeatOngoingAlerts, isTrue);
     expect(const Settings(repeatOngoingAlerts: true).toMap()['repeatOngoingAlerts'], isTrue);
   });
+
+  test('brokerCheckEnabled defaults to true and round-trips', () {
+    expect(const Settings().brokerCheckEnabled, isTrue);
+    expect(Settings.fromMap({'brokerCheckEnabled': false}).brokerCheckEnabled, isFalse);
+    expect(const Settings(brokerCheckEnabled: false).toMap()['brokerCheckEnabled'], isFalse);
+  });
 }

@@ -125,7 +125,43 @@ class _HomePageState extends State<HomePage> {
                 ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
-                    _StatusLine(controller: c),
+                    Card(
+                      elevation: 0,
+                      color: scheme.surfaceContainerHighest.withValues(alpha: 0.4),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                        side: BorderSide(color: scheme.outlineVariant),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _StatusLine(controller: c),
+                            ),
+                            const SizedBox(width: 12),
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  c.settings.brokerCheckEnabled ? 'Checking ON' : 'Checking OFF',
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: c.settings.brokerCheckEnabled ? scheme.primary : scheme.outline,
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Switch.adaptive(
+                                  value: c.settings.brokerCheckEnabled,
+                                  onChanged: (val) => c.setBrokerCheckEnabled(val),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
                     if (c.invalidRules.isNotEmpty) ...[
                       const SizedBox(height: 8),
                       Card(
@@ -215,6 +251,25 @@ class _StatusLine extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = controller;
     final scheme = Theme.of(context).colorScheme;
+
+    if (!c.settings.brokerCheckEnabled) {
+      return Row(
+        children: [
+          Icon(Icons.pause_circle_outline, color: scheme.outline),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              'Broker checking is turned off (paused)',
+              style: TextStyle(
+                color: scheme.outline,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+      );
+    }
+
     final ok = c.lastError == null && c.lastSuccess != null;
     final warning = c.warning;
     final icon = c.polling

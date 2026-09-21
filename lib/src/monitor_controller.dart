@@ -119,7 +119,11 @@ class MonitorController extends ChangeNotifier {
     await _restoreAlertState();
     await clientMonitor.init();
     notifyListeners();
-    start();
+    if (settings.brokerCheckEnabled) {
+      start();
+    } else {
+      _log('Broker checking is turned off');
+    }
     _alarmTimer = Timer.periodic(const Duration(seconds: 5), (_) {
       if (_alarm.due(DateTime.now())) unawaited(_playAlarm());
     });
@@ -136,13 +140,32 @@ class MonitorController extends ChangeNotifier {
     _timer = null;
   }
 
+  Future<void> setBrokerCheckEnabled(bool enabled) async {
+    if (settings.brokerCheckEnabled == enabled) return;
+    await updateSettings(settings.copyWith(brokerCheckEnabled: enabled));
+  }
+
   Future<void> updateSettings(Settings next) async {
     final intervalChanged = next.pollIntervalSeconds != settings.pollIntervalSeconds;
+    final enabledChanged = next.brokerCheckEnabled != settings.brokerCheckEnabled;
     settings = next;
     _applyAlarmSettings();
     await store.save(next);
     notifyListeners();
-    if (intervalChanged && _timer != null) start();
+    if (enabledChanged) {
+      if (settings.brokerCheckEnabled) {
+        _log('Broker checking turned on');
+        start();
+      } else {
+        _log('Broker checking turned off');
+        stop();
+        lastError = null;
+        polling = false;
+        _pollInFlight = false;
+      }
+    } else if (intervalChanged && _timer != null) {
+      start();
+    }
   }
 
   /// Saves the rule set and re-evaluates the rows already on screen so a

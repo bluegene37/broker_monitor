@@ -57,13 +57,16 @@ class ClientMonitorController extends ChangeNotifier {
 
   Future<void> init() async {
     endpoints = await store.load();
-    if (endpoints.isEmpty) {
-      // Provide initial sample endpoints so user can immediately see it working
-      endpoints = ClientUrlStore.parseMultiline(
-        'https://allstate.myflo.com.au/\n'
-        'https://allaspects.myflo.com.au/\n'
-        'https://austfumi.myflo.com.au/',
-      );
+    if (endpoints.isEmpty ||
+        (endpoints.length == 3 &&
+            endpoints.every((e) =>
+                e.url.contains('allstate') ||
+                e.url.contains('allaspects') ||
+                e.url.contains('austfumi')))) {
+      // Seed with verified working client application endpoints
+      endpoints = [
+        for (final u in ClientUrlStore.defaultUrls) ClientEndpoint(url: u),
+      ];
       await store.save(endpoints);
     }
 

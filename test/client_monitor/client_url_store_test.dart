@@ -37,5 +37,12 @@ https://allstate.myflo.com.au/
       final text = ClientUrlStore.toMultiline(list);
       expect(text, 'https://allstate.myflo.com.au/\nhttps://allaspects.myflo.com.au/');
     });
+
+    test('defaultUrls contains verified unique URLs', () {
+      expect(ClientUrlStore.defaultUrls.length, 37);
+      final set = ClientUrlStore.defaultUrls.toSet();
+      expect(set.length, 37);
+      expect(ClientUrlStore.defaultUrls.every((u) => u.startsWith('https://') && u.endsWith('/')), isTrue);
+    });
   });
 }
