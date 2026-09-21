@@ -7,6 +7,7 @@ import '../models/broker_row.dart';
 import '../monitor_controller.dart';
 import '../rules/rule.dart';
 import '../rules/rule_evaluator.dart';
+import 'client_monitor_view.dart';
 import 'rules_page.dart';
 import 'settings_dialog.dart';
 
@@ -41,132 +42,163 @@ class _HomePageState extends State<HomePage> {
       listenable: c,
       builder: (context, _) {
         final failing = c.failingRows;
+        final clientFailingCount = c.clientMonitor.downCount;
+        final hasAlert = failing.isNotEmpty || clientFailingCount > 0;
         final scheme = Theme.of(context).colorScheme;
         final previewRows = c.previewRows;
-        return Scaffold(
-          appBar: AppBar(
-            title: const Text('Broker Monitor'),
-            backgroundColor: failing.isEmpty ? null : scheme.errorContainer,
-            actions: [
-              if (c.alarmActive)
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: scheme.error,
-                      foregroundColor: scheme.onError,
+
+        return DefaultTabController(
+          length: 2,
+          child: Scaffold(
+            appBar: AppBar(
+              title: const Text('Broker Monitor'),
+              backgroundColor: hasAlert ? scheme.errorContainer : null,
+              bottom: TabBar(
+                tabs: [
+                  Tab(
+                    icon: Badge(
+                      isLabelVisible: failing.isNotEmpty,
+                      label: Text('${failing.length}'),
+                      child: const Icon(Icons.table_chart_outlined),
                     ),
-                    onPressed: c.acknowledgeAlarm,
-                    icon: const Icon(Icons.notifications_off_outlined),
-                    label: const Text('Acknowledge alarm'),
+                    text: 'Broker Tables',
                   ),
-                ),
-              IconButton(
-                tooltip: 'Poll now',
-                onPressed: c.polling ? null : c.pollNow,
-                icon: c.polling
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.refresh),
+                  Tab(
+                    icon: Badge(
+                      isLabelVisible: clientFailingCount > 0,
+                      label: Text('$clientFailingCount'),
+                      child: const Icon(Icons.language),
+                    ),
+                    text: 'Client URLs',
+                  ),
+                ],
               ),
-              IconButton(
-                tooltip: 'Preview a saved HTML file',
-                onPressed: _preview,
-                icon: const Icon(Icons.file_open_outlined),
-              ),
-              IconButton(
-                tooltip: 'Rules',
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => RulesPage(controller: c)),
-                ),
-                icon: const Icon(Icons.rule),
-              ),
-              IconButton(
-                tooltip: 'Settings',
-                onPressed: () => showDialog<void>(
-                  context: context,
-                  builder: (_) => SettingsDialog(controller: c),
-                ),
-                icon: const Icon(Icons.settings_outlined),
-              ),
-            ],
-          ),
-          body: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              _StatusLine(controller: c),
-              if (c.invalidRules.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Card(
-                  color: scheme.errorContainer,
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Text(
-                      '${c.invalidRules.length} rule(s) are invalid and being skipped: '
-                      '${c.invalidRules.keys.map((id) => c.rules.firstWhere((r) => r.id == id).name).join(', ')}. '
-                      'Open Rules to fix them.',
+              actions: [
+                if (c.alarmActive)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: FilledButton.icon(
+                      style: FilledButton.styleFrom(
+                        backgroundColor: scheme.error,
+                        foregroundColor: scheme.onError,
+                      ),
+                      onPressed: c.acknowledgeAlarm,
+                      icon: const Icon(Icons.notifications_off_outlined),
+                      label: const Text('Acknowledge alarm'),
                     ),
                   ),
+                IconButton(
+                  tooltip: 'Poll now',
+                  onPressed: c.polling ? null : c.pollNow,
+                  icon: c.polling
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
+                      : const Icon(Icons.refresh),
+                ),
+                IconButton(
+                  tooltip: 'Preview a saved HTML file',
+                  onPressed: _preview,
+                  icon: const Icon(Icons.file_open_outlined),
+                ),
+                IconButton(
+                  tooltip: 'Rules',
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: (_) => RulesPage(controller: c)),
+                  ),
+                  icon: const Icon(Icons.rule),
+                ),
+                IconButton(
+                  tooltip: 'Settings',
+                  onPressed: () => showDialog<void>(
+                    context: context,
+                    builder: (_) => SettingsDialog(controller: c),
+                  ),
+                  icon: const Icon(Icons.settings_outlined),
                 ),
               ],
-              const SizedBox(height: 16),
-              _Section(
-                title: failing.isEmpty
-                    ? 'No failing brokers'
-                    : '${failing.length} failing broker(s) - restart needed',
-                color: failing.isEmpty ? scheme.primary : scheme.error,
-                child: failing.isEmpty
-                    ? const Text('No rows match an alert rule.')
-                    : _RowsTable(rows: failing, matches: c.matches),
-              ),
-              const SizedBox(height: 16),
-              if (previewRows != null)
-                _Section(
-                  title: 'Preview of ${c.previewName} (${previewRows.length} rows)',
-                  color: scheme.tertiary,
-                  trailing: TextButton(
-                    onPressed: c.closePreview,
-                    child: const Text('Close preview'),
-                  ),
-                  child: previewRows.isEmpty
-                      ? const Text('No rows parsed. Check the page scope in Settings.')
-                      : _RowsTable(
-                          rows: previewRows,
-                          matches: RuleEvaluator(c.rules).evaluate(previewRows),
-                        ),
-                ),
-              ExpansionTile(
-                title: Text('All watched rows (${c.allRows.length})'),
-                children: [
-                  if (c.allRows.isEmpty)
-                    const Padding(
-                      padding: EdgeInsets.all(12),
-                      child: Text('Nothing parsed yet.'),
-                    )
-                  else
-                    _RowsTable(rows: c.allRows, matches: c.matches),
-                ],
-              ),
-              ExpansionTile(
-                title: const Text('Activity log'),
-                children: [
-                  for (final line in c.log.take(50))
-                    Padding(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-                      child: Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          line,
-                          style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+            ),
+            body: TabBarView(
+              children: [
+                ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    _StatusLine(controller: c),
+                    if (c.invalidRules.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Card(
+                        color: scheme.errorContainer,
+                        child: Padding(
+                          padding: const EdgeInsets.all(12),
+                          child: Text(
+                            '${c.invalidRules.length} rule(s) are invalid and being skipped: '
+                            '${c.invalidRules.keys.map((id) => c.rules.firstWhere((r) => r.id == id).name).join(', ')}. '
+                            'Open Rules to fix them.',
+                          ),
                         ),
                       ),
+                    ],
+                    const SizedBox(height: 16),
+                    _Section(
+                      title: failing.isEmpty
+                          ? 'No failing brokers'
+                          : '${failing.length} failing broker(s) - restart needed',
+                      color: failing.isEmpty ? scheme.primary : scheme.error,
+                      child: failing.isEmpty
+                          ? const Text('No rows match an alert rule.')
+                          : _RowsTable(rows: failing, matches: c.matches),
                     ),
-                ],
-              ),
-            ],
+                    const SizedBox(height: 16),
+                    if (previewRows != null)
+                      _Section(
+                        title: 'Preview of ${c.previewName} (${previewRows.length} rows)',
+                        color: scheme.tertiary,
+                        trailing: TextButton(
+                          onPressed: c.closePreview,
+                          child: const Text('Close preview'),
+                        ),
+                        child: previewRows.isEmpty
+                            ? const Text('No rows parsed. Check the page scope in Settings.')
+                            : _RowsTable(
+                                rows: previewRows,
+                                matches: RuleEvaluator(c.rules).evaluate(previewRows),
+                              ),
+                      ),
+                    ExpansionTile(
+                      title: Text('All watched rows (${c.allRows.length})'),
+                      children: [
+                        if (c.allRows.isEmpty)
+                          const Padding(
+                            padding: EdgeInsets.all(12),
+                            child: Text('Nothing parsed yet.'),
+                          )
+                        else
+                          _RowsTable(rows: c.allRows, matches: c.matches),
+                      ],
+                    ),
+                    ExpansionTile(
+                      title: const Text('Activity log'),
+                      children: [
+                        for (final line in c.log.take(50))
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+                            child: Align(
+                              alignment: Alignment.centerLeft,
+                              child: Text(
+                                line,
+                                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ],
+                ),
+                ClientMonitorView(controller: c.clientMonitor),
+              ],
+            ),
           ),
         );
       },

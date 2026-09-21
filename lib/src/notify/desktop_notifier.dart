@@ -8,10 +8,14 @@ class DesktopNotifier {
     await localNotifier.setup(appName: 'Broker Monitor');
   }
 
-  Future<void> show(AlertEvent event) async {
-    final (title, body) = describe(event);
+  Future<void> showNotification({required String title, required String body}) async {
     final notification = LocalNotification(title: title, body: body);
     await notification.show();
+  }
+
+  Future<void> show(AlertEvent event) async {
+    final (title, body) = describe(event);
+    await showNotification(title: title, body: body);
   }
 
   /// Plain-text title and body for an event; also used by Teams.

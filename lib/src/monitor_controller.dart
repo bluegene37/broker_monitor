@@ -7,6 +7,9 @@ import 'alarm/alarm_scheduler.dart';
 import 'alarm/alarm_service.dart';
 import 'alerts/alert_engine.dart';
 import 'alerts/alert_state_store.dart';
+import 'client_monitor/client_monitor_controller.dart';
+import 'client_monitor/client_url_checker.dart';
+import 'client_monitor/client_url_store.dart';
 import 'models/broker_row.dart';
 import 'models/settings.dart';
 import 'notify/desktop_notifier.dart';
@@ -38,8 +41,23 @@ class MonitorController extends ChangeNotifier {
     AlertStateStore? alertStateStore,
     PageFetcher? fetcher,
     this.onAlert,
+    ClientMonitorController? clientMonitor,
   })  : alertStateStore = alertStateStore ?? AlertStateStore(),
-        _fetch = fetcher ?? httpFetcher;
+        _fetch = fetcher ?? httpFetcher {
+    this.clientMonitor = clientMonitor ??
+        ClientMonitorController(
+          store: ClientUrlStore(),
+          checker: ClientUrlChecker(),
+          settingsStore: store,
+          desktop: desktop,
+          teams: teams,
+          alarm: alarm,
+          onAlertStateChanged: () {
+            onAlert?.call(failingRows, alarmActive);
+            notifyListeners();
+          },
+        );
+  }
 
   final SettingsStore store;
   final RulesStore rulesStore;
@@ -54,6 +72,8 @@ class MonitorController extends ChangeNotifier {
   /// Called after each poll; the tray uses it to change colour.
   final void Function(List<BrokerRow> failing, bool alarmActive)? onAlert;
 
+  late final ClientMonitorController clientMonitor;
+
   Settings settings = const Settings();
   List<Rule> rules = const [];
   RuleEvaluator _evaluator = RuleEvaluator(const []);
@@ -66,8 +86,9 @@ class MonitorController extends ChangeNotifier {
   );
   Timer? _alarmTimer;
 
-  /// True while a critical rule is matching and nobody has acknowledged.
-  bool get alarmActive => _alarm.isActive;
+  /// True while a critical rule is matching and nobody has acknowledged,
+  /// or when a monitored client URL is down and unacknowledged.
+  bool get alarmActive => _alarm.isActive || clientMonitor.alarmActive;
 
   List<BrokerRow> allRows = const [];
   List<RuleMatch> matches = const [];
@@ -96,6 +117,7 @@ class MonitorController extends ChangeNotifier {
     if (note != null) _log(note);
     _evaluator = RuleEvaluator(rules);
     await _restoreAlertState();
+    await clientMonitor.init();
     notifyListeners();
     start();
     _alarmTimer = Timer.periodic(const Duration(seconds: 5), (_) {
@@ -307,6 +329,7 @@ class MonitorController extends ChangeNotifier {
 
   void acknowledgeAlarm() {
     _alarm.acknowledge();
+    clientMonitor.acknowledgeAlarm();
     _log('Alarm acknowledged');
     onAlert?.call(failingRows, alarmActive);
     notifyListeners();
@@ -332,6 +355,7 @@ class MonitorController extends ChangeNotifier {
   void dispose() {
     _alarmTimer?.cancel();
     stop();
+    clientMonitor.dispose();
     super.dispose();
   }
 }
