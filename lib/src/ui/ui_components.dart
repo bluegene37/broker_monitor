@@ -198,6 +198,13 @@ class TerminalLogCard extends StatefulWidget {
 
 class _TerminalLogCardState extends State<TerminalLogCard> {
   bool _expanded = false;
+  final ScrollController _scrollController = ScrollController();
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   void _copy(BuildContext context) {
     final text = widget.lines.take(widget.maxLinesVisible).join('\n');
@@ -279,8 +286,10 @@ class _TerminalLogCardState extends State<TerminalLogCard> {
                       ),
                     )
                   : Scrollbar(
+                      controller: _scrollController,
                       thumbVisibility: true,
                       child: ListView.builder(
+                        controller: _scrollController,
                         shrinkWrap: true,
                         padding: const EdgeInsets.all(12),
                         itemCount: displayLines.length,

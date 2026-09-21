@@ -293,98 +293,99 @@ class _AllClientsSection extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 12),
-            ListView.separated(
-              shrinkWrap: true,
-              physics: const NeverScrollableScrollPhysics(),
-              itemCount: c.endpoints.length,
-              separatorBuilder: (context, index) => const Divider(height: 1),
-              itemBuilder: (context, index) {
-                final endpoint = c.endpoints[index];
-                final result = c.latestResults[endpoint.url];
-
-                Widget statusBadge;
-                if (!endpoint.isEnabled) {
-                  statusBadge = const StatusBadge(
-                    label: 'PAUSED',
-                    color: Colors.grey,
-                    icon: Icons.pause_circle_outline,
-                  );
-                } else if (result == null) {
-                  statusBadge = const StatusBadge(
-                    label: 'PENDING',
-                    color: Colors.blue,
-                    icon: Icons.schedule,
-                  );
-                } else if (result.isUp) {
-                  statusBadge = StatusBadge(
-                    label: 'UP ${result.statusCode ?? 200} (${result.latencyMs}ms)',
-                    color: Colors.green,
-                    icon: Icons.check_circle_outline,
-                  );
-                } else {
-                  statusBadge = StatusBadge(
-                    label: result.error ?? 'DOWN',
-                    color: Colors.red,
-                    icon: Icons.error_outline,
-                  );
-                }
-
-                final avatarBg = endpoint.isEnabled
-                    ? (result?.isUp ?? true
-                        ? Colors.green.withValues(alpha: 0.15)
-                        : Colors.red.withValues(alpha: 0.15))
-                    : scheme.surfaceContainerHighest.withValues(alpha: 0.5);
-
-                final avatarFg = endpoint.isEnabled
-                    ? (result?.isUp ?? true ? Colors.green : Colors.red)
-                    : scheme.outline;
-
-                return Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 4),
-                  child: ListTile(
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                    leading: CircleAvatar(
-                      backgroundColor: avatarBg,
-                      child: Text(
-                        endpoint.subdomain.isNotEmpty
-                            ? endpoint.subdomain.substring(0, 1).toUpperCase()
-                            : '?',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          color: avatarFg,
-                        ),
-                      ),
-                    ),
-                    title: Row(
-                      children: [
-                        Text(
-                          endpoint.subdomain,
-                          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-                        ),
-                        const SizedBox(width: 8),
-                        statusBadge,
-                      ],
-                    ),
-                    subtitle: Padding(
-                      padding: const EdgeInsets.only(top: 2),
-                      child: Text(
-                        endpoint.url,
-                        style: TextStyle(
-                          fontFamily: 'monospace',
-                          fontSize: 11,
-                          color: scheme.outline,
-                        ),
-                      ),
-                    ),
-                    trailing: Switch.adaptive(
-                      value: endpoint.isEnabled,
-                      onChanged: (val) => controller.toggleEndpoint(endpoint, val),
-                    ),
-                  ),
-                );
-              },
-            ),
+            for (int index = 0; index < c.endpoints.length; index++) ...[
+              if (index > 0) const Divider(height: 1),
+              _buildEndpointRow(context, scheme, c.endpoints[index], c.latestResults[c.endpoints[index].url]),
+            ],
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildEndpointRow(
+    BuildContext context,
+    ColorScheme scheme,
+    ClientEndpoint endpoint,
+    ClientCheckResult? result,
+  ) {
+    Widget statusBadge;
+    if (!endpoint.isEnabled) {
+      statusBadge = const StatusBadge(
+        label: 'PAUSED',
+        color: Colors.grey,
+        icon: Icons.pause_circle_outline,
+      );
+    } else if (result == null) {
+      statusBadge = const StatusBadge(
+        label: 'PENDING',
+        color: Colors.blue,
+        icon: Icons.schedule,
+      );
+    } else if (result.isUp) {
+      statusBadge = StatusBadge(
+        label: 'UP ${result.statusCode ?? 200} (${result.latencyMs}ms)',
+        color: Colors.green,
+        icon: Icons.check_circle_outline,
+      );
+    } else {
+      statusBadge = StatusBadge(
+        label: result.error ?? 'DOWN',
+        color: Colors.red,
+        icon: Icons.error_outline,
+      );
+    }
+
+    final avatarBg = endpoint.isEnabled
+        ? (result?.isUp ?? true
+            ? Colors.green.withValues(alpha: 0.15)
+            : Colors.red.withValues(alpha: 0.15))
+        : scheme.surfaceContainerHighest.withValues(alpha: 0.5);
+
+    final avatarFg = endpoint.isEnabled
+        ? (result?.isUp ?? true ? Colors.green : Colors.red)
+        : scheme.outline;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 4),
+        leading: CircleAvatar(
+          backgroundColor: avatarBg,
+          child: Text(
+            endpoint.subdomain.isNotEmpty
+                ? endpoint.subdomain.substring(0, 1).toUpperCase()
+                : '?',
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              color: avatarFg,
+            ),
+          ),
+        ),
+        title: Row(
+          children: [
+            Text(
+              endpoint.subdomain,
+              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
+            ),
+            const SizedBox(width: 8),
+            statusBadge,
+          ],
+        ),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 2),
+          child: Text(
+            endpoint.url,
+            style: TextStyle(
+              fontFamily: 'monospace',
+              fontSize: 11,
+              color: scheme.outline,
+            ),
+          ),
+        ),
+        trailing: Switch.adaptive(
+          value: endpoint.isEnabled,
+          onChanged: (val) => controller.toggleEndpoint(endpoint, val),
         ),
       ),
     );
