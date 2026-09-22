@@ -93,6 +93,12 @@ class _SummaryBar extends StatelessWidget {
                       color: Colors.red,
                       icon: Icons.error,
                     ),
+                  if (!c.internetConnected)
+                    const StatusBadge(
+                      label: 'No Internet (Alerts Paused)',
+                      color: Colors.orange,
+                      icon: Icons.wifi_off,
+                    ),
                   Padding(
                     padding: const EdgeInsets.only(left: 4),
                     child: Text(

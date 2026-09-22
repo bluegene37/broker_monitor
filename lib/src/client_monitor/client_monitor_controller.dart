@@ -11,6 +11,7 @@ import '../settings/settings_store.dart';
 import 'client_teams_card.dart';
 import 'client_url_checker.dart';
 import 'client_url_store.dart';
+import 'internet_connectivity_checker.dart';
 
 /// Controller managing the client URL synthetic monitoring loop,
 /// health results, and alerts.
@@ -23,7 +24,9 @@ class ClientMonitorController extends ChangeNotifier {
     required this.teams,
     this.alarm,
     this.onAlertStateChanged,
-  });
+    InternetConnectivityChecker? connectivityChecker,
+    this.retryDelay = const Duration(seconds: 2),
+  }) : connectivityChecker = connectivityChecker ?? InternetConnectivityChecker();
 
   final ClientUrlStore store;
   final ClientUrlChecker checker;
@@ -32,6 +35,8 @@ class ClientMonitorController extends ChangeNotifier {
   final TeamsNotifier teams;
   final AlarmService? alarm;
   final VoidCallback? onAlertStateChanged;
+  final InternetConnectivityChecker connectivityChecker;
+  final Duration retryDelay;
 
   List<ClientEndpoint> endpoints = const [];
   Map<String, ClientCheckResult> latestResults = {};
@@ -39,6 +44,7 @@ class ClientMonitorController extends ChangeNotifier {
   Set<String> acknowledgedUrls = {};
   bool checking = false;
   DateTime? lastChecked;
+  bool internetConnected = true;
   final List<String> log = [];
 
   Timer? _pollTimer;
@@ -46,8 +52,9 @@ class ClientMonitorController extends ChangeNotifier {
 
   bool _disposed = false;
 
-  /// True when at least one client endpoint is down and unacknowledged.
-  bool get alarmActive => failingUrls.difference(acknowledgedUrls).isNotEmpty;
+  /// True when at least one client endpoint is down, unacknowledged, and internet is online.
+  bool get alarmActive =>
+      internetConnected && failingUrls.difference(acknowledgedUrls).isNotEmpty;
 
   List<ClientCheckResult> get failingResults =>
       failingUrls.map((url) => latestResults[url]).whereType<ClientCheckResult>().toList();
@@ -149,13 +156,59 @@ class ClientMonitorController extends ChangeNotifier {
       latestResults = nextMap;
 
       final currentFailing = results.where((r) => !r.isUp).map((r) => r.url).toSet();
+
+      // 1. Internet Canary Check: Verify internet is alive before flagging failures
+      if (currentFailing.isNotEmpty) {
+        final isOnline = await connectivityChecker.isInternetAlive();
+        if (!isOnline) {
+          if (internetConnected) {
+            _log('⚠️ Local internet disconnected (1.1.1.1 / 8.8.8.8 unreachable). Suppressing client down alerts.');
+          }
+          internetConnected = false;
+          lastChecked = now;
+          return;
+        }
+      }
+
+      if (!internetConnected) {
+        _log('🟢 Internet connectivity restored.');
+        internetConnected = true;
+      }
+
+      // 2. Mass Failure Heuristic: Avoid alert floods during upstream ISP routing drops
+      final massFailure = results.length >= 5 && (currentFailing.length / results.length) > 0.7;
+      if (massFailure && currentFailing.isNotEmpty) {
+        _log('⚠️ Mass failure detected (${currentFailing.length}/${results.length} endpoints failed). Probable ISP or gateway routing disruption. Suppressing individual alerts.');
+      }
+
       final newFailures = currentFailing.difference(failingUrls);
       final recoveries = failingUrls.difference(currentFailing);
 
-      // Handle new down clients
+      // 3. Second-Opinion Retry & Alerting
       for (final url in newFailures) {
-        final result = nextMap[url];
-        if (result == null) continue;
+        if (massFailure) continue;
+
+        // Fast retry to confirm failure before firing alarms
+        final endpoint = endpoints.firstWhere(
+          (e) => e.url == url,
+          orElse: () => ClientEndpoint(url: url),
+        );
+        if (retryDelay > Duration.zero) {
+          await Future<void>.delayed(retryDelay);
+        }
+        final retryResult = await checker.check(
+          endpoint,
+          timeout: Duration(seconds: settings.requestTimeoutSeconds.clamp(3, 10)),
+        );
+        nextMap[url] = retryResult;
+
+        if (retryResult.isUp) {
+          currentFailing.remove(url);
+          _log('ℹ️ Transient issue resolved on retry for ${retryResult.subdomain} (false alarm avoided)');
+          continue;
+        }
+
+        final result = retryResult;
         _log('🔴 Client DOWN: ${result.subdomain} - ${result.error ?? 'Unreachable'} (${result.url})');
 
         if (settings.desktopNotifications) {

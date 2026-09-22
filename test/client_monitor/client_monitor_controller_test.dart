@@ -1,6 +1,9 @@
+import 'dart:io';
+
 import 'package:broker_monitor/src/client_monitor/client_monitor_controller.dart';
 import 'package:broker_monitor/src/client_monitor/client_url_checker.dart';
 import 'package:broker_monitor/src/client_monitor/client_url_store.dart';
+import 'package:broker_monitor/src/client_monitor/internet_connectivity_checker.dart';
 import 'package:broker_monitor/src/models/client_endpoint.dart';
 import 'package:broker_monitor/src/notify/desktop_notifier.dart';
 import 'package:broker_monitor/src/notify/teams_notifier.dart';
@@ -19,13 +22,24 @@ class FakeDesktopNotifier extends DesktopNotifier {
   }
 }
 
+class FakeConnectivityChecker extends InternetConnectivityChecker {
+  FakeConnectivityChecker({this.isAlive = true});
+
+  bool isAlive;
+
+  @override
+  Future<bool> isInternetAlive({Duration timeout = const Duration(seconds: 2)}) async {
+    return isAlive;
+  }
+}
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });
 
   group('ClientMonitorController', () {
-    test('detects failures and recoveries correctly', () async {
+    test('detects failures and recoveries correctly with internet alive', () async {
       var isHealthy = false;
       final mock = MockClient((request) async {
         if (isHealthy) {
@@ -36,22 +50,28 @@ void main() {
       });
 
       final fakeDesktop = FakeDesktopNotifier();
+      final fakeConnectivity = FakeConnectivityChecker(isAlive: true);
+
       final controller = ClientMonitorController(
         store: ClientUrlStore(),
         checker: ClientUrlChecker(client: mock),
         settingsStore: SettingsStore(),
         desktop: fakeDesktop,
         teams: TeamsNotifier(client: mock),
+        connectivityChecker: fakeConnectivity,
+        retryDelay: Duration.zero,
       );
 
       final endpoint = ClientEndpoint(url: 'https://allstate.myflo.com.au/');
       await controller.updateEndpoints([endpoint]);
 
-      // Initially failing (502)
+      // Initially failing (502 confirmed on retry)
       expect(controller.downCount, 1);
       expect(controller.upCount, 0);
       expect(controller.alarmActive, isTrue);
+      expect(controller.internetConnected, isTrue);
       expect(controller.failingResults.first.subdomain, 'allstate');
+      expect(fakeDesktop.notifications, isNotEmpty);
 
       // Acknowledge alarm
       await controller.acknowledgeAlarm();
@@ -65,6 +85,76 @@ void main() {
       expect(controller.upCount, 1);
       expect(controller.alarmActive, isFalse);
       expect(controller.failingResults, isEmpty);
+
+      controller.dispose();
+    });
+
+    test('suppresses client down alerts when internet is offline', () async {
+      final mock = MockClient((request) async {
+        // SocketException simulating endpoint failure
+        throw const SocketException('No route to host');
+      });
+
+      final fakeDesktop = FakeDesktopNotifier();
+      final fakeConnectivity = FakeConnectivityChecker(isAlive: false);
+
+      final controller = ClientMonitorController(
+        store: ClientUrlStore(),
+        checker: ClientUrlChecker(client: mock),
+        settingsStore: SettingsStore(),
+        desktop: fakeDesktop,
+        teams: TeamsNotifier(client: mock),
+        connectivityChecker: fakeConnectivity,
+        retryDelay: Duration.zero,
+      );
+
+      final endpoint = ClientEndpoint(url: 'https://allstate.myflo.com.au/');
+      await controller.updateEndpoints([endpoint]);
+
+      // When internet is offline, alerts should be suppressed!
+      expect(controller.internetConnected, isFalse);
+      expect(controller.alarmActive, isFalse);
+      expect(fakeDesktop.notifications, isEmpty);
+      expect(controller.log.any((l) => l.contains('Local internet disconnected')), isTrue);
+
+      controller.dispose();
+    });
+
+    test('avoids false alarm when retry succeeds (second opinion)', () async {
+      var callCount = 0;
+      final mock = MockClient((request) async {
+        callCount++;
+        if (callCount == 1) {
+          // First check fails
+          return http.Response('Temporary Gateway Error', 504);
+        } else {
+          // Retry succeeds
+          return http.Response('OK', 200);
+        }
+      });
+
+      final fakeDesktop = FakeDesktopNotifier();
+      final fakeConnectivity = FakeConnectivityChecker(isAlive: true);
+
+      final controller = ClientMonitorController(
+        store: ClientUrlStore(),
+        checker: ClientUrlChecker(client: mock),
+        settingsStore: SettingsStore(),
+        desktop: fakeDesktop,
+        teams: TeamsNotifier(client: mock),
+        connectivityChecker: fakeConnectivity,
+        retryDelay: Duration.zero,
+      );
+
+      final endpoint = ClientEndpoint(url: 'https://allstate.myflo.com.au/');
+      await controller.updateEndpoints([endpoint]);
+
+      // The transient error was recovered on retry, so no down alarm!
+      expect(controller.downCount, 0);
+      expect(controller.upCount, 1);
+      expect(controller.alarmActive, isFalse);
+      expect(fakeDesktop.notifications, isEmpty);
+      expect(controller.log.any((l) => l.contains('Transient issue resolved on retry')), isTrue);
 
       controller.dispose();
     });
