@@ -713,7 +713,7 @@ class _RowsTable extends StatelessWidget {
                         fontFamily: 'monospace',
                         fontWeight: FontWeight.bold,
                         fontSize: 12,
-                        color: (r.elapse ?? 0) > 0 ? scheme.error : null,
+                        color: (r.elapse != null && r.elapse! <= 1) ? scheme.error : null,
                       ),
                     ),
                   ),
