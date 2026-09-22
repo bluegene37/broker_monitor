@@ -94,7 +94,7 @@ You are done. Leave the app running.
 ## Rules
 
 Rules decide which rows alert and what happens when they do. Open them
-from the list icon in the toolbar.
+from the list icon in the toolbar. For a comprehensive team reference and recipes, see [Rules Guide](docs/RULES.md).
 
 A rule has:
 
