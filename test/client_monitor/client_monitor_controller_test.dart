@@ -5,6 +5,7 @@ import 'package:broker_monitor/src/client_monitor/client_url_checker.dart';
 import 'package:broker_monitor/src/client_monitor/client_url_store.dart';
 import 'package:broker_monitor/src/client_monitor/internet_connectivity_checker.dart';
 import 'package:broker_monitor/src/models/client_endpoint.dart';
+import 'package:broker_monitor/src/models/settings.dart';
 import 'package:broker_monitor/src/notify/desktop_notifier.dart';
 import 'package:broker_monitor/src/notify/teams_notifier.dart';
 import 'package:broker_monitor/src/settings/settings_store.dart';
@@ -158,5 +159,46 @@ void main() {
 
       controller.dispose();
     });
+
+    test('respects schedule: pauses automatic checks when outside schedule, allows manual check', () async {
+      var callCount = 0;
+      final mock = MockClient((request) async {
+        callCount++;
+        return http.Response('OK', 200);
+      });
+
+      final settingsStore = SettingsStore();
+      // Save schedule configuration that excludes today/now:
+      // Empty days set or impossible hours
+      await settingsStore.save(const Settings(
+        scheduleEnabled: true,
+        scheduleDays: {}, // No days active
+      ));
+
+      final controller = ClientMonitorController(
+        store: ClientUrlStore(),
+        checker: ClientUrlChecker(client: mock),
+        settingsStore: settingsStore,
+        desktop: FakeDesktopNotifier(),
+        teams: TeamsNotifier(client: mock),
+        connectivityChecker: FakeConnectivityChecker(isAlive: true),
+      );
+
+      final endpoint = ClientEndpoint(url: 'https://test.example.com');
+      // Set endpoints without calling checkNow yet
+      controller.endpoints = [endpoint];
+
+      // Automatic check (manual = false)
+      await controller.checkNow(manual: false);
+      expect(controller.isOutsideSchedule, isTrue);
+      expect(callCount, 0); // Network check was skipped
+
+      // Manual check (manual = true)
+      await controller.checkNow(manual: true);
+      expect(callCount, 1); // Manual check ran despite schedule
+
+      controller.dispose();
+    });
   });
 }
+

@@ -49,4 +49,67 @@ void main() {
     expect(Settings.fromMap({'brokerCheckEnabled': false}).brokerCheckEnabled, isFalse);
     expect(const Settings(brokerCheckEnabled: false).toMap()['brokerCheckEnabled'], isFalse);
   });
+
+  test('schedule defaults and serialization round-trip', () {
+    const s = Settings();
+    expect(s.scheduleEnabled, isFalse);
+    expect(s.scheduleDays, {1, 2, 3, 4, 5});
+    expect(s.scheduleStartTime, '08:00');
+    expect(s.scheduleEndTime, '18:00');
+
+    const custom = Settings(
+      scheduleEnabled: true,
+      scheduleDays: {1, 3, 5},
+      scheduleStartTime: '09:30',
+      scheduleEndTime: '17:15',
+    );
+    final map = custom.toMap();
+    expect(map['scheduleEnabled'], isTrue);
+    expect(map['scheduleDays'], '1,3,5');
+    expect(map['scheduleStartTime'], '09:30');
+    expect(map['scheduleEndTime'], '17:15');
+
+    final loaded = Settings.fromMap(map);
+    expect(loaded.scheduleEnabled, isTrue);
+    expect(loaded.scheduleDays, {1, 3, 5});
+    expect(loaded.scheduleStartTime, '09:30');
+    expect(loaded.scheduleEndTime, '17:15');
+  });
+
+  test('isWithinSchedule handles days and hours', () {
+    // 2026-09-22 is a Tuesday (weekday = 2)
+    final tuesdayMorning = DateTime(2026, 9, 22, 10, 30);
+    final tuesdayEarly = DateTime(2026, 9, 22, 7, 30);
+    final tuesdayNight = DateTime(2026, 9, 22, 19, 0);
+    // 2026-09-27 is a Sunday (weekday = 7)
+    final sundayMidday = DateTime(2026, 9, 27, 12, 0);
+
+    const disabled = Settings(scheduleEnabled: false);
+    expect(disabled.isWithinSchedule(tuesdayMorning), isTrue);
+    expect(disabled.isWithinSchedule(sundayMidday), isTrue);
+
+    const weekdayWorkhours = Settings(
+      scheduleEnabled: true,
+      scheduleDays: {1, 2, 3, 4, 5},
+      scheduleStartTime: '08:00',
+      scheduleEndTime: '18:00',
+    );
+
+    expect(weekdayWorkhours.isWithinSchedule(tuesdayMorning), isTrue);
+    expect(weekdayWorkhours.isWithinSchedule(tuesdayEarly), isFalse);
+    expect(weekdayWorkhours.isWithinSchedule(tuesdayNight), isFalse);
+    expect(weekdayWorkhours.isWithinSchedule(sundayMidday), isFalse);
+
+    // Test overnight window: 22:00 to 06:00 on weekdays
+    const overnight = Settings(
+      scheduleEnabled: true,
+      scheduleDays: {2}, // Tuesday only
+      scheduleStartTime: '22:00',
+      scheduleEndTime: '06:00',
+    );
+    expect(overnight.isWithinSchedule(DateTime(2026, 9, 22, 23, 15)), isTrue);
+    expect(overnight.isWithinSchedule(DateTime(2026, 9, 22, 4, 30)), isTrue);
+    expect(overnight.isWithinSchedule(DateTime(2026, 9, 22, 12, 0)), isFalse);
+  });
 }
+

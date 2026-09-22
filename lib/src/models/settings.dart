@@ -21,11 +21,16 @@ class Settings {
     this.themeMode = 'system',
     this.repeatOngoingAlerts = false,
     this.brokerCheckEnabled = true,
+    this.scheduleEnabled = false,
+    this.scheduleDays = const <int>{1, 2, 3, 4, 5},
+    this.scheduleStartTime = '08:00',
+    this.scheduleEndTime = '18:00',
   });
 
   final String monitorUrl;
   final int pollIntervalSeconds;
   final int requestTimeoutSeconds;
+
 
   /// Comma-separated, case-insensitive heading substrings; a table is read
   /// when its heading contains any of them. Empty = all tables with elapse.
@@ -63,10 +68,53 @@ class Settings {
   /// is paused/disabled.
   final bool brokerCheckEnabled;
 
+  /// When true, automated background polling only runs during the specified
+  /// days and hours window.
+  final bool scheduleEnabled;
+
+  /// ISO day of week numbers (1 = Monday, 7 = Sunday) when monitoring runs.
+  final Set<int> scheduleDays;
+
+  /// Start time of day in 'HH:mm' 24-hour format (e.g. '08:00').
+  final String scheduleStartTime;
+
+  /// End time of day in 'HH:mm' 24-hour format (e.g. '18:00').
+  final String scheduleEndTime;
+
   Duration get pollInterval => Duration(seconds: pollIntervalSeconds);
   Duration get requestTimeout => Duration(seconds: requestTimeoutSeconds);
   Duration get cooldown => Duration(minutes: cooldownMinutes);
   Duration get alarmRepeatEvery => Duration(seconds: alarmRepeatSeconds);
+
+  /// Returns true if automated monitoring is allowed to run at [now].
+  /// If [scheduleEnabled] is false, this always returns true.
+  bool isWithinSchedule(DateTime now) {
+    if (!scheduleEnabled) return true;
+    if (!scheduleDays.contains(now.weekday)) return false;
+
+    final startMinutes = _parseMinutes(scheduleStartTime);
+    final endMinutes = _parseMinutes(scheduleEndTime);
+    if (startMinutes == null || endMinutes == null) return true;
+
+    final currentMinutes = now.hour * 60 + now.minute;
+    if (startMinutes <= endMinutes) {
+      return currentMinutes >= startMinutes && currentMinutes <= endMinutes;
+    } else {
+      // Overnight window e.g. 22:00 to 06:00
+      return currentMinutes >= startMinutes || currentMinutes <= endMinutes;
+    }
+  }
+
+  static int? _parseMinutes(String timeStr) {
+    final parts = timeStr.trim().split(':');
+    if (parts.length != 2) return null;
+    final h = int.tryParse(parts[0]);
+    final m = int.tryParse(parts[1]);
+    if (h == null || m == null || h < 0 || h > 23 || m < 0 || m > 59) {
+      return null;
+    }
+    return h * 60 + m;
+  }
 
   Settings copyWith({
     String? monitorUrl,
@@ -86,6 +134,10 @@ class Settings {
     String? themeMode,
     bool? repeatOngoingAlerts,
     bool? brokerCheckEnabled,
+    bool? scheduleEnabled,
+    Set<int>? scheduleDays,
+    String? scheduleStartTime,
+    String? scheduleEndTime,
   }) {
     return Settings(
       monitorUrl: monitorUrl ?? this.monitorUrl,
@@ -107,6 +159,10 @@ class Settings {
       themeMode: themeMode ?? this.themeMode,
       repeatOngoingAlerts: repeatOngoingAlerts ?? this.repeatOngoingAlerts,
       brokerCheckEnabled: brokerCheckEnabled ?? this.brokerCheckEnabled,
+      scheduleEnabled: scheduleEnabled ?? this.scheduleEnabled,
+      scheduleDays: scheduleDays ?? this.scheduleDays,
+      scheduleStartTime: scheduleStartTime ?? this.scheduleStartTime,
+      scheduleEndTime: scheduleEndTime ?? this.scheduleEndTime,
     );
   }
 
@@ -128,6 +184,10 @@ class Settings {
         'themeMode': themeMode,
         'repeatOngoingAlerts': repeatOngoingAlerts,
         'brokerCheckEnabled': brokerCheckEnabled,
+        'scheduleEnabled': scheduleEnabled,
+        'scheduleDays': scheduleDays.join(','),
+        'scheduleStartTime': scheduleStartTime,
+        'scheduleEndTime': scheduleEndTime,
       };
 
   static Settings fromMap(Map<String, Object?> map) {
@@ -162,6 +222,15 @@ class Settings {
           map['repeatOngoingAlerts'] as bool? ?? d.repeatOngoingAlerts,
       brokerCheckEnabled:
           map['brokerCheckEnabled'] as bool? ?? d.brokerCheckEnabled,
+      scheduleEnabled:
+          map['scheduleEnabled'] as bool? ?? d.scheduleEnabled,
+      scheduleDays: map.containsKey('scheduleDays') && map['scheduleDays'] != null
+          ? parseIndexes(map['scheduleDays'] as String? ?? '')
+          : d.scheduleDays,
+      scheduleStartTime:
+          map['scheduleStartTime'] as String? ?? d.scheduleStartTime,
+      scheduleEndTime:
+          map['scheduleEndTime'] as String? ?? d.scheduleEndTime,
     );
   }
 
@@ -179,3 +248,4 @@ class Settings {
       .whereType<int>()
       .toSet();
 }
+

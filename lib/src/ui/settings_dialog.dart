@@ -36,6 +36,11 @@ class _SettingsDialogState extends State<SettingsDialog> {
   late String _theme = _initial.themeMode;
   late bool _repeatOngoing = _initial.repeatOngoingAlerts;
   late bool _brokerCheck = _initial.brokerCheckEnabled;
+  late bool _scheduleEnabled = _initial.scheduleEnabled;
+  late Set<int> _scheduleDays = Set<int>.from(_initial.scheduleDays);
+  late final _startTime =
+      TextEditingController(text: _initial.scheduleStartTime);
+  late final _endTime = TextEditingController(text: _initial.scheduleEndTime);
   String? _testResult;
   bool _testing = false;
 
@@ -43,7 +48,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
   void dispose() {
     for (final c in [
       _url, _interval, _timeout, _titleFilter, _indexes, _cooldown,
-      _alarmEvery, _webhook,
+      _alarmEvery, _webhook, _startTime, _endTime,
     ]) {
       c.dispose();
     }
@@ -69,7 +74,23 @@ class _SettingsDialogState extends State<SettingsDialog> {
         themeMode: _theme,
         repeatOngoingAlerts: _repeatOngoing,
         brokerCheckEnabled: _brokerCheck,
+        scheduleEnabled: _scheduleEnabled,
+        scheduleDays: _scheduleDays,
+        scheduleStartTime:
+            _validTime(_startTime.text.trim(), fallback: '08:00'),
+        scheduleEndTime: _validTime(_endTime.text.trim(), fallback: '18:00'),
       );
+
+  String _validTime(String input, {required String fallback}) {
+    final parts = input.trim().split(':');
+    if (parts.length != 2) return fallback;
+    final h = int.tryParse(parts[0]);
+    final m = int.tryParse(parts[1]);
+    if (h == null || m == null || h < 0 || h > 23 || m < 0 || m > 59) {
+      return fallback;
+    }
+    return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
+  }
 
   int _int(TextEditingController c, int fallback, {required int min}) {
     final v = int.tryParse(c.text.trim()) ?? fallback;
@@ -133,7 +154,87 @@ class _SettingsDialogState extends State<SettingsDialog> {
               if (_repeatOngoing)
                 _field(_cooldown, 'Repeat after (minutes, unless a rule overrides)'),
               const Divider(height: 24),
+              _heading('Run Schedule'),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Run on schedule only'),
+                subtitle: const Text(
+                  'When enabled, automated checks will only run during the configured days and hours window.',
+                ),
+                value: _scheduleEnabled,
+                onChanged: (v) => setState(() => _scheduleEnabled = v),
+              ),
+              if (_scheduleEnabled) ...[
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Text(
+                      'Active days:',
+                      style: Theme.of(context)
+                          .textTheme
+                          .bodySmall
+                          ?.copyWith(fontWeight: FontWeight.w600),
+                    ),
+                    const Spacer(),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact),
+                      onPressed: () =>
+                          setState(() => _scheduleDays = {1, 2, 3, 4, 5}),
+                      child: const Text('Weekdays'),
+                    ),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact),
+                      onPressed: () =>
+                          setState(() => _scheduleDays = {1, 2, 3, 4, 5, 6, 7}),
+                      child: const Text('All days'),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    for (final (day, label) in const [
+                      (1, 'Mon'),
+                      (2, 'Tue'),
+                      (3, 'Wed'),
+                      (4, 'Thu'),
+                      (5, 'Fri'),
+                      (6, 'Sat'),
+                      (7, 'Sun'),
+                    ])
+                      FilterChip(
+                        label: Text(label),
+                        selected: _scheduleDays.contains(day),
+                        onSelected: (selected) {
+                          setState(() {
+                            if (selected) {
+                              _scheduleDays.add(day);
+                            } else if (_scheduleDays.length > 1) {
+                              _scheduleDays.remove(day);
+                            }
+                          });
+                        },
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                        child: _timeField(_startTime, 'Start time (24h)')),
+                    const SizedBox(width: 12),
+                    Expanded(
+                        child: _timeField(_endTime, 'End time (24h)')),
+                  ],
+                ),
+              ],
+              const Divider(height: 24),
               _heading('Appearance'),
+
               DropdownButtonFormField<String>(
                 initialValue: _theme,
                 decoration: const InputDecoration(labelText: 'Theme', isDense: true),
@@ -231,4 +332,37 @@ class _SettingsDialogState extends State<SettingsDialog> {
           onChanged: (_) => setState(() {}),
         ),
       );
+
+  Widget _timeField(TextEditingController c, String label) => Padding(
+        padding: const EdgeInsets.only(bottom: 12),
+        child: TextField(
+          controller: c,
+          decoration: InputDecoration(
+            labelText: label,
+            isDense: true,
+            hintText: '08:00',
+            suffixIcon: IconButton(
+              icon: const Icon(Icons.access_time, size: 20),
+              tooltip: 'Select $label',
+              onPressed: () async {
+                final parts = c.text.split(':');
+                final h = int.tryParse(parts.firstOrNull ?? '') ?? 8;
+                final m = int.tryParse(parts.length > 1 ? parts[1] : '') ?? 0;
+                final picked = await showTimePicker(
+                  context: context,
+                  initialTime:
+                      TimeOfDay(hour: h.clamp(0, 23), minute: m.clamp(0, 59)),
+                );
+                if (picked != null) {
+                  final hh = picked.hour.toString().padLeft(2, '0');
+                  final mm = picked.minute.toString().padLeft(2, '0');
+                  setState(() => c.text = '$hh:$mm');
+                }
+              },
+            ),
+          ),
+          onChanged: (_) => setState(() {}),
+        ),
+      );
 }
+

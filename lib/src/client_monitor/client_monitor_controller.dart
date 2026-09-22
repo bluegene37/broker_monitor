@@ -51,6 +51,10 @@ class ClientMonitorController extends ChangeNotifier {
   Timer? _alarmTimer;
 
   bool _disposed = false;
+  bool _wasOutsideSchedule = false;
+
+  /// True when the schedule is active and the current time is outside allowed hours.
+  bool isOutsideSchedule = false;
 
   /// True when at least one client endpoint is down, unacknowledged, and internet is online.
   bool get alarmActive =>
@@ -132,10 +136,8 @@ class ClientMonitorController extends ChangeNotifier {
     await updateEndpoints(updated);
   }
 
-  Future<void> checkNow() async {
+  Future<void> checkNow({bool manual = false}) async {
     if (checking || endpoints.isEmpty) return;
-    checking = true;
-    notifyListeners();
 
     Settings settings = const Settings();
     try {
@@ -143,6 +145,19 @@ class ClientMonitorController extends ChangeNotifier {
     } catch (_) {}
 
     final now = DateTime.now();
+    isOutsideSchedule = settings.scheduleEnabled && !settings.isWithinSchedule(now);
+    if (!manual && isOutsideSchedule) {
+      if (!_wasOutsideSchedule) {
+        _log('Outside active schedule window (${settings.scheduleStartTime} - ${settings.scheduleEndTime}); client check paused');
+        _wasOutsideSchedule = true;
+        notifyListeners();
+      }
+      return;
+    }
+    _wasOutsideSchedule = false;
+
+    checking = true;
+    notifyListeners();
     try {
       final results = await checker.checkAll(
         endpoints,

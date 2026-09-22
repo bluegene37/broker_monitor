@@ -140,14 +140,31 @@ class MonitorController extends ChangeNotifier {
     _timer = null;
   }
 
+  bool _wasOutsideSchedule = false;
+
+  /// True when schedule mode is enabled and current time is outside the scheduled window.
+  bool get isOutsideSchedule =>
+      settings.scheduleEnabled && !settings.isWithinSchedule(DateTime.now());
+
   Future<void> setBrokerCheckEnabled(bool enabled) async {
     if (settings.brokerCheckEnabled == enabled) return;
     await updateSettings(settings.copyWith(brokerCheckEnabled: enabled));
   }
 
+  Future<void> toggleTheme(Brightness currentBrightness) async {
+    final isDark = settings.themeMode == 'dark' ||
+        (settings.themeMode == 'system' && currentBrightness == Brightness.dark);
+    final nextMode = isDark ? 'light' : 'dark';
+    await updateSettings(settings.copyWith(themeMode: nextMode));
+  }
+
   Future<void> updateSettings(Settings next) async {
     final intervalChanged = next.pollIntervalSeconds != settings.pollIntervalSeconds;
     final enabledChanged = next.brokerCheckEnabled != settings.brokerCheckEnabled;
+    final scheduleChanged = next.scheduleEnabled != settings.scheduleEnabled ||
+        next.scheduleDays != settings.scheduleDays ||
+        next.scheduleStartTime != settings.scheduleStartTime ||
+        next.scheduleEndTime != settings.scheduleEndTime;
     settings = next;
     _applyAlarmSettings();
     await store.save(next);
@@ -163,8 +180,11 @@ class MonitorController extends ChangeNotifier {
         polling = false;
         _pollInFlight = false;
       }
-    } else if (intervalChanged && _timer != null) {
-      start();
+    } else if ((intervalChanged || scheduleChanged) && _timer != null) {
+      _wasOutsideSchedule = false;
+      if (settings.brokerCheckEnabled) {
+        start();
+      }
     }
   }
 
@@ -226,11 +246,22 @@ class MonitorController extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> pollNow() async {
+  Future<void> pollNow({bool manual = false}) async {
     if (_pollInFlight) return;
+    final now = DateTime.now();
+    if (!manual && !settings.isWithinSchedule(now)) {
+      if (!_wasOutsideSchedule) {
+        _log('Outside active schedule window (${settings.scheduleStartTime} - ${settings.scheduleEndTime}); background checks paused');
+        _wasOutsideSchedule = true;
+        notifyListeners();
+      }
+      return;
+    }
+    _wasOutsideSchedule = false;
+
     _pollInFlight = true;
     polling = true;
-    lastAttempt = DateTime.now();
+    lastAttempt = now;
     notifyListeners();
 
     try {

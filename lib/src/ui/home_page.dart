@@ -107,7 +107,7 @@ class _HomePageState extends State<HomePage> {
                   ),
                 IconButton(
                   tooltip: 'Poll now',
-                  onPressed: c.polling ? null : c.pollNow,
+                  onPressed: c.polling ? null : () => c.pollNow(manual: true),
                   icon: c.polling
                       ? const SizedBox(
                           width: 18,
@@ -137,8 +137,20 @@ class _HomePageState extends State<HomePage> {
                   icon: const Icon(Icons.settings_outlined),
                 ),
                 IconButton(
+                  tooltip: Theme.of(context).brightness == Brightness.dark
+                      ? 'Switch to Light mode'
+                      : 'Switch to Dark mode',
+                  onPressed: () => c.toggleTheme(Theme.of(context).brightness),
+                  icon: Icon(
+                    Theme.of(context).brightness == Brightness.dark
+                        ? Icons.light_mode_outlined
+                        : Icons.dark_mode_outlined,
+                  ),
+                ),
+                IconButton(
                   tooltip: 'About Broker Monitor',
                   onPressed: () => showAboutDialog(
+
                     context: context,
                     applicationName: 'Broker Monitor',
                     applicationVersion: '1.0.0+1',
@@ -300,43 +312,52 @@ class _EngineStatusBar extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
 
     final isPaused = !c.settings.brokerCheckEnabled;
+    final isOutsideSchedule = c.isOutsideSchedule;
     final isOk = c.lastError == null && c.lastSuccess != null;
     final hasWarning = c.warning != null;
 
     final statusLabel = isPaused
         ? 'PAUSED'
-        : c.polling
-            ? 'POLLING'
-            : isOk
-                ? (hasWarning ? 'WARNING' : 'OPERATIONAL')
-                : (c.lastSuccess == null ? 'WAITING' : 'ALERT');
+        : isOutsideSchedule
+            ? 'SCHEDULE PAUSED'
+            : c.polling
+                ? 'POLLING'
+                : isOk
+                    ? (hasWarning ? 'WARNING' : 'OPERATIONAL')
+                    : (c.lastSuccess == null ? 'WAITING' : 'ALERT');
 
     final statusColor = isPaused
         ? scheme.outline
-        : c.polling
-            ? scheme.primary
-            : isOk
-                ? (hasWarning ? Colors.orange : Colors.green)
-                : scheme.error;
+        : isOutsideSchedule
+            ? Colors.amber.shade800
+            : c.polling
+                ? scheme.primary
+                : isOk
+                    ? (hasWarning ? Colors.orange : Colors.green)
+                    : scheme.error;
 
     final statusIcon = isPaused
         ? Icons.pause_circle_outline
-        : c.polling
-            ? Icons.sync
-            : isOk
-                ? Icons.check_circle_outline
-                : Icons.error_outline;
+        : isOutsideSchedule
+            ? Icons.schedule_outlined
+            : c.polling
+                ? Icons.sync
+                : isOk
+                    ? Icons.check_circle_outline
+                    : Icons.error_outline;
 
     final detailText = isPaused
         ? 'Broker background polling is disabled.'
-        : c.polling
-            ? 'Fetching live monitor page from ${c.settings.monitorUrl} ...'
-            : c.lastSuccess == null
-                ? 'No successful poll yet${c.lastError == null ? '' : ': ${c.lastError}'}'
-                : isOk
-                    ? 'Last poll ${_ago(c.lastSuccess!)}, next in up to ${c.settings.pollIntervalSeconds}s'
-                        '${c.warning == null ? '' : ' • ${c.warning}'}'
-                    : 'Unreachable ${c.consecutiveFailures}x since ${_ago(c.lastSuccess!)}: ${c.lastError}';
+        : isOutsideSchedule
+            ? 'Outside scheduled run hours (${c.settings.scheduleStartTime} - ${c.settings.scheduleEndTime}). Automatic polling is paused.'
+            : c.polling
+                ? 'Fetching live monitor page from ${c.settings.monitorUrl} ...'
+                : c.lastSuccess == null
+                    ? 'No successful poll yet${c.lastError == null ? '' : ': ${c.lastError}'}'
+                    : isOk
+                        ? 'Last poll ${_ago(c.lastSuccess!)}, next in up to ${c.settings.pollIntervalSeconds}s'
+                            '${c.warning == null ? '' : ' • ${c.warning}'}'
+                        : 'Unreachable ${c.consecutiveFailures}x since ${_ago(c.lastSuccess!)}: ${c.lastError}';
 
     return Card(
       elevation: 0,

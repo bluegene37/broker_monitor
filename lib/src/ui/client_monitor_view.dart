@@ -99,6 +99,12 @@ class _SummaryBar extends StatelessWidget {
                       color: Colors.orange,
                       icon: Icons.wifi_off,
                     ),
+                  if (c.isOutsideSchedule)
+                    StatusBadge(
+                      label: 'Schedule Paused',
+                      color: Colors.amber.shade800,
+                      icon: Icons.schedule_outlined,
+                    ),
                   Padding(
                     padding: const EdgeInsets.only(left: 4),
                     child: Text(
@@ -115,7 +121,7 @@ class _SummaryBar extends StatelessWidget {
             ),
             IconButton.filledTonal(
               tooltip: 'Check now',
-              onPressed: c.checking ? null : c.checkNow,
+              onPressed: c.checking ? null : () => c.checkNow(manual: true),
               icon: c.checking
                   ? const SizedBox(
                       width: 18,
