@@ -1,4 +1,5 @@
 import 'package:broker_monitor/src/models/settings.dart';
+import 'package:broker_monitor/src/models/teams_webhook.dart';
 import 'package:broker_monitor/src/parser/broker_page_parser.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -111,5 +112,53 @@ void main() {
     expect(overnight.isWithinSchedule(DateTime(2026, 9, 22, 4, 30)), isTrue);
     expect(overnight.isWithinSchedule(DateTime(2026, 9, 22, 12, 0)), isFalse);
   });
+
+  test('teamsWebhooks serialization round-trip and effectiveWebhooks fallback', () {
+    const defaultSettings = Settings();
+    expect(defaultSettings.teamsWebhooks, isEmpty);
+    expect(defaultSettings.effectiveWebhooks, isEmpty);
+
+    // Fallback from legacy teamsWebhookUrl
+    const legacy = Settings(teamsWebhookUrl: 'https://legacy.webhook/hook', teamsEnabled: true);
+    expect(legacy.effectiveWebhooks.length, 1);
+    expect(legacy.effectiveWebhooks.first.url, 'https://legacy.webhook/hook');
+    expect(legacy.effectiveWebhooks.first.isEnabled, isTrue);
+
+    // Explicit multiple webhooks
+    const custom = Settings(
+      teamsEnabled: true,
+      teamsWebhooks: [
+        TeamsWebhook(id: '1', name: 'Ops', url: 'https://ops.hook/1', isEnabled: true),
+        TeamsWebhook(id: '2', name: 'Dev', url: 'https://dev.hook/2', isEnabled: false),
+      ],
+    );
+
+    expect(custom.effectiveWebhooks.length, 2);
+    expect(custom.effectiveWebhooks.first.url, 'https://ops.hook/1');
+
+    final map = custom.toMap();
+    expect(map['teamsWebhookUrl'], 'https://ops.hook/1');
+    expect(map['teamsWebhooks'], isA<String>());
+
+    final loaded = Settings.fromMap(map);
+    expect(loaded.teamsWebhooks.length, 2);
+    expect(loaded.teamsWebhooks[0].name, 'Ops');
+    expect(loaded.teamsWebhooks[0].isEnabled, isTrue);
+    expect(loaded.teamsWebhooks[1].name, 'Dev');
+    expect(loaded.teamsWebhooks[1].isEnabled, isFalse);
+  });
+
+  test('fromMap migrates legacy teamsWebhookUrl if teamsWebhooks is missing', () {
+    final legacyMap = {
+      'teamsEnabled': true,
+      'teamsWebhookUrl': 'https://legacy.teams.com/webhook/123',
+    };
+
+    final loaded = Settings.fromMap(legacyMap);
+    expect(loaded.teamsWebhooks.length, 1);
+    expect(loaded.teamsWebhooks.first.url, 'https://legacy.teams.com/webhook/123');
+    expect(loaded.teamsWebhooks.first.isEnabled, isTrue);
+  });
 }
+
 

@@ -233,13 +233,19 @@ class ClientMonitorController extends ChangeNotifier {
           ));
         }
 
-        if (settings.teamsEnabled && settings.teamsWebhookUrl.isNotEmpty) {
-          final card = buildClientTeamsCard(
-            result: result,
-            isRecovery: false,
-            timestamp: now,
-          );
-          unawaited(teams.send(settings.teamsWebhookUrl, card));
+        if (settings.teamsEnabled) {
+          final activeWebhooks = settings.effectiveWebhooks
+              .where((w) => w.isEnabled && w.url.trim().isNotEmpty);
+          if (activeWebhooks.isNotEmpty) {
+            final card = buildClientTeamsCard(
+              result: result,
+              isRecovery: false,
+              timestamp: now,
+            );
+            for (final webhook in activeWebhooks) {
+              unawaited(teams.send(webhook.url.trim(), card));
+            }
+          }
         }
 
         if (settings.soundAlarm) {
@@ -260,13 +266,19 @@ class ClientMonitorController extends ChangeNotifier {
           ));
         }
 
-        if (settings.teamsEnabled && settings.teamsWebhookUrl.isNotEmpty && result != null) {
-          final card = buildClientTeamsCard(
-            result: result,
-            isRecovery: true,
-            timestamp: now,
-          );
-          unawaited(teams.send(settings.teamsWebhookUrl, card));
+        if (settings.teamsEnabled && result != null) {
+          final activeWebhooks = settings.effectiveWebhooks
+              .where((w) => w.isEnabled && w.url.trim().isNotEmpty);
+          if (activeWebhooks.isNotEmpty) {
+            final card = buildClientTeamsCard(
+              result: result,
+              isRecovery: true,
+              timestamp: now,
+            );
+            for (final webhook in activeWebhooks) {
+              unawaited(teams.send(webhook.url.trim(), card));
+            }
+          }
         }
       }
 

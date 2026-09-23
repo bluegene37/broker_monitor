@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 import '../models/settings.dart';
+import '../models/teams_webhook.dart';
 import '../monitor_controller.dart';
+import 'ui_components.dart';
 
 class SettingsDialog extends StatefulWidget {
   const SettingsDialog({required this.controller, super.key});
@@ -27,7 +29,9 @@ class _SettingsDialogState extends State<SettingsDialog> {
       TextEditingController(text: '${_initial.cooldownMinutes}');
   late final _alarmEvery =
       TextEditingController(text: '${_initial.alarmRepeatSeconds}');
-  late final _webhook = TextEditingController(text: _initial.teamsWebhookUrl);
+  late final List<TeamsWebhook> _webhooks = List.of(_initial.effectiveWebhooks);
+  final Map<String, String> _testResults = {};
+  final Set<String> _testingIds = {};
   late bool _desktop = _initial.desktopNotifications;
   late bool _teams = _initial.teamsEnabled;
   late bool _sound = _initial.soundAlarm;
@@ -41,14 +45,12 @@ class _SettingsDialogState extends State<SettingsDialog> {
   late final _startTime =
       TextEditingController(text: _initial.scheduleStartTime);
   late final _endTime = TextEditingController(text: _initial.scheduleEndTime);
-  String? _testResult;
-  bool _testing = false;
 
   @override
   void dispose() {
     for (final c in [
       _url, _interval, _timeout, _titleFilter, _indexes, _cooldown,
-      _alarmEvery, _webhook, _startTime, _endTime,
+      _alarmEvery, _startTime, _endTime,
     ]) {
       c.dispose();
     }
@@ -65,7 +67,8 @@ class _SettingsDialogState extends State<SettingsDialog> {
         cooldownMinutes: _int(_cooldown, _initial.cooldownMinutes, min: 1),
         desktopNotifications: _desktop,
         teamsEnabled: _teams,
-        teamsWebhookUrl: _webhook.text.trim(),
+        teamsWebhooks: _webhooks,
+        teamsWebhookUrl: _webhooks.firstOrNull?.url ?? '',
         soundAlarm: _sound,
         alarmRepeat: _alarmRepeat,
         alarmRepeatSeconds:
@@ -97,16 +100,37 @@ class _SettingsDialogState extends State<SettingsDialog> {
     return v < min ? min : v;
   }
 
-  Future<void> _test() async {
+  Future<void> _testWebhook(TeamsWebhook webhook) async {
+    final id = webhook.id;
     setState(() {
-      _testing = true;
-      _testResult = null;
+      _testingIds.add(id);
+      _testResults.remove(id);
     });
-    final result = await widget.controller.testTeams(_webhook.text.trim());
+    final result = await widget.controller.testTeams(webhook.url.trim());
     if (mounted) {
       setState(() {
-        _testing = false;
-        _testResult = result;
+        _testingIds.remove(id);
+        _testResults[id] = result;
+      });
+    }
+  }
+
+  Future<void> _openWebhookDialog({TeamsWebhook? existing, int? index}) async {
+    final webhook = await showDialog<TeamsWebhook>(
+      context: context,
+      builder: (_) => _WebhookEditDialog(
+        existing: existing,
+        controller: widget.controller,
+      ),
+    );
+
+    if (webhook != null && mounted) {
+      setState(() {
+        if (index != null && index >= 0 && index < _webhooks.length) {
+          _webhooks[index] = webhook;
+        } else {
+          _webhooks.add(webhook);
+        }
       });
     }
   }
@@ -289,16 +313,8 @@ class _SettingsDialogState extends State<SettingsDialog> {
                 value: _unreachable,
                 onChanged: (v) => setState(() => _unreachable = v),
               ),
-              _field(_webhook, 'Teams webhook URL'),
-              Row(children: [
-                FilledButton.tonal(
-                  onPressed: _testing || _webhook.text.trim().isEmpty ? null : _test,
-                  child: Text(_testing ? 'Sending...' : 'Send test to Teams'),
-                ),
-                const SizedBox(width: 12),
-                if (_testResult != null)
-                  Expanded(child: Text(_testResult!, softWrap: true)),
-              ]),
+              const SizedBox(height: 8),
+              _buildTeamsWebhooksSection(context),
             ],
           ),
         ),
@@ -364,5 +380,392 @@ class _SettingsDialogState extends State<SettingsDialog> {
           onChanged: (_) => setState(() {}),
         ),
       );
+
+  Widget _buildTeamsWebhooksSection(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isMasterOff = !_teams;
+
+    return Card(
+      elevation: 0,
+      color: scheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5)),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Wrap(
+              alignment: WrapAlignment.spaceBetween,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(Icons.forum_outlined, size: 20),
+                    const SizedBox(width: 8),
+                    Text(
+                      'Teams Webhooks & Chats',
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+                      decoration: BoxDecoration(
+                        color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Text(
+                        '${_webhooks.length}',
+                        style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+                      ),
+                    ),
+                  ],
+                ),
+                FilledButton.tonalIcon(
+                  style: FilledButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+                  ),
+                  onPressed: () => _openWebhookDialog(),
+                  icon: const Icon(Icons.add, size: 16),
+                  label: const Text('Add Webhook'),
+                ),
+              ],
+            ),
+            if (isMasterOff)
+              Padding(
+                padding: const EdgeInsets.only(top: 6),
+                child: Text(
+                  'Teams notifications are disabled by the master switch above.',
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontStyle: FontStyle.italic,
+                    color: scheme.error,
+                  ),
+                ),
+              ),
+            const SizedBox(height: 10),
+            if (_webhooks.isEmpty)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 14),
+                child: Center(
+                  child: Column(
+                    children: [
+                      Icon(Icons.link_off, size: 32, color: scheme.outline),
+                      const SizedBox(height: 6),
+                      Text(
+                        'No Teams webhooks added yet.',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w500,
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        'Click "Add Webhook" to connect a chat or channel.',
+                        style: TextStyle(fontSize: 11, color: scheme.outline),
+                      ),
+                    ],
+                  ),
+                ),
+              )
+            else
+              for (int i = 0; i < _webhooks.length; i++) ...[
+                if (i > 0) const Divider(height: 12),
+                _buildWebhookItem(context, _webhooks[i], i),
+              ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildWebhookItem(
+      BuildContext context, TeamsWebhook webhook, int index) {
+    final scheme = Theme.of(context).colorScheme;
+    final isTesting = _testingIds.contains(webhook.id);
+    final testResult = _testResults[webhook.id];
+    final isEnabled = webhook.isEnabled;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            // Enable / Disable switch toggle for this specific chat
+            Switch.adaptive(
+              key: ValueKey('webhook_switch_${webhook.id}'),
+              value: isEnabled,
+              onChanged: (val) {
+                setState(() {
+                  _webhooks[index] = webhook.copyWith(isEnabled: val);
+                });
+              },
+            ),
+            const SizedBox(width: 8),
+            // Chat name & status badge
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          webhook.displayName,
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 13,
+                            color: isEnabled
+                                ? scheme.onSurface
+                                : scheme.onSurface.withValues(alpha: 0.5),
+                          ),
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      StatusBadge(
+                        label: isEnabled ? 'ACTIVE' : 'PAUSED',
+                        color: isEnabled ? Colors.green : Colors.grey,
+                        isPill: false,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    webhook.url,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 11,
+                      color: isEnabled
+                          ? scheme.outline
+                          : scheme.outline.withValues(alpha: 0.5),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(width: 8),
+            // Actions: Test, Edit, Delete
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              icon: isTesting
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.send_outlined, size: 18),
+              tooltip: 'Send test card to this chat',
+              onPressed: isTesting || webhook.url.trim().isEmpty
+                  ? null
+                  : () => _testWebhook(webhook),
+            ),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(Icons.edit_outlined, size: 18),
+              tooltip: 'Edit webhook',
+              onPressed: () =>
+                  _openWebhookDialog(existing: webhook, index: index),
+            ),
+            IconButton(
+              visualDensity: VisualDensity.compact,
+              icon: Icon(Icons.delete_outline, size: 18, color: scheme.error),
+              tooltip: 'Delete webhook',
+              onPressed: () {
+                setState(() {
+                  _webhooks.removeAt(index);
+                  _testResults.remove(webhook.id);
+                  _testingIds.remove(webhook.id);
+                });
+              },
+            ),
+          ],
+        ),
+        if (testResult != null)
+          Padding(
+            padding: const EdgeInsets.only(left: 48, top: 4),
+            child: Text(
+              testResult,
+              style: TextStyle(
+                fontSize: 11,
+                color: testResult.startsWith('Sent')
+                    ? Colors.green
+                    : scheme.error,
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 }
+
+class _WebhookEditDialog extends StatefulWidget {
+  final TeamsWebhook? existing;
+  final MonitorController controller;
+
+  const _WebhookEditDialog({
+    this.existing,
+    required this.controller,
+  });
+
+  @override
+  State<_WebhookEditDialog> createState() => _WebhookEditDialogState();
+}
+
+class _WebhookEditDialogState extends State<_WebhookEditDialog> {
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _urlCtrl;
+  late bool _isEnabled;
+  String? _dialogTestResult;
+  bool _dialogTesting = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController(text: widget.existing?.name ?? '');
+    _urlCtrl = TextEditingController(text: widget.existing?.url ?? '');
+    _isEnabled = widget.existing?.isEnabled ?? true;
+    _urlCtrl.addListener(_onUrlChanged);
+  }
+
+  void _onUrlChanged() {
+    setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _urlCtrl.removeListener(_onUrlChanged);
+    _nameCtrl.dispose();
+    _urlCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final isFormValid = _urlCtrl.text.trim().isNotEmpty;
+    final isEditing = widget.existing != null;
+
+    return AlertDialog(
+      title: Row(
+        children: [
+          Icon(
+            isEditing ? Icons.edit_outlined : Icons.add_link,
+            size: 24,
+          ),
+          const SizedBox(width: 8),
+          Text(isEditing ? 'Edit Teams Webhook' : 'Add Teams Webhook'),
+        ],
+      ),
+      content: SizedBox(
+        width: 480,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: _nameCtrl,
+                decoration: const InputDecoration(
+                  labelText: 'Chat or Channel Name',
+                  hintText: 'e.g. Operations, Dev Alerts, Management',
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _urlCtrl,
+                minLines: 2,
+                maxLines: 4,
+                style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                decoration: const InputDecoration(
+                  labelText: 'Webhook URL',
+                  hintText: 'https://...',
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 8),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Enable alerts for this chat'),
+                subtitle: const Text('Turn on to send notifications to this chat'),
+                value: _isEnabled,
+                onChanged: (v) => setState(() => _isEnabled = v),
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  FilledButton.tonal(
+                    onPressed: (!isFormValid || _dialogTesting)
+                        ? null
+                        : () async {
+                            setState(() {
+                              _dialogTesting = true;
+                              _dialogTestResult = null;
+                            });
+                            final res = await widget.controller
+                                .testTeams(_urlCtrl.text.trim());
+                            if (mounted) {
+                              setState(() {
+                                _dialogTesting = false;
+                                _dialogTestResult = res;
+                              });
+                            }
+                          },
+                    child: Text(_dialogTesting ? 'Testing...' : 'Test Webhook'),
+                  ),
+                  const SizedBox(width: 12),
+                  if (_dialogTestResult != null)
+                    Expanded(
+                      child: Text(
+                        _dialogTestResult!,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: _dialogTestResult!.startsWith('Sent')
+                              ? Colors.green
+                              : scheme.error,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancel'),
+        ),
+        FilledButton(
+          onPressed: isFormValid
+              ? () {
+                  Navigator.of(context).pop(TeamsWebhook(
+                    id: widget.existing?.id ?? TeamsWebhook.newId(),
+                    name: _nameCtrl.text.trim(),
+                    url: _urlCtrl.text.trim(),
+                    isEnabled: _isEnabled,
+                  ));
+                }
+              : null,
+          child: Text(isEditing ? 'Save' : 'Add'),
+        ),
+      ],
+    );
+  }
+}
+
 

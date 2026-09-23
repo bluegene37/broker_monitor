@@ -289,21 +289,37 @@ class MonitorController extends ChangeNotifier {
     }
   }
 
+  final Set<String> _dismissedIncidents = {};
+
+  /// True if this row incident has been dismissed or marked recovered by an operator.
+  bool isIncidentDismissed(BrokerRow row) =>
+      _dismissedIncidents.contains('${row.key}|${row.time}');
+
   /// Evaluates rules against [rows], runs the alert engine, dispatches.
   Future<void> _process(List<BrokerRow> rows, DateTime now) async {
     matches = _evaluator.evaluate(rows);
+    // Prune dismissed keys that are no longer present on the page
+    _dismissedIncidents.retainAll({for (final r in rows) '${r.key}|${r.time}'});
+
     final seen = <String>{};
-    failingRows = [for (final m in matches) if (seen.add(m.row.key)) m.row];
+    failingRows = [
+      for (final m in matches)
+        if (!isIncidentDismissed(m.row) && seen.add(m.row.key)) m.row
+    ];
     warning = rows.isEmpty
         ? 'No matching tables found on the page'
         : !_evaluator.hasAlertRules
             ? 'No alert rules are enabled'
             : null;
-    final result = _engine.onPoll(_state, matches, now);
+    final activeMatches = [
+      for (final m in matches)
+        if (!isIncidentDismissed(m.row)) m
+    ];
+    final result = _engine.onPoll(_state, activeMatches, now);
     _state = result.state;
     await alertStateStore.save(_state);
     final criticalKeys = {
-      for (final m in matches)
+      for (final m in activeMatches)
         if (m.rule.severity == Severity.critical && m.rule.sound) m.key,
     };
     if (_alarm.update(criticalKeys, now)) await _playAlarm();
@@ -334,14 +350,19 @@ class MonitorController extends ChangeNotifier {
           _log('Desktop notification failed: $e');
         }
       }
-      if (settings.teamsEnabled && wantTeams && settings.teamsWebhookUrl.isNotEmpty) {
-        try {
-          await teams.send(
-            settings.teamsWebhookUrl,
-            buildTeamsCard(event, monitorUrl: settings.monitorUrl, now: now),
-          );
-        } catch (e) {
-          _log('Teams post failed: $e');
+      if (settings.teamsEnabled && wantTeams) {
+        final activeWebhooks = settings.effectiveWebhooks
+            .where((w) => w.isEnabled && w.url.trim().isNotEmpty);
+        for (final webhook in activeWebhooks) {
+          try {
+            await teams.send(
+              webhook.url.trim(),
+              buildTeamsCard(event, monitorUrl: settings.monitorUrl, now: now),
+            );
+          } catch (e) {
+            final target = webhook.name.isNotEmpty ? webhook.name : webhook.url;
+            _log('Teams post failed ($target): $e');
+          }
         }
       }
     }
@@ -385,6 +406,110 @@ class MonitorController extends ChangeNotifier {
     _alarm.acknowledge();
     clientMonitor.acknowledgeAlarm();
     _log('Alarm acknowledged');
+    onAlert?.call(failingRows, alarmActive);
+    notifyListeners();
+  }
+
+  /// Dismisses an active alert for a specific failure incident.
+  void dismissAlert(BrokerRow row) {
+    _dismissedIncidents.add('${row.key}|${row.time}');
+    final seen = <String>{};
+    failingRows = [
+      for (final m in matches)
+        if (!isIncidentDismissed(m.row) && seen.add(m.row.key)) m.row
+    ];
+    final criticalKeys = {
+      for (final m in matches)
+        if (!isIncidentDismissed(m.row) &&
+            m.rule.severity == Severity.critical &&
+            m.rule.sound)
+          m.key,
+    };
+    _alarm.update(criticalKeys, DateTime.now());
+    _log('Alert disabled for ${row.app} (${row.program} on ${row.server})');
+    onAlert?.call(failingRows, alarmActive);
+    notifyListeners();
+  }
+
+  /// Quickly creates an Ignore rule for [server] to silence alerts during maintenance.
+  Future<void> muteServer(String server) async {
+    final clean = server.trim();
+    if (clean.isEmpty) return;
+    final rule = Rule(
+      id: Rule.newId(),
+      name: 'Mute server $clean (Maintenance)',
+      kind: RuleKind.ignore,
+      conditions: [
+        Condition(field: RuleField.server, op: ConditionOp.equals, value: clean),
+      ],
+    );
+    final next = [...rules, rule];
+    await updateRules(next);
+    _log('Muted all alerts for server $clean via maintenance ignore rule');
+  }
+
+  /// Quickly creates an Ignore rule for [app] to silence alerts during maintenance.
+  Future<void> muteApp(String app) async {
+    final clean = app.trim();
+    if (clean.isEmpty) return;
+    final rule = Rule(
+      id: Rule.newId(),
+      name: 'Mute app $clean (Maintenance)',
+      kind: RuleKind.ignore,
+      conditions: [
+        Condition(field: RuleField.app, op: ConditionOp.equals, value: clean),
+      ],
+    );
+    final next = [...rules, rule];
+    await updateRules(next);
+    _log('Muted all alerts for app $clean via maintenance ignore rule');
+  }
+
+  /// Re-polls the page. Returns true if the specific failure row is no longer
+  /// listed on the live monitor page.
+  Future<bool> checkRecovery(BrokerRow row) async {
+    await pollNow(manual: true);
+    final stillPresent = allRows.any((r) =>
+        r.key == row.key && r.time == row.time && r.status == row.status);
+    return !stillPresent;
+  }
+
+  /// Re-polls the page and returns whether any failing brokers recovered.
+  Future<int> checkAllRecovered() async {
+    final prevCount = failingRows.length;
+    await pollNow(manual: true);
+    final newCount = failingRows.length;
+    return prevCount > newCount ? prevCount - newCount : 0;
+  }
+
+  /// Marks a failing broker incident as recovered and resolved, dismissing
+  /// the alert and dispatching a recovery event.
+  Future<void> markRecovered(BrokerRow row) async {
+    _dismissedIncidents.add('${row.key}|${row.time}');
+    final seen = <String>{};
+    failingRows = [
+      for (final m in matches)
+        if (!isIncidentDismissed(m.row) && seen.add(m.row.key)) m.row
+    ];
+    final criticalKeys = {
+      for (final m in matches)
+        if (!isIncidentDismissed(m.row) &&
+            m.rule.severity == Severity.critical &&
+            m.rule.sound)
+          m.key,
+    };
+    _alarm.update(criticalKeys, DateTime.now());
+    _log('Broker marked as recovered: ${row.app} (${row.program} on ${row.server})');
+
+    final matchedRules =
+        matches.where((m) => m.row.key == row.key).map((m) => m.rule).toList();
+    if (matchedRules.isNotEmpty) {
+      await _dispatch([
+        AlertEvent(AlertKind.recovered, [row],
+            rule: matchedRules.first, detail: 'Marked as recovered'),
+      ], DateTime.now());
+    }
+
     onAlert?.call(failingRows, alarmActive);
     notifyListeners();
   }

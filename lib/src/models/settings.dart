@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import '../parser/broker_page_parser.dart';
+import 'teams_webhook.dart';
 
 /// User-editable configuration, persisted with shared_preferences.
 /// What counts as a failure lives in the rule set, not here.
@@ -13,6 +16,7 @@ class Settings {
     this.desktopNotifications = true,
     this.teamsEnabled = false,
     this.teamsWebhookUrl = '',
+    this.teamsWebhooks = const <TeamsWebhook>[],
     this.unreachableAfterFailures = 3,
     this.soundAlarm = true,
     this.alarmRepeat = true,
@@ -45,6 +49,7 @@ class Settings {
   final bool desktopNotifications;
   final bool teamsEnabled;
   final String teamsWebhookUrl;
+  final List<TeamsWebhook> teamsWebhooks;
   final int unreachableAfterFailures;
 
   /// Master switch for the audible alarm.
@@ -86,6 +91,23 @@ class Settings {
   Duration get cooldown => Duration(minutes: cooldownMinutes);
   Duration get alarmRepeatEvery => Duration(seconds: alarmRepeatSeconds);
 
+  /// Returns all configured Teams webhooks. If [teamsWebhooks] is empty but
+  /// legacy [teamsWebhookUrl] is set, synthesizes a single webhook from it.
+  List<TeamsWebhook> get effectiveWebhooks {
+    if (teamsWebhooks.isNotEmpty) return teamsWebhooks;
+    if (teamsWebhookUrl.trim().isNotEmpty) {
+      return [
+        TeamsWebhook(
+          id: 'default',
+          name: 'Default Chat',
+          url: teamsWebhookUrl.trim(),
+          isEnabled: true,
+        ),
+      ];
+    }
+    return const [];
+  }
+
   /// Returns true if automated monitoring is allowed to run at [now].
   /// If [scheduleEnabled] is false, this always returns true.
   bool isWithinSchedule(DateTime now) {
@@ -126,6 +148,7 @@ class Settings {
     bool? desktopNotifications,
     bool? teamsEnabled,
     String? teamsWebhookUrl,
+    List<TeamsWebhook>? teamsWebhooks,
     int? unreachableAfterFailures,
     bool? soundAlarm,
     bool? alarmRepeat,
@@ -139,6 +162,22 @@ class Settings {
     String? scheduleStartTime,
     String? scheduleEndTime,
   }) {
+    final resolvedWebhooks = teamsWebhooks ??
+        (teamsWebhookUrl != null && this.teamsWebhooks.isEmpty
+            ? [
+                TeamsWebhook(
+                  id: 'default',
+                  name: 'Default Chat',
+                  url: teamsWebhookUrl,
+                  isEnabled: true,
+                )
+              ]
+            : this.teamsWebhooks);
+    final resolvedUrl = teamsWebhookUrl ??
+        (teamsWebhooks != null && teamsWebhooks.isNotEmpty
+            ? teamsWebhooks.first.url
+            : this.teamsWebhookUrl);
+
     return Settings(
       monitorUrl: monitorUrl ?? this.monitorUrl,
       pollIntervalSeconds: pollIntervalSeconds ?? this.pollIntervalSeconds,
@@ -149,7 +188,8 @@ class Settings {
       cooldownMinutes: cooldownMinutes ?? this.cooldownMinutes,
       desktopNotifications: desktopNotifications ?? this.desktopNotifications,
       teamsEnabled: teamsEnabled ?? this.teamsEnabled,
-      teamsWebhookUrl: teamsWebhookUrl ?? this.teamsWebhookUrl,
+      teamsWebhookUrl: resolvedUrl,
+      teamsWebhooks: resolvedWebhooks,
       unreachableAfterFailures:
           unreachableAfterFailures ?? this.unreachableAfterFailures,
       soundAlarm: soundAlarm ?? this.soundAlarm,
@@ -175,7 +215,14 @@ class Settings {
         'cooldownMinutes': cooldownMinutes,
         'desktopNotifications': desktopNotifications,
         'teamsEnabled': teamsEnabled,
-        'teamsWebhookUrl': teamsWebhookUrl,
+        'teamsWebhookUrl': teamsWebhookUrl.isNotEmpty
+            ? teamsWebhookUrl
+            : (teamsWebhooks.isNotEmpty ? teamsWebhooks.first.url : ''),
+        'teamsWebhooks': jsonEncode(
+          (teamsWebhooks.isNotEmpty ? teamsWebhooks : effectiveWebhooks)
+              .map((w) => w.toJson())
+              .toList(),
+        ),
         'unreachableAfterFailures': unreachableAfterFailures,
         'soundAlarm': soundAlarm,
         'alarmRepeat': alarmRepeat,
@@ -192,6 +239,36 @@ class Settings {
 
   static Settings fromMap(Map<String, Object?> map) {
     const d = Settings();
+    final legacyUrl = map['teamsWebhookUrl'] as String? ?? d.teamsWebhookUrl;
+    List<TeamsWebhook> webhooks = const [];
+    final rawWebhooks = map['teamsWebhooks'];
+    if (rawWebhooks is String && rawWebhooks.trim().isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawWebhooks);
+        if (decoded is List) {
+          webhooks = decoded
+              .whereType<Map>()
+              .map((m) => TeamsWebhook.fromJson(m.cast<String, Object?>()))
+              .toList();
+        }
+      } catch (_) {}
+    } else if (rawWebhooks is List) {
+      webhooks = rawWebhooks
+          .whereType<Map>()
+          .map((m) => TeamsWebhook.fromJson(m.cast<String, Object?>()))
+          .toList();
+    }
+    if (webhooks.isEmpty && legacyUrl.trim().isNotEmpty) {
+      webhooks = [
+        TeamsWebhook(
+          id: 'default',
+          name: 'Default Chat',
+          url: legacyUrl.trim(),
+          isEnabled: map['teamsEnabled'] as bool? ?? d.teamsEnabled,
+        ),
+      ];
+    }
+
     return Settings(
       monitorUrl: map['monitorUrl'] as String? ?? d.monitorUrl,
       pollIntervalSeconds:
@@ -204,7 +281,8 @@ class Settings {
       desktopNotifications:
           map['desktopNotifications'] as bool? ?? d.desktopNotifications,
       teamsEnabled: map['teamsEnabled'] as bool? ?? d.teamsEnabled,
-      teamsWebhookUrl: map['teamsWebhookUrl'] as String? ?? d.teamsWebhookUrl,
+      teamsWebhookUrl: legacyUrl,
+      teamsWebhooks: webhooks,
       unreachableAfterFailures: map['unreachableAfterFailures'] as int? ??
           d.unreachableAfterFailures,
       soundAlarm: map['soundAlarm'] as bool? ?? d.soundAlarm,

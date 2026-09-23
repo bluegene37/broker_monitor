@@ -6,6 +6,7 @@ import 'package:broker_monitor/src/client_monitor/client_url_store.dart';
 import 'package:broker_monitor/src/client_monitor/internet_connectivity_checker.dart';
 import 'package:broker_monitor/src/models/client_endpoint.dart';
 import 'package:broker_monitor/src/models/settings.dart';
+import 'package:broker_monitor/src/models/teams_webhook.dart';
 import 'package:broker_monitor/src/notify/desktop_notifier.dart';
 import 'package:broker_monitor/src/notify/teams_notifier.dart';
 import 'package:broker_monitor/src/settings/settings_store.dart';
@@ -199,6 +200,58 @@ void main() {
 
       controller.dispose();
     });
+
+    test('sends Teams alerts only to enabled webhooks', () async {
+      final sentUrls = <String>[];
+      final mock = MockClient((request) async {
+        if (request.url.toString().contains('webhook')) {
+          sentUrls.add(request.url.toString());
+          return http.Response('1', 200);
+        }
+        return http.Response('Bad Gateway', 502);
+      });
+
+      final settingsStore = SettingsStore();
+      await settingsStore.save(const Settings(
+        teamsEnabled: true,
+        teamsWebhooks: [
+          TeamsWebhook(
+            id: 'w1',
+            name: 'Channel A',
+            url: 'https://teams.microsoft.com/webhook/channel-a',
+            isEnabled: true,
+          ),
+          TeamsWebhook(
+            id: 'w2',
+            name: 'Channel B',
+            url: 'https://teams.microsoft.com/webhook/channel-b',
+            isEnabled: false,
+          ),
+        ],
+      ));
+
+      final controller = ClientMonitorController(
+        store: ClientUrlStore(),
+        checker: ClientUrlChecker(client: mock),
+        settingsStore: settingsStore,
+        desktop: FakeDesktopNotifier(),
+        teams: TeamsNotifier(client: mock),
+        connectivityChecker: FakeConnectivityChecker(isAlive: true),
+        retryDelay: Duration.zero,
+      );
+
+      final endpoint = ClientEndpoint(url: 'https://allstate.myflo.com.au/');
+      await controller.updateEndpoints([endpoint]);
+      // Allow unawaited async teams.send task to complete
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      // Confirm Teams alert was sent only to Channel A (enabled), not Channel B (disabled)
+      expect(sentUrls, contains('https://teams.microsoft.com/webhook/channel-a'));
+      expect(sentUrls, isNot(contains('https://teams.microsoft.com/webhook/channel-b')));
+
+      controller.dispose();
+    });
   });
 }
+
 
