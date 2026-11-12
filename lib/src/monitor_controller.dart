@@ -216,6 +216,8 @@ class MonitorController extends ChangeNotifier {
   Future<void> updateSettings(Settings next) async {
     final intervalChanged = next.pollIntervalSeconds != settings.pollIntervalSeconds;
     final enabledChanged = next.brokerCheckEnabled != settings.brokerCheckEnabled;
+    // Gene - Nov, 13, 2026: Track monitorUrl changes so saving a new Broker URL immediately clears stale errors and re-polls.
+    final urlChanged = next.monitorUrl != settings.monitorUrl;
     final scheduleChanged = next.scheduleEnabled != settings.scheduleEnabled ||
         next.scheduleDays != settings.scheduleDays ||
         next.scheduleStartTime != settings.scheduleStartTime ||
@@ -223,6 +225,10 @@ class MonitorController extends ChangeNotifier {
     settings = next;
     _applyAlarmSettings();
     await store.save(next);
+    if (urlChanged) {
+      lastError = null;
+      _log('Broker URL updated to ${settings.monitorUrl}');
+    }
     /*
     notifyListeners();
     if (enabledChanged) {
@@ -265,7 +271,16 @@ class MonitorController extends ChangeNotifier {
         _pollInFlight = false;
         _alarm.update(const {}, DateTime.now());
       }
+    /*
     } else if ((intervalChanged || scheduleChanged) && _timer != null) {
+      _wasOutsideSchedule = false;
+      if (settings.brokerCheckEnabled) {
+        start();
+      }
+    }
+    */
+    // Gene - Nov, 13, 2026: Also restart polling immediately when the Broker URL changes while polling is active.
+    } else if ((intervalChanged || scheduleChanged || urlChanged) && _timer != null) {
       _wasOutsideSchedule = false;
       if (settings.brokerCheckEnabled) {
         start();

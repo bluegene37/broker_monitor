@@ -6,8 +6,16 @@ import 'teams_webhook.dart';
 /// User-editable configuration, persisted with shared_preferences.
 /// What counts as a failure lives in the rule set, not here.
 class Settings {
+  // Gene - Nov, 13, 2026: Defined default and legacy broker monitor URLs for migration and reset-to-default UI.
+  static const String defaultMonitorUrl = 'http://192.168.100.70:58801/';
+  static const String legacyMonitorUrl = 'http://brokermonitor.enets.local/';
+
   const Settings({
+    /*
     this.monitorUrl = 'http://brokermonitor.enets.local/',
+    */
+    // Gene - Nov, 13, 2026: Updated default broker monitor URL to http://192.168.100.70:58801/.
+    this.monitorUrl = defaultMonitorUrl,
     this.pollIntervalSeconds = 60,
     this.requestTimeoutSeconds = 90,
     this.tableTitleFilter = BrokerPageParser.defaultTableTitleFilter,
@@ -270,7 +278,11 @@ class Settings {
     }
 
     return Settings(
+      /*
       monitorUrl: map['monitorUrl'] as String? ?? d.monitorUrl,
+      */
+      // Gene - Nov, 13, 2026: Upgrade empty or legacy default broker URL to the new default while preserving custom URLs.
+      monitorUrl: _upgradeMonitorUrl(map['monitorUrl'] as String?),
       pollIntervalSeconds:
           map['pollIntervalSeconds'] as int? ?? d.pollIntervalSeconds,
       requestTimeoutSeconds:
@@ -310,6 +322,17 @@ class Settings {
       scheduleEndTime:
           map['scheduleEndTime'] as String? ?? d.scheduleEndTime,
     );
+  }
+
+  // Gene - Nov, 13, 2026: Migrates blank or legacy brokermonitor.enets.local URLs to defaultMonitorUrl.
+  static String _upgradeMonitorUrl(String? stored) {
+    final trimmed = stored?.trim() ?? '';
+    if (trimmed.isEmpty) return defaultMonitorUrl;
+    final normalized = trimmed.toLowerCase().replaceAll(RegExp(r'/+$'), '');
+    final legacyNormalized =
+        legacyMonitorUrl.toLowerCase().replaceAll(RegExp(r'/+$'), '');
+    if (normalized == legacyNormalized) return defaultMonitorUrl;
+    return trimmed;
   }
 
   /// Versions before the rules update stored the single word "failed";

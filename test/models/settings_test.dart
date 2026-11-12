@@ -159,6 +159,30 @@ void main() {
     expect(loaded.teamsWebhooks.first.url, 'https://legacy.teams.com/webhook/123');
     expect(loaded.teamsWebhooks.first.isEnabled, isTrue);
   });
+
+  // Gene - Nov, 13, 2026: Added tests for the new default broker URL, legacy URL migration, and custom URL persistence.
+  test('monitorUrl defaults to http://192.168.100.70:58801/ and migrates legacy default', () {
+    const defaults = Settings();
+    expect(defaults.monitorUrl, 'http://192.168.100.70:58801/');
+    expect(Settings.defaultMonitorUrl, 'http://192.168.100.70:58801/');
+
+    expect(
+      Settings.fromMap({'monitorUrl': 'http://brokermonitor.enets.local/'}).monitorUrl,
+      'http://192.168.100.70:58801/',
+    );
+    expect(
+      Settings.fromMap({'monitorUrl': 'http://brokermonitor.enets.local'}).monitorUrl,
+      'http://192.168.100.70:58801/',
+    );
+    expect(
+      Settings.fromMap({'monitorUrl': '   '}).monitorUrl,
+      'http://192.168.100.70:58801/',
+    );
+    expect(
+      Settings.fromMap({'monitorUrl': 'http://10.1.2.3:8080/broker'}).monitorUrl,
+      'http://10.1.2.3:8080/broker',
+    );
+  });
 }
 
 

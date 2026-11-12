@@ -175,7 +175,11 @@ class _SettingsDialogState extends State<SettingsDialog> {
                 ),
               ),
               const SizedBox(height: 8),
+              /*
               _field(_url, 'Monitor URL'),
+              */
+              // Gene - Nov, 13, 2026: Renamed Monitor URL to Broker URL with inline HTTP/HTTPS validation and one-click reset to the default broker URL.
+              _buildBrokerUrlField(),
               const Text(
                 'What counts as a failure is defined under Rules (list icon in the toolbar).',
                 style: TextStyle(fontSize: 12),
@@ -345,10 +349,19 @@ class _SettingsDialogState extends State<SettingsDialog> {
           child: const Text('Cancel'),
         ),
         FilledButton(
+          /*
           onPressed: () async {
             await widget.controller.updateSettings(_build());
             if (context.mounted) Navigator.of(context).pop();
           },
+          */
+          // Gene - Nov, 13, 2026: Disable Save while Broker URL validation fails so invalid URLs cannot be saved.
+          onPressed: _validateBrokerUrl(_url.text) != null
+              ? null
+              : () async {
+                  await widget.controller.updateSettings(_build());
+                  if (context.mounted) Navigator.of(context).pop();
+                },
           child: const Text('Save'),
         ),
       ],
@@ -359,6 +372,54 @@ class _SettingsDialogState extends State<SettingsDialog> {
         padding: const EdgeInsets.only(top: 4, bottom: 8),
         child: Text(text, style: Theme.of(context).textTheme.titleSmall),
       );
+
+  // Gene - Nov, 13, 2026: Validates that the Broker URL is a non-empty http:// or https:// URL with a valid host.
+  String? _validateBrokerUrl(String value) {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) {
+      return 'Broker URL cannot be empty';
+    }
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null ||
+        (uri.scheme != 'http' && uri.scheme != 'https') ||
+        uri.host.isEmpty) {
+      return 'Enter a valid http:// or https:// URL (e.g. ${Settings.defaultMonitorUrl})';
+    }
+    return null;
+  }
+
+  // Gene - Nov, 13, 2026: Dedicated Broker URL field with validation, default hint, and reset-to-default action.
+  Widget _buildBrokerUrlField() {
+    final error = _validateBrokerUrl(_url.text);
+    final isDefault = _url.text.trim() == Settings.defaultMonitorUrl;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: TextField(
+        key: const ValueKey('broker_url_field'),
+        controller: _url,
+        decoration: InputDecoration(
+          labelText: 'Broker URL',
+          hintText: Settings.defaultMonitorUrl,
+          helperText: 'Default: ${Settings.defaultMonitorUrl}',
+          errorText: error,
+          isDense: true,
+          suffixIcon: isDefault
+              ? null
+              : IconButton(
+                  key: const ValueKey('reset_broker_url_button'),
+                  icon: const Icon(Icons.restore, size: 20),
+                  tooltip: 'Reset to default (${Settings.defaultMonitorUrl})',
+                  onPressed: () {
+                    setState(() {
+                      _url.text = Settings.defaultMonitorUrl;
+                    });
+                  },
+                ),
+        ),
+        onChanged: (_) => setState(() {}),
+      ),
+    );
+  }
 
   Widget _field(TextEditingController c, String label) => Padding(
         padding: const EdgeInsets.only(bottom: 12),
