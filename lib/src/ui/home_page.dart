@@ -1,5 +1,5 @@
 import 'dart:io';
-import 'dart:ui';
+// import 'dart:ui';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -93,6 +93,7 @@ class _HomePageState extends State<HomePage> {
           ),
           backgroundColor: Colors.transparent,
         */
+        /*
         // Gene - Nov, 12, 2026: Upgraded AppBar to a floating visionOS frosted glass header with BackdropFilter blur, top specular light rim, and translucent glass styling.
         final appBar = AppBar(
           flexibleSpace: ClipRect(
@@ -116,6 +117,36 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
               ),
+            ),
+          ),
+          backgroundColor: Colors.transparent,
+        */
+        // Gene - Nov, 12, 2026: Updated AppBar to a Neumorphic extruded soft-clay top header with subtle convex gradient and soft bottom shadow.
+        final np = NeumorphicPalette.of(context);
+        final appBar = AppBar(
+          flexibleSpace: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: hasAlert
+                    ? [np.alertConvexTopLeft, np.alertConvexBottomRight]
+                    : [np.convexTopLeft, np.convexBottomRight],
+              ),
+              border: Border(
+                top: BorderSide(
+                  color: np.lightShadow.withValues(alpha: np.isDark ? 0.65 : 0.95),
+                  width: 1.0,
+                ),
+                bottom: BorderSide(color: np.darkShadow.withValues(alpha: 0.7), width: 1.2),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: np.darkShadow.withValues(alpha: np.isDark ? 0.6 : 0.45),
+                  offset: const Offset(0, 4),
+                  blurRadius: 10,
+                ),
+              ],
             ),
           ),
           backgroundColor: Colors.transparent,

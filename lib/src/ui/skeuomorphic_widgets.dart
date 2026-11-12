@@ -1,5 +1,6 @@
 // Gene - Nov, 12, 2026: Created skeuomorphic tactile hardware control console design system (brushed aluminum Light & anodized gunmetal Dark palettes, beveled panels, recessed inset wells, glowing jewel LEDs, tactile 3D push buttons, knurled toggle switches, and 10-check micro-LED history strips).
 // Gene - Nov, 12, 2026: Upgraded design system to visionOS-inspired Spatial Design System with frosted glass BackdropFilter blur, luminous glowing orbs, floating glass capsule controls, and deep atmospheric canvas.
+// Gene - Nov, 12, 2026: Transitioned design system to Neumorphism (Soft UI) with monochromatic extruded soft-clay surfaces, dual opposing light/dark drop shadows, and concave pressed inset wells.
 import 'package:flutter/material.dart';
 
 import '../models/client_endpoint.dart';
@@ -125,6 +126,7 @@ class SkeuoPalette extends ThemeExtension<SkeuoPalette> {
     screwSlot: Color(0xFF11151D),
   );
   */
+  /*
   // Gene - Nov, 12, 2026: Updated SkeuoPalette to Spatial Design translucent frosted glass & atmospheric luminous tokens (Light: Crystal Frost, Dark: Obsidian Glass).
   static const light = SkeuoPalette(
     isDark: false,
@@ -182,6 +184,65 @@ class SkeuoPalette extends ThemeExtension<SkeuoPalette> {
     dangerBottom: Color(0xFFBE123C),
     screwFill: Colors.transparent,
     screwSlot: Colors.transparent,
+  );
+  */
+  // Gene - Nov, 12, 2026: Updated SkeuoPalette to Neumorphic Soft Clay tokens (Light: Porcelain Alabaster Clay, Dark: Matte Obsidian Slate Clay).
+  static const light = SkeuoPalette(
+    isDark: false,
+    chassisBg: Color(0xFFE4EBF5),
+    headerTop: Color(0xFFEDF2FA),
+    headerBottom: Color(0xFFDCE4F0),
+    panelTop: Color(0xFFEDF2FA),
+    panelBottom: Color(0xFFDCE4F0),
+    panelAlertTop: Color(0xFFF9E5E9),
+    panelAlertBottom: Color(0xFFEED3D9),
+    bevelHighlight: Color(0xFFFFFFFF),
+    bevelShadow: Color(0xFFBCC7D6),
+    borderDark: Color(0xFFD0DAE8),
+    wellBg: Color(0xFFDDE5F1),
+    wellInnerShadow: Color(0xFFBCC7D6),
+    lcdBgTop: Color(0xFF1A2230),
+    lcdBgBottom: Color(0xFF121822),
+    lcdBorder: Color(0xFFCBD5E1),
+    buttonTop: Color(0xFFF0F5FC),
+    buttonBottom: Color(0xFFD9E2EF),
+    buttonPressedTop: Color(0xFFCED8E7),
+    buttonPressedBottom: Color(0xFFECF1F9),
+    primaryTop: Color(0xFF14B8A6),
+    primaryBottom: Color(0xFF0D9488),
+    dangerTop: Color(0xFFF43F5E),
+    dangerBottom: Color(0xFFE11D48),
+    screwFill: Color(0xFFD4DEEC),
+    screwSlot: Color(0xFFA0AEC0),
+  );
+
+  static const dark = SkeuoPalette(
+    isDark: true,
+    chassisBg: Color(0xFF1E232E),
+    headerTop: Color(0xFF232936),
+    headerBottom: Color(0xFF1A1E28),
+    panelTop: Color(0xFF232936),
+    panelBottom: Color(0xFF1A1E28),
+    panelAlertTop: Color(0xFF311B24),
+    panelAlertBottom: Color(0xFF24131A),
+    bevelHighlight: Color(0xFF2A3140),
+    bevelShadow: Color(0xFF12151C),
+    borderDark: Color(0xFF252B39),
+    wellBg: Color(0xFF191D27),
+    wellInnerShadow: Color(0xFF12151C),
+    lcdBgTop: Color(0xFF11151E),
+    lcdBgBottom: Color(0xFF0B0E14),
+    lcdBorder: Color(0xFF2A3140),
+    buttonTop: Color(0xFF252B39),
+    buttonBottom: Color(0xFF191E28),
+    buttonPressedTop: Color(0xFF161A23),
+    buttonPressedBottom: Color(0xFF232936),
+    primaryTop: Color(0xFF14B8A6),
+    primaryBottom: Color(0xFF0D9488),
+    dangerTop: Color(0xFFF43F5E),
+    dangerBottom: Color(0xFFBE123C),
+    screwFill: Color(0xFF232936),
+    screwSlot: Color(0xFF12151C),
   );
 
   static SkeuoPalette of(BuildContext context) {
@@ -357,8 +418,8 @@ class SkeuoInsetWell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final p = SkeuoPalette.of(context);
-    final bg = backgroundColor ?? p.wellBg;
+    // final p = SkeuoPalette.of(context);
+    // final bg = backgroundColor ?? p.wellBg;
 
     /*
     return Container(
@@ -473,6 +534,7 @@ class SkeuoInsetWell extends StatelessWidget {
       ),
     );
     */
+    /*
     // Gene - Nov, 12, 2026: Upgraded SkeuoInsetWell to Spatial Design translucent sunken glass bay.
     return Container(
       decoration: BoxDecoration(
@@ -490,6 +552,14 @@ class SkeuoInsetWell extends StatelessWidget {
           child: child,
         ),
       ),
+    );
+    */
+    // Gene - Nov, 12, 2026: Delegated SkeuoInsetWell to SpatialInsetWell (which routes to NeumorphicInsetWell concave pressed bay).
+    return SpatialInsetWell(
+      padding: padding,
+      borderRadius: borderRadius,
+      backgroundColor: backgroundColor,
+      child: child,
     );
   }
 }
@@ -509,6 +579,7 @@ class SkeuoLcdDisplay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    /*
     final p = SkeuoPalette.of(context);
     return Container(
       padding: padding,
@@ -528,6 +599,13 @@ class SkeuoLcdDisplay extends StatelessWidget {
           ),
         ],
       ),
+      child: child,
+    );
+    */
+    // Gene - Nov, 12, 2026: Delegated SkeuoLcdDisplay to SpatialLcdDisplay (which routes to NeumorphicLcdDisplay concave digital readout bay).
+    return SpatialLcdDisplay(
+      padding: padding,
+      borderRadius: borderRadius,
       child: child,
     );
   }
@@ -917,6 +995,7 @@ class SkeuoFilterPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    /*
     final p = SkeuoPalette.of(context);
     return SkeuoButton(
       compact: true,
@@ -945,6 +1024,15 @@ class SkeuoFilterPill extends StatelessWidget {
           ),
         ),
       ),
+    );
+    */
+    // Gene - Nov, 12, 2026: Delegated SkeuoFilterPill to SpatialFilterPill (which routes to NeumorphicFilterPill).
+    return SpatialFilterPill(
+      label: label,
+      count: count,
+      selected: selected,
+      ledColor: ledColor,
+      onTap: onTap,
     );
   }
 }

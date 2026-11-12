@@ -1,8 +1,10 @@
 // Gene - Nov, 12, 2026: Created visionOS-inspired Spatial Design System for Broker Monitor (atmospheric mesh canvas, translucent frosted glass panels with BackdropFilter blur, floating glass capsule buttons, luminous glowing spatial orbs, gliding capsule toggle switches, and sleek obsidian telemetry displays).
-import 'dart:ui';
+// Gene - Nov, 12, 2026: Upgraded UI primitives to Neumorphic (Soft UI) Design System with monochromatic extruded clay surfaces, dual opposing top-left highlight & bottom-right drop shadows, and concave pressed inset wells.
 import 'package:flutter/material.dart';
 
 import '../models/client_endpoint.dart';
+import 'neumorphic_widgets.dart';
+export 'neumorphic_widgets.dart';
 
 /// Theme extension defining the Spatial Design System color, glow, and materiality tokens.
 @immutable
@@ -176,6 +178,7 @@ class SpatialAtmosphere extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    /*
     final p = SpatialPalette.of(context);
     return Container(
       color: p.canvasBg,
@@ -238,6 +241,9 @@ class SpatialAtmosphere extends StatelessWidget {
         ],
       ),
     );
+    */
+    // Gene - Nov, 12, 2026: Routed SpatialAtmosphere to NeumorphicBackground monochromatic Soft UI clay canvas.
+    return NeumorphicBackground(child: child);
   }
 }
 
@@ -269,6 +275,7 @@ class SpatialGlassPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    /*
     final p = SpatialPalette.of(context);
     final topColor = isAlert ? p.panelAlertTop : p.panelTop;
     final bottomColor = isAlert ? p.panelAlertBottom : p.panelBottom;
@@ -355,6 +362,16 @@ class SpatialGlassPanel extends StatelessWidget {
         ),
       ),
     );
+    */
+    // Gene - Nov, 12, 2026: Routed SpatialGlassPanel to NeumorphicPanel extruded convex Soft UI card with dual opposing shadows.
+    return NeumorphicPanel(
+      padding: padding,
+      margin: margin,
+      borderRadius: borderRadius,
+      isAlert: isAlert,
+      accentBorderColor: accentBorderColor,
+      child: child,
+    );
   }
 }
 
@@ -377,6 +394,7 @@ class SpatialInsetWell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    /*
     final p = SpatialPalette.of(context);
     final bg = backgroundColor ?? p.wellBg;
 
@@ -393,6 +411,14 @@ class SpatialInsetWell extends StatelessWidget {
           child: child,
         ),
       ),
+    );
+    */
+    // Gene - Nov, 12, 2026: Routed SpatialInsetWell to NeumorphicInsetWell concave pressed well with inner top-left shadows.
+    return NeumorphicInsetWell(
+      padding: padding,
+      borderRadius: borderRadius,
+      backgroundColor: backgroundColor,
+      child: child,
     );
   }
 }
@@ -414,6 +440,7 @@ class SpatialLcdDisplay extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    /*
     final p = SpatialPalette.of(context);
     return Container(
       padding: padding,
@@ -435,6 +462,13 @@ class SpatialLcdDisplay extends StatelessWidget {
       ),
       child: child,
     );
+    */
+    // Gene - Nov, 12, 2026: Routed SpatialLcdDisplay to NeumorphicLcdDisplay carved telemetry readout bay.
+    return NeumorphicLcdDisplay(
+      padding: padding,
+      borderRadius: borderRadius,
+      child: child,
+    );
   }
 }
 
@@ -453,6 +487,7 @@ class SpatialOrb extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    /*
     final hsl = HSLColor.fromColor(color);
     final coreGlow =
         hsl.withLightness((hsl.lightness + 0.32).clamp(0.0, 0.98)).toColor();
@@ -497,12 +532,21 @@ class SpatialOrb extends StatelessWidget {
         ),
       ),
     );
+    */
+    // Gene - Nov, 12, 2026: Routed SpatialOrb to NeumorphicLed recessed dimple socket indicator.
+    return NeumorphicLed(
+      color: color,
+      size: size,
+      glow: glow,
+    );
   }
 }
 
 typedef SpatialLed = SpatialOrb;
 
-enum SpatialButtonTone { neutral, primary, danger }
+// enum SpatialButtonTone { neutral, primary, danger }
+// Gene - Nov, 12, 2026: Aliased SpatialButtonTone to NeumorphicButtonTone for unified Neumorphic push button tone types.
+typedef SpatialButtonTone = NeumorphicButtonTone;
 
 /// Floating frosted glass capsule button with smooth hover/press interaction and specular rim lighting.
 class SpatialButton extends StatefulWidget {
@@ -532,11 +576,12 @@ class SpatialButton extends StatefulWidget {
 }
 
 class _SpatialButtonState extends State<SpatialButton> {
-  bool _pressed = false;
-  bool _hovered = false;
+  // bool _pressed = false;
+  // bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
+    /*
     final p = SpatialPalette.of(context);
     final scheme = Theme.of(context).colorScheme;
     final enabled = widget.onPressed != null;
@@ -658,10 +703,20 @@ class _SpatialButtonState extends State<SpatialButton> {
       return Tooltip(message: widget.tooltip!, child: capsule);
     }
     return capsule;
+    */
+    // Gene - Nov, 12, 2026: Routed SpatialButton to NeumorphicButton for convex-to-concave soft-clay push button physics.
+    return NeumorphicButton(
+      label: widget.label,
+      icon: widget.icon,
+      trailing: widget.trailing,
+      onPressed: widget.onPressed,
+      tooltip: widget.tooltip,
+      tone: widget.tone,
+      isSelected: widget.isSelected,
+      compact: widget.compact,
+    );
   }
 }
-
-
 
 /// visionOS style floating glass capsule sliding toggle switch.
 class SpatialToggleSwitch extends StatelessWidget {
@@ -680,6 +735,7 @@ class SpatialToggleSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    /*
     final p = SpatialPalette.of(context);
     final scheme = Theme.of(context).colorScheme;
     final enabled = onChanged != null;
@@ -785,10 +841,16 @@ class SpatialToggleSwitch extends StatelessWidget {
       return Tooltip(message: tooltip!, child: control);
     }
     return control;
+    */
+    // Gene - Nov, 12, 2026: Routed SpatialToggleSwitch to NeumorphicToggleSwitch for carved concave track and spherical soft-clay thumb.
+    return NeumorphicToggleSwitch(
+      value: value,
+      onChanged: onChanged,
+      label: label,
+      tooltip: tooltip,
+    );
   }
 }
-
-
 
 /// Spatial floating filter pill with embedded glowing status orb and count badge.
 class SpatialFilterPill extends StatelessWidget {
@@ -809,6 +871,7 @@ class SpatialFilterPill extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    /*
     final p = SpatialPalette.of(context);
     return SpatialButton(
       compact: true,
@@ -838,10 +901,17 @@ class SpatialFilterPill extends StatelessWidget {
         ),
       ),
     );
+    */
+    // Gene - Nov, 12, 2026: Routed SpatialFilterPill to NeumorphicFilterPill.
+    return NeumorphicFilterPill(
+      label: label,
+      count: count,
+      selected: selected,
+      ledColor: ledColor,
+      onTap: onTap,
+    );
   }
 }
-
-
 
 /// Floating spatial glass search field with glowing focus outline and clear button.
 class SpatialSearchField extends StatelessWidget {
@@ -860,6 +930,7 @@ class SpatialSearchField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    /*
     final scheme = Theme.of(context).colorScheme;
     return SpatialInsetWell(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
@@ -905,10 +976,16 @@ class SpatialSearchField extends StatelessWidget {
         ],
       ),
     );
+    */
+    // Gene - Nov, 12, 2026: Routed SpatialSearchField to NeumorphicSearchField for pressed inset soft-clay search input.
+    return NeumorphicSearchField(
+      controller: controller,
+      hintText: hintText,
+      onChanged: onChanged,
+      onClear: onClear,
+    );
   }
 }
-
-
 
 /// Compact 10-segment spatial micro-orb history bar showing recent endpoint check outcomes.
 class SpatialHistoryStrip extends StatelessWidget {
@@ -923,6 +1000,7 @@ class SpatialHistoryStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    /*
     final p = SpatialPalette.of(context);
     final paddedCount = slots - history.length;
 
@@ -969,6 +1047,12 @@ class SpatialHistoryStrip extends StatelessWidget {
             ),
         ],
       ),
+    );
+    */
+    // Gene - Nov, 12, 2026: Routed SpatialHistoryStrip to NeumorphicHistoryStrip.
+    return NeumorphicHistoryStrip(
+      history: history,
+      slots: slots,
     );
   }
 }

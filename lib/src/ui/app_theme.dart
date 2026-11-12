@@ -2,13 +2,16 @@ import 'package:flutter/material.dart';
 
 // Gene - Nov, 12, 2026: Imported SkeuoPalette extension to configure Light (Brushed Aluminum) and Dark (Anodized Gunmetal) skeuomorphic console themes.
 // Gene - Nov, 12, 2026: Imported SpatialPalette & spatial widgets (re-exported via skeuomorphic_widgets.dart) to configure Spatial Design (Luminous Crystal Frost & Obsidian Glass) themes.
+// Gene - Nov, 12, 2026: Imported NeumorphicPalette (re-exported via skeuomorphic_widgets.dart) to configure Neumorphic Soft Clay (Porcelain Alabaster & Matte Obsidian Slate) themes.
 import 'skeuomorphic_widgets.dart';
 
 /// Modern theme definitions for Broker Monitor.
 class AppTheme {
   AppTheme._();
 
-  static const _primarySeed = Color(0xFF0EA5E9); // Electric Cyan / Radiant Teal
+  // static const _primarySeed = Color(0xFF0EA5E9); // Electric Cyan / Radiant Teal
+  // Gene - Nov, 12, 2026: Updated primary seed to Soft Teal for Neumorphic Soft Clay themes.
+  static const _primarySeed = Color(0xFF0D9488);
 
   static ThemeData get lightTheme {
     /*
@@ -92,6 +95,7 @@ class AppTheme {
       ),
     );
     */
+    /*
     // Gene - Nov, 12, 2026: Upgraded Light theme to Spatial Luminous Crystal Frost palette with SpatialPalette and SkeuoPalette extensions.
     final colorScheme = ColorScheme.fromSeed(
       seedColor: _primarySeed,
@@ -159,6 +163,85 @@ class AppTheme {
       ),
       dataTableTheme: DataTableThemeData(
         headingRowColor: WidgetStatePropertyAll(SpatialPalette.light.headerBottom),
+        headingTextStyle: TextStyle(
+          fontWeight: FontWeight.w700,
+          color: colorScheme.onSurface,
+          fontSize: 12.5,
+        ),
+        dataTextStyle: TextStyle(
+          color: colorScheme.onSurface,
+          fontSize: 12.5,
+        ),
+      ),
+    );
+    */
+    // Gene - Nov, 12, 2026: Updated Light theme to Neumorphic Porcelain Alabaster Soft Clay palette with NeumorphicPalette, SpatialPalette, and SkeuoPalette extensions.
+    final colorScheme = ColorScheme.fromSeed(
+      seedColor: _primarySeed,
+      brightness: Brightness.light,
+      surface: NeumorphicPalette.light.baseClay,
+      surfaceContainerLowest: NeumorphicPalette.light.convexTopLeft,
+      surfaceContainerLow: NeumorphicPalette.light.convexBottomRight,
+      surfaceContainer: NeumorphicPalette.light.concaveCenter,
+      surfaceContainerHigh: const Color(0xFFD5DFED),
+      surfaceContainerHighest: const Color(0xFFBCC7D6),
+    );
+
+    return ThemeData(
+      useMaterial3: true,
+      colorScheme: colorScheme,
+      extensions: const [NeumorphicPalette.light, SpatialPalette.light, SkeuoPalette.light],
+      scaffoldBackgroundColor: NeumorphicPalette.light.baseClay,
+      appBarTheme: AppBarTheme(
+        backgroundColor: NeumorphicPalette.light.baseClay,
+        foregroundColor: colorScheme.onSurface,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        centerTitle: false,
+        titleTextStyle: TextStyle(
+          color: colorScheme.onSurface,
+          fontSize: 18,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -0.2,
+        ),
+      ),
+      cardTheme: CardThemeData(
+        elevation: 0,
+        color: NeumorphicPalette.light.baseClay,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: NeumorphicPalette.light.lightShadow.withValues(alpha: 0.7)),
+        ),
+      ),
+      tabBarTheme: TabBarThemeData(
+        labelColor: colorScheme.primary,
+        unselectedLabelColor: colorScheme.onSurfaceVariant,
+        indicatorColor: colorScheme.primary,
+        indicatorSize: TabBarIndicatorSize.tab,
+        labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+        unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+      ),
+      dividerTheme: DividerThemeData(
+        color: NeumorphicPalette.light.darkShadow.withValues(alpha: 0.45),
+        thickness: 1,
+        space: 1,
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: NeumorphicPalette.light.baseClay,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: BorderSide(color: NeumorphicPalette.light.lightShadow, width: 1.2),
+        ),
+        elevation: 14,
+        shadowColor: NeumorphicPalette.light.darkShadow,
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: NeumorphicPalette.light.baseClay,
+        shape: const StadiumBorder(),
+        side: BorderSide(color: NeumorphicPalette.light.lightShadow),
+      ),
+      dataTableTheme: DataTableThemeData(
+        headingRowColor: WidgetStatePropertyAll(NeumorphicPalette.light.concaveCenter),
         headingTextStyle: TextStyle(
           fontWeight: FontWeight.w700,
           color: colorScheme.onSurface,
@@ -254,6 +337,7 @@ class AppTheme {
       ),
     );
     */
+    /*
     // Gene - Nov, 12, 2026: Upgraded Dark theme to Spatial Obsidian Glass palette with SpatialPalette and SkeuoPalette extensions.
     final colorScheme = ColorScheme.fromSeed(
       seedColor: _primarySeed,
@@ -321,6 +405,85 @@ class AppTheme {
       ),
       dataTableTheme: DataTableThemeData(
         headingRowColor: WidgetStatePropertyAll(SpatialPalette.dark.headerTop),
+        headingTextStyle: TextStyle(
+          fontWeight: FontWeight.w700,
+          color: colorScheme.onSurface,
+          fontSize: 12.5,
+        ),
+        dataTextStyle: TextStyle(
+          color: colorScheme.onSurface,
+          fontSize: 12.5,
+        ),
+      ),
+    );
+    */
+    // Gene - Nov, 12, 2026: Updated Dark theme to Neumorphic Matte Obsidian Slate Soft Clay palette with NeumorphicPalette, SpatialPalette, and SkeuoPalette extensions.
+    final colorScheme = ColorScheme.fromSeed(
+      seedColor: const Color(0xFF14B8A6),
+      brightness: Brightness.dark,
+      surface: NeumorphicPalette.dark.baseClay,
+      surfaceContainerLowest: NeumorphicPalette.dark.concaveCenter,
+      surfaceContainerLow: NeumorphicPalette.dark.convexBottomRight,
+      surfaceContainer: NeumorphicPalette.dark.convexTopLeft,
+      surfaceContainerHigh: const Color(0xFF282F3E),
+      surfaceContainerHighest: const Color(0xFF343D50),
+    );
+
+    return ThemeData(
+      useMaterial3: true,
+      colorScheme: colorScheme,
+      extensions: const [NeumorphicPalette.dark, SpatialPalette.dark, SkeuoPalette.dark],
+      scaffoldBackgroundColor: NeumorphicPalette.dark.baseClay,
+      appBarTheme: AppBarTheme(
+        backgroundColor: NeumorphicPalette.dark.baseClay,
+        foregroundColor: colorScheme.onSurface,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        centerTitle: false,
+        titleTextStyle: TextStyle(
+          color: colorScheme.onSurface,
+          fontSize: 18,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -0.2,
+        ),
+      ),
+      cardTheme: CardThemeData(
+        elevation: 0,
+        color: NeumorphicPalette.dark.baseClay,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(color: NeumorphicPalette.dark.lightShadow.withValues(alpha: 0.7)),
+        ),
+      ),
+      tabBarTheme: TabBarThemeData(
+        labelColor: colorScheme.primary,
+        unselectedLabelColor: colorScheme.onSurfaceVariant,
+        indicatorColor: colorScheme.primary,
+        indicatorSize: TabBarIndicatorSize.tab,
+        labelStyle: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13),
+        unselectedLabelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+      ),
+      dividerTheme: DividerThemeData(
+        color: NeumorphicPalette.dark.lightShadow.withValues(alpha: 0.6),
+        thickness: 1,
+        space: 1,
+      ),
+      dialogTheme: DialogThemeData(
+        backgroundColor: NeumorphicPalette.dark.baseClay,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(22),
+          side: BorderSide(color: NeumorphicPalette.dark.lightShadow, width: 1.2),
+        ),
+        elevation: 18,
+        shadowColor: NeumorphicPalette.dark.darkShadow,
+      ),
+      chipTheme: ChipThemeData(
+        backgroundColor: NeumorphicPalette.dark.baseClay,
+        shape: const StadiumBorder(),
+        side: BorderSide(color: NeumorphicPalette.dark.lightShadow),
+      ),
+      dataTableTheme: DataTableThemeData(
+        headingRowColor: WidgetStatePropertyAll(NeumorphicPalette.dark.concaveCenter),
         headingTextStyle: TextStyle(
           fontWeight: FontWeight.w700,
           color: colorScheme.onSurface,
