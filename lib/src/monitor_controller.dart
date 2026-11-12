@@ -375,6 +375,7 @@ class MonitorController extends ChangeNotifier {
     notifyListeners();
 
     try {
+      /*
       final html = await _fetch(Uri.parse(settings.monitorUrl), settings.requestTimeout);
       final rows = _parser.parse(html);
       final now = DateTime.now();
@@ -384,6 +385,24 @@ class MonitorController extends ChangeNotifier {
       lastSuccess = now;
       lastError = null;
       await _process(rows, now);
+      */
+      // Gene - Nov, 13, 2026: Automatically follow up WebBrokerMonitorV2 HTML shells with /api/values/BrokerRequests/ JSON fetch while preserving compatibility with server-rendered HTML and direct JSON URLs.
+      final baseUri = Uri.parse(settings.monitorUrl);
+      final rawBody = await _fetch(baseUri, settings.requestTimeout);
+      var parsed = _parser.parseDetailed(rawBody);
+      if (parsed.rows.isEmpty &&
+          BrokerPageParser.looksLikeWebBrokerMonitorV2Shell(rawBody)) {
+        final apiUri = baseUri.resolve('/api/values/BrokerRequests/');
+        final jsonBody = await _fetch(apiUri, settings.requestTimeout);
+        parsed = _parser.parseDetailed(jsonBody);
+      }
+      final rows = parsed.rows;
+      final now = DateTime.now();
+      internetConnected = true;
+      allRows = rows;
+      lastSuccess = now;
+      lastError = null;
+      await _process(rows, now, hasMatchingTables: parsed.hasMatchingTables);
     } catch (e) {
       /*
       final now = DateTime.now();
@@ -431,6 +450,7 @@ class MonitorController extends ChangeNotifier {
       _dismissedIncidents.contains('${row.key}|${row.time}');
 
   /// Evaluates rules against [rows], runs the alert engine, dispatches.
+  /*
   Future<void> _process(List<BrokerRow> rows, DateTime now) async {
     matches = _evaluator.evaluate(rows);
     // Prune dismissed keys that are no longer present on the page
@@ -442,6 +462,28 @@ class MonitorController extends ChangeNotifier {
         if (!isIncidentDismissed(m.row) && seen.add(m.row.key)) m.row
     ];
     warning = rows.isEmpty
+        ? 'No matching tables found on the page'
+        : !_evaluator.hasAlertRules
+            ? 'No alert rules are enabled'
+            : null;
+  */
+  // Gene - Nov, 13, 2026: Accept optional hasMatchingTables so empty WebBrokerMonitorV2 failed tables do not raise a false "No matching tables found" warning.
+  Future<void> _process(
+    List<BrokerRow> rows,
+    DateTime now, {
+    bool? hasMatchingTables,
+  }) async {
+    matches = _evaluator.evaluate(rows);
+    // Prune dismissed keys that are no longer present on the page
+    _dismissedIncidents.retainAll({for (final r in rows) '${r.key}|${r.time}'});
+
+    final seen = <String>{};
+    failingRows = [
+      for (final m in matches)
+        if (!isIncidentDismissed(m.row) && seen.add(m.row.key)) m.row
+    ];
+    final tablesMatched = hasMatchingTables ?? rows.isNotEmpty;
+    warning = (rows.isEmpty && !tablesMatched)
         ? 'No matching tables found on the page'
         : !_evaluator.hasAlertRules
             ? 'No alert rules are enabled'

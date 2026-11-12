@@ -109,5 +109,71 @@ void main() {
     test('returns nothing for a page without tables', () {
       expect(const BrokerPageParser().parse('<html><body>hi</body></html>'), isEmpty);
     });
+
+    // Gene - Nov, 13, 2026: Added tests for WebBrokerMonitorV2 JSON API parsing, empty-table detection, and Count: heading skipping in rendered V2 HTML.
+    test('parses WebBrokerMonitorV2 JSON API payload and respects filters', () {
+      const jsonPayload = '''
+{
+  "inUse": [
+    {"rqsSubmitted":"2026-11-13T09:34:42","rqsAppName":"Somerville","rqsProgName":"DisplayJobImage","rqsServer":"myfloweb17.myflo.enets.local","rqsStatus":"FAILED","rqsElapsedTime":10,"rqsResponseText":"INF-APP-IN-USE"},
+    {"rqsSubmitted":"2026-11-13T09:35:00","rqsAppName":"Somerville","rqsProgName":"DisplayJobImage","rqsServer":"myfloweb17.myflo.enets.local","rqsStatus":"FAILED","rqsElapsedTime":11,"rqsResponseText":"INF-APP-IN-USE"}
+  ],
+  "failed": [
+    {"rqsSubmitted":"2026-11-13T10:01:02","rqsAppName":"ProPest","rqsProgName":"SaveJobPortal","rqsServer":"WEB2","rqsStatus":"FAILED","rqsElapsedTime":0,"rqsResponseText":"ERR"}
+  ],
+  "inProgress": [
+    {"rqsSubmitted":"2026-11-13T10:32:18","rqsAppName":"ETS-EAST","rqsProgName":"WebCompleteJobMob","rqsServer":"myfloweb16","rqsStatus":"IN_PROGRESS","rqsElapsedTime":12,"rqsResponseText":"-OK"}
+  ],
+  "long": [],
+  "autoBatch": [],
+  "latest": []
+}
+''';
+      final detailed = const BrokerPageParser().parseDetailed(jsonPayload);
+      expect(detailed.hasMatchingTables, isTrue);
+      expect(detailed.rows.length, 2);
+      expect(detailed.rows.map((r) => r.tableTitle).toSet(), {
+        'Last hour Failed App In Use requests',
+        'Last hour Failed requests',
+      });
+      final somerville = detailed.rows.firstWhere((r) => r.app == 'Somerville');
+      expect(somerville.program, 'DisplayJobImage');
+      expect(somerville.server, 'myfloweb17.myflo.enets.local');
+      expect(somerville.time, '09:34:42');
+      expect(somerville.elapse, 10);
+      expect(somerville.status, 'FAILED');
+      expect(somerville.tableIndex, 0);
+
+      final propest = detailed.rows.firstWhere((r) => r.app == 'ProPest');
+      expect(propest.elapse, 0);
+      expect(propest.tableIndex, 1);
+
+      const emptyFailuresJson = '{"inUse":[],"failed":[],"inProgress":[{"rqsAppName":"A","rqsProgName":"B","rqsServer":"S","rqsSubmitted":"2026-11-13T10:00:00","rqsElapsedTime":1,"rqsStatus":"IN_PROGRESS"}]}';
+      final emptyDetailed = const BrokerPageParser().parseDetailed(emptyFailuresJson);
+      expect(emptyDetailed.hasMatchingTables, isTrue);
+      expect(emptyDetailed.rows, isEmpty);
+    });
+
+    test('skips Count: subheading in rendered WebBrokerMonitorV2 HTML', () {
+      const v2Html = '''
+<html><head><title>Home Page - WebBrokerMonitorV2</title></head><body>
+<div class="dash-panel">
+  <button type="button" class="btn dropright"><h5>LAST HOUR FAILED APP IN USE REQUESTS</h5></button>
+  <h6>Count: <span id="CountAppInUse">1</span></h6>
+  <div class="collapse show" id="divInUse">
+    <table class="table table-danger table-sm" id="MainTableAppInUse">
+      <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>ELA</th><th>Status</th></tr></thead>
+      <tbody><tr><td>Somerville</td><td>DisplayJobImage</td><td>WEB17</td><td>09:34:42</td><td>10</td><td>FAILED</td></tr></tbody>
+    </table>
+  </div>
+</div>
+</body></html>
+''';
+      final rows = const BrokerPageParser().parse(v2Html);
+      expect(rows.length, 1);
+      expect(rows.single.tableTitle, 'LAST HOUR FAILED APP IN USE REQUESTS');
+      expect(rows.single.app, 'Somerville');
+      expect(rows.single.elapse, 10);
+    });
   });
 }

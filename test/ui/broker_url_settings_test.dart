@@ -116,4 +116,51 @@ void main() {
     expect(controller.settings.monitorUrl, 'http://192.168.100.70:58801/');
     expect(fetchedUris.last.toString(), 'http://192.168.100.70:58801/');
   });
+
+  // Gene - Nov, 13, 2026: Added test verifying MonitorController fetches /api/values/BrokerRequests/ automatically for WebBrokerMonitorV2 HTML shells.
+  test('MonitorController follows up WebBrokerMonitorV2 HTML shell with BrokerRequests API fetch', () async {
+    final requested = <Uri>[];
+    var returnEmptyFailures = false;
+    final controller = MonitorController(
+      store: SettingsStore(),
+      rulesStore: RulesStore(),
+      desktop: _NoopDesktopNotifier(),
+      teams: _NoopTeamsNotifier(),
+      fetcher: (uri, _) async {
+        requested.add(uri);
+        if (uri.path == '/api/values/BrokerRequests/') {
+          if (returnEmptyFailures) {
+            return '{"inUse":[],"failed":[],"inProgress":[]}';
+          }
+          return '{"inUse":[],"failed":[{"rqsSubmitted":"2026-11-13T10:01:02","rqsAppName":"ProPest","rqsProgName":"SaveJobPortal","rqsServer":"WEB2","rqsStatus":"FAILED","rqsElapsedTime":0}]}';
+        }
+        return '<html><head><title>Home Page - WebBrokerMonitorV2</title></head><body><table id="MainTableAppInUse"><tbody></tbody></table><table id="MainTableFailed"><tbody></tbody></table></body></html>';
+      },
+    );
+    addTearDown(controller.dispose);
+    await controller.init();
+    controller.stop();
+    while (controller.polling) {
+      await Future<void>.delayed(Duration.zero);
+    }
+    requested.clear();
+
+    await controller.pollNow(manual: true);
+    expect(
+      requested,
+      containsAllInOrder([
+        Uri.parse('http://192.168.100.70:58801/'),
+        Uri.parse('http://192.168.100.70:58801/api/values/BrokerRequests/'),
+      ]),
+    );
+    expect(controller.allRows.length, 1);
+    expect(controller.allRows.single.app, 'ProPest');
+    expect(controller.failingRows.length, 1);
+    expect(controller.warning, isNull);
+
+    returnEmptyFailures = true;
+    await controller.pollNow(manual: true);
+    expect(controller.allRows, isEmpty);
+    expect(controller.warning, isNull);
+  });
 }
