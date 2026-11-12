@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
@@ -10,7 +11,7 @@ import '../rules/rule_evaluator.dart';
 import 'client_monitor_view.dart';
 import 'rules_page.dart';
 import 'settings_dialog.dart';
-// Gene - Nov, 12, 2026: Imported skeuomorphic hardware console primitives.
+// Gene - Nov, 12, 2026: Imported skeuomorphic hardware console primitives and spatial glass widgets.
 import 'skeuomorphic_widgets.dart';
 import 'ui_components.dart';
 
@@ -70,6 +71,7 @@ class _HomePageState extends State<HomePage> {
         final p = SkeuoPalette.of(context);
         final previewRows = c.previewRows;
 
+        /*
         final appBar = AppBar(
           flexibleSpace: DecoratedBox(
             decoration: BoxDecoration(
@@ -86,6 +88,33 @@ class _HomePageState extends State<HomePage> {
                   width: 1,
                 ),
                 bottom: BorderSide(color: p.borderDark, width: 1.2),
+              ),
+            ),
+          ),
+          backgroundColor: Colors.transparent,
+        */
+        // Gene - Nov, 12, 2026: Upgraded AppBar to a floating visionOS frosted glass header with BackdropFilter blur, top specular light rim, and translucent glass styling.
+        final appBar = AppBar(
+          flexibleSpace: ClipRect(
+            child: BackdropFilter(
+              filter: ImageFilter.blur(sigmaX: 20.0, sigmaY: 20.0),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: hasAlert
+                        ? [p.panelAlertTop, p.panelAlertBottom]
+                        : [p.headerTop, p.headerBottom],
+                  ),
+                  border: Border(
+                    top: BorderSide(
+                      color: p.bevelHighlight.withValues(alpha: p.isDark ? 0.35 : 0.9),
+                      width: 1,
+                    ),
+                    bottom: BorderSide(color: p.borderDark, width: 1.0),
+                  ),
+                ),
               ),
             ),
           ),
@@ -282,10 +311,22 @@ class _HomePageState extends State<HomePage> {
         );
 
         // Standalone Client URLs view when Broker Tables is disabled
+        /*
         if (!brokerEnabled) {
           return Scaffold(
             appBar: appBar,
             body: ClientMonitorView(controller: c.clientMonitor),
+          );
+        }
+        */
+        // Gene - Nov, 12, 2026: Wrapped standalone ClientMonitorView in SpatialAtmosphere with transparent scaffold for visionOS living ambient glass lighting.
+        if (!brokerEnabled) {
+          return SpatialAtmosphere(
+            child: Scaffold(
+              backgroundColor: Colors.transparent,
+              appBar: appBar,
+              body: ClientMonitorView(controller: c.clientMonitor),
+            ),
           );
         }
 
@@ -377,6 +418,7 @@ class _HomePageState extends State<HomePage> {
           ],
         );
 
+        /*
         return DefaultTabController(
           length: 2,
           child: Scaffold(
@@ -386,6 +428,23 @@ class _HomePageState extends State<HomePage> {
                 brokerDashboard,
                 ClientMonitorView(controller: c.clientMonitor),
               ],
+            ),
+          ),
+        );
+        */
+        // Gene - Nov, 12, 2026: Wrapped BrokerMonitor dashboard in SpatialAtmosphere with transparent scaffold for frosted glass depth layering.
+        return SpatialAtmosphere(
+          child: DefaultTabController(
+            length: 2,
+            child: Scaffold(
+              backgroundColor: Colors.transparent,
+              appBar: appBar,
+              body: TabBarView(
+                children: [
+                  brokerDashboard,
+                  ClientMonitorView(controller: c.clientMonitor),
+                ],
+              ),
             ),
           ),
         );

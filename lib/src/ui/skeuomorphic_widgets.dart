@@ -1,7 +1,10 @@
 // Gene - Nov, 12, 2026: Created skeuomorphic tactile hardware control console design system (brushed aluminum Light & anodized gunmetal Dark palettes, beveled panels, recessed inset wells, glowing jewel LEDs, tactile 3D push buttons, knurled toggle switches, and 10-check micro-LED history strips).
+// Gene - Nov, 12, 2026: Upgraded design system to visionOS-inspired Spatial Design System with frosted glass BackdropFilter blur, luminous glowing orbs, floating glass capsule controls, and deep atmospheric canvas.
 import 'package:flutter/material.dart';
 
 import '../models/client_endpoint.dart';
+import 'spatial_widgets.dart';
+export 'spatial_widgets.dart';
 
 @immutable
 class SkeuoPalette extends ThemeExtension<SkeuoPalette> {
@@ -61,6 +64,7 @@ class SkeuoPalette extends ThemeExtension<SkeuoPalette> {
   final Color screwFill;
   final Color screwSlot;
 
+  /*
   /// Light Mode: Brushed Aluminum / Studio Silver Hardware Chassis
   static const light = SkeuoPalette(
     isDark: false,
@@ -120,6 +124,65 @@ class SkeuoPalette extends ThemeExtension<SkeuoPalette> {
     screwFill: Color(0xFF343E50),
     screwSlot: Color(0xFF11151D),
   );
+  */
+  // Gene - Nov, 12, 2026: Updated SkeuoPalette to Spatial Design translucent frosted glass & atmospheric luminous tokens (Light: Crystal Frost, Dark: Obsidian Glass).
+  static const light = SkeuoPalette(
+    isDark: false,
+    chassisBg: Color(0xFFF0F4F9),
+    headerTop: Color(0xE6FFFFFF),
+    headerBottom: Color(0xCCF1F5F9),
+    panelTop: Color(0xF0FFFFFF),
+    panelBottom: Color(0xD9F8FAFC),
+    panelAlertTop: Color(0xFAFFF1F2),
+    panelAlertBottom: Color(0xEBFFE4E6),
+    bevelHighlight: Color(0xFFFFFFFF),
+    bevelShadow: Color(0x1F64748B),
+    borderDark: Color(0x4DCBD5E1),
+    wellBg: Color(0x66E2E8F0),
+    wellInnerShadow: Color(0x1A94A3B8),
+    lcdBgTop: Color(0xEB0F172A),
+    lcdBgBottom: Color(0xF2020617),
+    lcdBorder: Color(0x330EA5E9),
+    buttonTop: Color(0xF5FFFFFF),
+    buttonBottom: Color(0xD9E2E8F0),
+    buttonPressedTop: Color(0xCCD1D5DB),
+    buttonPressedBottom: Color(0xB39CA3AF),
+    primaryTop: Color(0xFF0EA5E9),
+    primaryBottom: Color(0xFF0D9488),
+    dangerTop: Color(0xFFF43F5E),
+    dangerBottom: Color(0xFFE11D48),
+    screwFill: Colors.transparent,
+    screwSlot: Colors.transparent,
+  );
+
+  static const dark = SkeuoPalette(
+    isDark: true,
+    chassisBg: Color(0xFF090D16),
+    headerTop: Color(0xCC1A2333),
+    headerBottom: Color(0x990F172A),
+    panelTop: Color(0xD91E293B),
+    panelBottom: Color(0xA6111827),
+    panelAlertTop: Color(0xD9450A19),
+    panelAlertBottom: Color(0xBF1F040A),
+    bevelHighlight: Color(0x66FFFFFF),
+    bevelShadow: Color(0x59000000),
+    borderDark: Color(0x2EFFFFFF),
+    wellBg: Color(0x800A0E17),
+    wellInnerShadow: Color(0x33000000),
+    lcdBgTop: Color(0xEB070B12),
+    lcdBgBottom: Color(0xF2020408),
+    lcdBorder: Color(0x4D06B6D4),
+    buttonTop: Color(0x33FFFFFF),
+    buttonBottom: Color(0x17FFFFFF),
+    buttonPressedTop: Color(0x4DFFFFFF),
+    buttonPressedBottom: Color(0x26FFFFFF),
+    primaryTop: Color(0xFF06B6D4),
+    primaryBottom: Color(0xFF0D9488),
+    dangerTop: Color(0xFFF43F5E),
+    dangerBottom: Color(0xFFBE123C),
+    screwFill: Colors.transparent,
+    screwSlot: Colors.transparent,
+  );
 
   static SkeuoPalette of(BuildContext context) {
     final ext = Theme.of(context).extension<SkeuoPalette>();
@@ -161,6 +224,7 @@ class SkeuoPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    /*
     final p = SkeuoPalette.of(context);
     final topColor = isAlert ? p.panelAlertTop : p.panelTop;
     final bottomColor = isAlert ? p.panelAlertBottom : p.panelBottom;
@@ -222,9 +286,21 @@ class SkeuoPanel extends StatelessWidget {
         ),
       ),
     );
+    */
+    // Gene - Nov, 12, 2026: Upgraded SkeuoPanel to SpatialGlassPanel floating visionOS frosted glass plate with BackdropFilter blur, top specular light reflection, and ambient atmospheric drop shadow.
+    return SpatialGlassPanel(
+      padding: padding,
+      margin: margin,
+      borderRadius: borderRadius,
+      isAlert: isAlert,
+      showScrews: showScrews,
+      accentBorderColor: accentBorderColor,
+      child: child,
+    );
   }
 }
 
+/*
 class _RackScrew extends StatelessWidget {
   const _RackScrew();
 
@@ -261,6 +337,7 @@ class _RackScrew extends StatelessWidget {
     );
   }
 }
+*/
 
 /// Concave recessed bay with simulated top/left inner shadow and bottom catch-light.
 /// Used for search bars, data tables, endpoint bays, and digital readouts.
@@ -331,6 +408,7 @@ class SkeuoInsetWell extends StatelessWidget {
       ),
     );
     */
+    /*
     // Gene - Nov, 12, 2026: Replaced non-uniform Border on rounded BoxDecoration with uniform machined border + bottom catch-light shadow and inner top/left cavity gradients so Flutter's BoxDecoration borderRadius assertion never triggers.
     return Container(
       decoration: BoxDecoration(
@@ -394,6 +472,25 @@ class SkeuoInsetWell extends StatelessWidget {
         ),
       ),
     );
+    */
+    // Gene - Nov, 12, 2026: Upgraded SkeuoInsetWell to Spatial Design translucent sunken glass bay.
+    return Container(
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.circular(borderRadius),
+        border: Border.all(
+          color: p.isDark ? const Color(0x2EFFFFFF) : const Color(0x4DCBD5E1),
+          width: 0.9,
+        ),
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular((borderRadius - 1).clamp(0, 32)),
+        child: Padding(
+          padding: padding,
+          child: child,
+        ),
+      ),
+    );
   }
 }
 
@@ -452,6 +549,7 @@ class SkeuoLed extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    /*
     final hsl = HSLColor.fromColor(color);
     final brightCore =
         hsl.withLightness((hsl.lightness + 0.28).clamp(0.0, 0.95)).toColor();
@@ -496,10 +594,21 @@ class SkeuoLed extends StatelessWidget {
         ),
       ),
     );
+    */
+    // Gene - Nov, 12, 2026: Upgraded SkeuoLed to SpatialOrb luminous glowing spatial bead with multi-layer radial bloom and core specular reflection.
+    return SpatialOrb(
+      color: color,
+      size: size,
+      glow: glow,
+    );
   }
 }
 
+/*
 enum SkeuoButtonTone { neutral, primary, danger }
+*/
+// Gene - Nov, 12, 2026: Aliased SkeuoButtonTone to SpatialButtonTone for seamless Spatial Design interoperability.
+typedef SkeuoButtonTone = SpatialButtonTone;
 
 /// Tactile 3D push-button cap that physically depresses on press or active selection.
 class SkeuoButton extends StatefulWidget {
@@ -529,10 +638,14 @@ class SkeuoButton extends StatefulWidget {
 }
 
 class _SkeuoButtonState extends State<SkeuoButton> {
+  /*
   bool _pressed = false;
+  bool _hovered = false;
+  */
 
   @override
   Widget build(BuildContext context) {
+    /*
     final p = SkeuoPalette.of(context);
     final scheme = Theme.of(context).colorScheme;
     final enabled = widget.onPressed != null;
@@ -603,10 +716,6 @@ class _SkeuoButtonState extends State<SkeuoButton> {
           size: widget.compact ? 15 : 17,
           color: enabled ? fg : fg.withValues(alpha: 0.45),
         ),
-        /*
-        child: DefaultTextStyle(
-        */
-        // Gene - Nov, 12, 2026: Use DefaultTextStyle.merge so SkeuoButton preserves the active AppTheme fontFamily across macOS, Windows, and test environments.
         child: DefaultTextStyle.merge(
           style: TextStyle(
             fontSize: widget.compact ? 11.5 : 12.5,
@@ -648,6 +757,19 @@ class _SkeuoButtonState extends State<SkeuoButton> {
     }
     return cap;
   }
+  */
+    // Gene - Nov, 12, 2026: Upgraded SkeuoButton to visionOS floating glass capsule with interactive hover/press scaling, specular glass gradient, and luminous accent blooms.
+    return SpatialButton(
+      label: widget.label,
+      icon: widget.icon,
+      trailing: widget.trailing,
+      onPressed: widget.onPressed,
+      tooltip: widget.tooltip,
+      tone: widget.tone,
+      isSelected: widget.isSelected,
+      compact: widget.compact,
+    );
+  }
 }
 
 /// Tactile hardware sliding toggle switch with recessed slot and knurled metallic thumb.
@@ -667,6 +789,7 @@ class SkeuoToggleSwitch extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    /*
     final p = SkeuoPalette.of(context);
     final scheme = Theme.of(context).colorScheme;
     final enabled = onChanged != null;
@@ -764,6 +887,14 @@ class SkeuoToggleSwitch extends StatelessWidget {
       return Tooltip(message: tooltip!, child: control);
     }
     return control;
+    */
+    // Gene - Nov, 12, 2026: Upgraded SkeuoToggleSwitch to SpatialToggleSwitch visionOS floating glass capsule track with glowing thumb and luminous indicator.
+    return SpatialToggleSwitch(
+      value: value,
+      onChanged: onChanged,
+      label: label,
+      tooltip: tooltip,
+    );
   }
 }
 
@@ -835,6 +966,7 @@ class SkeuoSearchField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    /*
     final scheme = Theme.of(context).colorScheme;
     return SkeuoInsetWell(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
@@ -880,6 +1012,14 @@ class SkeuoSearchField extends StatelessWidget {
         ],
       ),
     );
+    */
+    // Gene - Nov, 12, 2026: Upgraded SkeuoSearchField to SpatialSearchField floating glass capsule search input.
+    return SpatialSearchField(
+      controller: controller,
+      hintText: hintText,
+      onChanged: onChanged,
+      onClear: onClear,
+    );
   }
 }
 
@@ -896,6 +1036,7 @@ class SkeuoHistoryStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    /*
     final p = SkeuoPalette.of(context);
     final paddedCount = slots - history.length;
 
@@ -946,6 +1087,12 @@ class SkeuoHistoryStrip extends StatelessWidget {
             ),
         ],
       ),
+    );
+    */
+    // Gene - Nov, 12, 2026: Upgraded SkeuoHistoryStrip to SpatialHistoryStrip glowing spatial micro-orb track.
+    return SpatialHistoryStrip(
+      history: history,
+      slots: slots,
     );
   }
 }
