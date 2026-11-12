@@ -47,6 +47,11 @@ class ClientMonitorController extends ChangeNotifier {
   bool internetConnected = true;
   final List<String> log = [];
 
+  // Gene - Nov, 12, 2026: Added rolling 10-check history buffer per URL and per-endpoint active check tracking for telemetry LEDs, uptime %, and single-URL retest buttons.
+  static const int maxHistoryPerEndpoint = 10;
+  final Map<String, List<ClientCheckResult>> checkHistory = {};
+  final Set<String> checkingUrls = {};
+
   Timer? _pollTimer;
   Timer? _alarmTimer;
 
@@ -63,8 +68,42 @@ class ClientMonitorController extends ChangeNotifier {
   List<ClientCheckResult> get failingResults =>
       failingUrls.map((url) => latestResults[url]).whereType<ClientCheckResult>().toList();
 
+  /*
   int get upCount => latestResults.values.where((r) => r.isUp).length;
   int get downCount => failingUrls.length;
+  */
+  // Gene - Nov, 12, 2026: Count only currently enabled endpoints in upCount/downCount so paused or removed URLs never skew live summary badges.
+  int get upCount {
+    final enabledUrls = {
+      for (final e in endpoints)
+        if (e.isEnabled) e.url,
+    };
+    return latestResults.entries
+        .where((entry) => enabledUrls.contains(entry.key) && entry.value.isUp)
+        .length;
+  }
+
+  int get downCount => failingUrls.length;
+  int get pausedCount => endpoints.where((e) => !e.isEnabled).length;
+
+  // Gene - Nov, 12, 2026: Expose rolling check history and uptime percentage per endpoint URL.
+  List<ClientCheckResult> historyFor(String url) =>
+      List.unmodifiable(checkHistory[url] ?? const []);
+
+  double? uptimePercentFor(String url) {
+    final hist = checkHistory[url];
+    if (hist == null || hist.isEmpty) return null;
+    final up = hist.where((r) => r.isUp).length;
+    return (up / hist.length) * 100.0;
+  }
+
+  void _recordHistory(ClientCheckResult result) {
+    final list = checkHistory.putIfAbsent(result.url, () => <ClientCheckResult>[]);
+    list.add(result);
+    while (list.length > maxHistoryPerEndpoint) {
+      list.removeAt(0);
+    }
+  }
 
   Future<void> init() async {
     endpoints = await store.load();
@@ -95,6 +134,7 @@ class ClientMonitorController extends ChangeNotifier {
     unawaited(checkNow());
   }
 
+  /*
   void start(Duration interval) {
     _pollTimer?.cancel();
     _pollTimer = Timer.periodic(interval, (_) => checkNow());
@@ -103,6 +143,25 @@ class ClientMonitorController extends ChangeNotifier {
   void stop() {
     _pollTimer?.cancel();
     _pollTimer = null;
+    _alarmTimer?.cancel();
+    _alarmTimer = null;
+  }
+  */
+  // Gene - Nov, 12, 2026: Track active poll interval and running state so MonitorController.updateSettings only reschedules an already-running ClientMonitorController.
+  Duration? _activePollInterval;
+  bool get isRunning => _pollTimer != null;
+  Duration? get activePollInterval => _activePollInterval;
+
+  void start(Duration interval) {
+    _pollTimer?.cancel();
+    _activePollInterval = interval;
+    _pollTimer = Timer.periodic(interval, (_) => checkNow());
+  }
+
+  void stop() {
+    _pollTimer?.cancel();
+    _pollTimer = null;
+    _activePollInterval = null;
     _alarmTimer?.cancel();
     _alarmTimer = null;
   }
@@ -120,12 +179,38 @@ class ClientMonitorController extends ChangeNotifier {
     onAlertStateChanged?.call();
   }
 
+  // Gene - Nov, 12, 2026: Added single-endpoint alarm acknowledgement, bulk enable/pause, and single-URL immediate health check.
+  Future<void> acknowledgeEndpoint(String url) async {
+    if (failingUrls.contains(url)) {
+      acknowledgedUrls.add(url);
+      _log('Muted active alarm for ${ClientEndpoint.extractSubdomain(url)}');
+      notifyListeners();
+      onAlertStateChanged?.call();
+    }
+  }
+
+  bool isEndpointAcknowledged(String url) => acknowledgedUrls.contains(url);
+
   Future<void> updateEndpoints(List<ClientEndpoint> next) async {
     endpoints = List.unmodifiable(next);
+    final activeUrls = {
+      for (final e in endpoints)
+        if (e.isEnabled) e.url,
+    };
+    failingUrls.removeWhere((url) => !activeUrls.contains(url));
+    acknowledgedUrls.removeWhere((url) => !failingUrls.contains(url));
     await store.save(endpoints);
     _log('Updated monitored endpoints: ${endpoints.length} configured');
     notifyListeners();
+    onAlertStateChanged?.call();
     await checkNow();
+  }
+
+  Future<void> setAllEndpointsEnabled(bool enabled) async {
+    final updated = [
+      for (final e in endpoints) e.copyWith(isEnabled: enabled),
+    ];
+    await updateEndpoints(updated);
   }
 
   Future<void> toggleEndpoint(ClientEndpoint endpoint, bool enabled) async {
@@ -134,6 +219,130 @@ class ClientMonitorController extends ChangeNotifier {
         if (e.url == endpoint.url) e.copyWith(isEnabled: enabled) else e,
     ];
     await updateEndpoints(updated);
+  }
+
+  Future<ClientCheckResult?> checkSingleEndpoint(ClientEndpoint endpoint) async {
+    if (checkingUrls.contains(endpoint.url)) return latestResults[endpoint.url];
+    checkingUrls.add(endpoint.url);
+    notifyListeners();
+
+    Settings settings = const Settings();
+    try {
+      settings = await settingsStore.load();
+    } catch (_) {}
+
+    try {
+      final timeout = Duration(seconds: settings.requestTimeoutSeconds.clamp(3, 30));
+      var result = await checker.check(endpoint, timeout: timeout);
+
+      if (!result.isUp) {
+        final isOnline = await connectivityChecker.isInternetAlive();
+        if (!isOnline) {
+          internetConnected = false;
+          _log('⚠️ Local internet disconnected while checking ${endpoint.subdomain}. Suppressing alert.');
+          return null;
+        }
+        if (retryDelay > Duration.zero) {
+          await Future<void>.delayed(retryDelay);
+        }
+        result = await checker.check(
+          endpoint,
+          timeout: Duration(seconds: settings.requestTimeoutSeconds.clamp(3, 10)),
+        );
+        final stillOnline = await connectivityChecker.isInternetAlive();
+        if (!stillOnline) {
+          internetConnected = false;
+          _log('⚠️ Local internet disconnected during retry for ${endpoint.subdomain}. Suppressing alert.');
+          return null;
+        }
+      }
+
+      internetConnected = true;
+      latestResults = {...latestResults, endpoint.url: result};
+      _recordHistory(result);
+      final wasFailing = failingUrls.contains(endpoint.url);
+      final now = DateTime.now();
+
+      if (!result.isUp && !wasFailing) {
+        failingUrls = {...failingUrls, endpoint.url};
+        _log('🔴 Client DOWN: ${result.subdomain} - ${result.error ?? 'Unreachable'} (${result.url})');
+        await _dispatchClientNotifications(
+          settings: settings,
+          result: result,
+          isRecovery: false,
+          timestamp: now,
+        );
+      } else if (result.isUp && wasFailing) {
+        final nextFailing = Set<String>.from(failingUrls)..remove(endpoint.url);
+        failingUrls = nextFailing;
+        acknowledgedUrls.remove(endpoint.url);
+        _log('🟢 Client RECOVERED: ${result.subdomain} is back online');
+        await _dispatchClientNotifications(
+          settings: settings,
+          result: result,
+          isRecovery: true,
+          timestamp: now,
+        );
+      }
+      lastChecked = now;
+      return result;
+    } finally {
+      checkingUrls.remove(endpoint.url);
+      if (!_disposed) {
+        notifyListeners();
+        onAlertStateChanged?.call();
+      }
+    }
+  }
+
+  // Gene - Nov, 12, 2026: Centralized Teams/desktop/alarm dispatch with Checkpoint 3 pre-send internet canary verification so offline/flapping transitions never leak false Teams messages.
+  Future<void> _dispatchClientNotifications({
+    required Settings settings,
+    required ClientCheckResult result,
+    required bool isRecovery,
+    required DateTime timestamp,
+  }) async {
+    final onlineBeforeSend = await connectivityChecker.isInternetAlive();
+    if (!onlineBeforeSend) {
+      internetConnected = false;
+      _log('⚠️ Internet dropped right before sending alert for ${result.subdomain}; Teams message suppressed.');
+      return;
+    }
+
+    if (settings.desktopNotifications) {
+      unawaited(desktop.showNotification(
+        title: isRecovery
+            ? 'Client Recovered: ${result.subdomain}'
+            : 'Client Down: ${result.subdomain}',
+        body: isRecovery
+            ? '${result.url} is responding normally.'
+            : '${result.error ?? 'Unreachable'}\n${result.url}',
+      ));
+    }
+
+    if (settings.teamsEnabled) {
+      final activeWebhooks = settings.effectiveWebhooks
+          .where((w) => w.isEnabled && w.url.trim().isNotEmpty)
+          .toList();
+      if (activeWebhooks.isNotEmpty) {
+        final card = buildClientTeamsCard(
+          result: result,
+          isRecovery: isRecovery,
+          timestamp: timestamp,
+        );
+        for (final webhook in activeWebhooks) {
+          unawaited(
+            teams.send(webhook.url.trim(), card).catchError((Object e) {
+              _log('Teams post failed (${webhook.displayName}): $e');
+            }),
+          );
+        }
+      }
+    }
+
+    if (!isRecovery && settings.soundAlarm) {
+      unawaited(_playAlarmSound());
+    }
   }
 
   Future<void> checkNow({bool manual = false}) async {
@@ -159,6 +368,7 @@ class ClientMonitorController extends ChangeNotifier {
     checking = true;
     notifyListeners();
     try {
+      /*
       final results = await checker.checkAll(
         endpoints,
         timeout: Duration(seconds: settings.requestTimeoutSeconds.clamp(3, 30)),
@@ -284,6 +494,143 @@ class ClientMonitorController extends ChangeNotifier {
 
       failingUrls = currentFailing;
       // Remove recovered URLs from acknowledged set
+      acknowledgedUrls.removeWhere((url) => !failingUrls.contains(url));
+      lastChecked = now;
+      */
+      // Gene - Nov, 12, 2026: Multi-checkpoint HTTPS + DNS connectivity protection:
+      // 1) Pre-check canary when recovering from offline so we never run checks without WAN access.
+      if (!internetConnected) {
+        final backOnline = await connectivityChecker.isInternetAlive();
+        if (!backOnline) {
+          lastChecked = now;
+          return;
+        }
+        _log('🟢 Internet connectivity restored.');
+        internetConnected = true;
+      }
+
+      final results = await checker.checkAll(
+        endpoints,
+        timeout: Duration(seconds: settings.requestTimeoutSeconds.clamp(3, 30)),
+      );
+      if (results.isEmpty) {
+        lastChecked = now;
+        return;
+      }
+
+      final currentFailing =
+          results.where((r) => !r.isUp).map((r) => r.url).toSet();
+
+      // Checkpoint 1: Verify internet is alive immediately if any endpoint failed.
+      if (currentFailing.isNotEmpty) {
+        final isOnline = await connectivityChecker.isInternetAlive();
+        if (!isOnline) {
+          if (internetConnected) {
+            _log(
+              '⚠️ Local internet disconnected (HTTPS/DNS canary unreachable). Suppressing client down alerts.',
+            );
+          }
+          internetConnected = false;
+          lastChecked = now;
+          // Preserve pre-offline latestResults & failingUrls so reconnect never fires false Recovery cards!
+          return;
+        }
+      }
+
+      // Mass Failure & All-Socket-Drop Guard: avoid alert floods AND preserve prior failingUrls
+      // so mass routing drops never trigger 30+ false "Client Recovered" messages on the next poll.
+      final allTransportDrops = results.length >= 2 &&
+          results.every((r) => !r.isUp && r.isNetworkError);
+      final massFailure = allTransportDrops ||
+          (results.length >= 5 && (currentFailing.length / results.length) > 0.7);
+      if (massFailure && currentFailing.isNotEmpty) {
+        _log(
+          '⚠️ Mass failure detected (${currentFailing.length}/${results.length} endpoints failed). Probable ISP or gateway routing disruption. Suppressing individual alerts.',
+        );
+        lastChecked = now;
+        return;
+      }
+
+      final nextMap = <String, ClientCheckResult>{
+        ...latestResults,
+        for (final r in results) r.url: r,
+      };
+
+      final newFailures = currentFailing.difference(failingUrls);
+      final recoveries = failingUrls.difference(currentFailing);
+
+      // Checkpoint 2: Second-Opinion Retry + Post-Retry Internet Canary Verification
+      for (final url in newFailures) {
+        final endpoint = endpoints.firstWhere(
+          (e) => e.url == url,
+          orElse: () => ClientEndpoint(url: url),
+        );
+        if (retryDelay > Duration.zero) {
+          await Future<void>.delayed(retryDelay);
+        }
+        final retryResult = await checker.check(
+          endpoint,
+          timeout: Duration(seconds: settings.requestTimeoutSeconds.clamp(3, 10)),
+        );
+        nextMap[url] = retryResult;
+
+        if (retryResult.isUp) {
+          currentFailing.remove(url);
+          _log(
+            'ℹ️ Transient issue resolved on retry for ${retryResult.subdomain} (false alarm avoided)',
+          );
+          continue;
+        }
+
+        // Verify internet did not drop during the check/retry window before marking down or alerting Teams.
+        final onlineAfterRetry = await connectivityChecker.isInternetAlive();
+        if (!onlineAfterRetry) {
+          internetConnected = false;
+          _log(
+            '⚠️ Local internet disconnected during retry verification. Suppressing client down alerts.',
+          );
+          lastChecked = now;
+          return;
+        }
+
+        final result = retryResult;
+        _log(
+          '🔴 Client DOWN: ${result.subdomain} - ${result.error ?? 'Unreachable'} (${result.url})',
+        );
+
+        await _dispatchClientNotifications(
+          settings: settings,
+          result: result,
+          isRecovery: false,
+          timestamp: now,
+        );
+      }
+
+      // Record verified online results & rolling check history
+      latestResults = nextMap;
+      for (final r in results) {
+        final finalRes = nextMap[r.url] ?? r;
+        _recordHistory(finalRes);
+      }
+
+      // Handle genuine recoveries (Checkpoint 3 verified inside _dispatchClientNotifications)
+      for (final url in recoveries) {
+        final result = nextMap[url];
+        final subdomain =
+            result?.subdomain ?? ClientEndpoint.extractSubdomain(url);
+        _log('🟢 Client RECOVERED: $subdomain is back online');
+
+        if (result != null) {
+          await _dispatchClientNotifications(
+            settings: settings,
+            result: result,
+            isRecovery: true,
+            timestamp: now,
+          );
+        }
+      }
+
+      failingUrls = currentFailing;
       acknowledgedUrls.removeWhere((url) => !failingUrls.contains(url));
       lastChecked = now;
     } catch (e) {

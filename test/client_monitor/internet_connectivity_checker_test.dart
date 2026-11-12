@@ -3,6 +3,9 @@ import 'dart:io';
 
 import 'package:broker_monitor/src/client_monitor/internet_connectivity_checker.dart';
 import 'package:flutter_test/flutter_test.dart';
+// Gene - Nov, 12, 2026: Added http/testing imports to verify HTTPS + DNS + payload canary checks and captive-portal rejection.
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 
 class _FakeSocket implements Socket {
   bool destroyed = false;
@@ -82,6 +85,49 @@ void main() {
 
       final isAlive = await checker.isInternetAlive();
       expect(isAlive, isFalse);
+    });
+
+    // Gene - Nov, 12, 2026: Added HTTPS + DNS + payload canary tests including captive-portal HTML login rejection.
+    test('HTTPS canary returns true on 204 empty response from gstatic', () async {
+      final visited = <String>[];
+      final mockClient = MockClient((req) async {
+        visited.add(req.url.toString());
+        return http.Response('', 204);
+      });
+
+      final checker = InternetConnectivityChecker(httpClient: mockClient);
+      expect(await checker.isInternetAlive(), isTrue);
+      expect(visited, ['https://www.gstatic.com/generate_204']);
+    });
+
+    test('HTTPS canary falls back to Cloudflare trace and Microsoft connecttest', () async {
+      final visited = <String>[];
+      final mockClient = MockClient((req) async {
+        visited.add(req.url.host);
+        if (req.url.host.contains('gstatic')) {
+          throw const SocketException('DNS lookup failed');
+        }
+        if (req.url.host.contains('cloudflare')) {
+          return http.Response('fl=21f\nts=1700000000.123\nip=1.2.3.4\n', 200);
+        }
+        return http.Response('Microsoft Connect Test', 200);
+      });
+
+      final checker = InternetConnectivityChecker(httpClient: mockClient);
+      expect(await checker.isInternetAlive(), isTrue);
+      expect(visited, ['www.gstatic.com', 'cloudflare.com']);
+    });
+
+    test('HTTPS canary rejects captive portal HTTP 200 HTML login intercepts', () async {
+      final mockClient = MockClient((req) async {
+        return http.Response(
+          '<html><body><h1>Welcome Wi-Fi Captive Portal - Sign In</h1></body></html>',
+          200,
+        );
+      });
+
+      final checker = InternetConnectivityChecker(httpClient: mockClient);
+      expect(await checker.isInternetAlive(), isFalse);
     });
   });
 }

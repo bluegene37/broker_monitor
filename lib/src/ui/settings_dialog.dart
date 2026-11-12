@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../models/settings.dart';
 import '../models/teams_webhook.dart';
 import '../monitor_controller.dart';
+// Gene - Nov, 12, 2026: Imported skeuomorphic hardware panel widgets for SettingsDialog.
+import 'skeuomorphic_widgets.dart';
 import 'ui_components.dart';
 
 class SettingsDialog extends StatefulWidget {
@@ -145,6 +147,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
+              /*
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: const Text('Enable broker table checking'),
@@ -153,6 +156,23 @@ class _SettingsDialogState extends State<SettingsDialog> {
                 ),
                 value: _brokerCheck,
                 onChanged: (v) => setState(() => _brokerCheck = v),
+              ),
+              */
+              // Gene - Nov, 12, 2026: Highlighted Broker Tables module switch inside a skeuomorphic panel explaining that turning it off hides the Broker Tables tab and shows Client URLs directly.
+              SkeuoPanel(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                child: SwitchListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: const Text(
+                    'Enable broker table checking',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  subtitle: const Text(
+                    'When turned off, the Broker Tables tab is hidden and Client URLs becomes the standalone view.',
+                  ),
+                  value: _brokerCheck,
+                  onChanged: (v) => setState(() => _brokerCheck = v),
+                ),
               ),
               const SizedBox(height: 8),
               _field(_url, 'Monitor URL'),
@@ -385,6 +405,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
     final scheme = Theme.of(context).colorScheme;
     final isMasterOff = !_teams;
 
+    /*
     return Card(
       elevation: 0,
       color: scheme.surfaceContainerLow,
@@ -394,6 +415,12 @@ class _SettingsDialogState extends State<SettingsDialog> {
       ),
       child: Padding(
         padding: const EdgeInsets.all(12),
+    */
+    // Gene - Nov, 12, 2026: Upgraded Teams webhooks container to SkeuoPanel.
+    return SkeuoPanel(
+      padding: const EdgeInsets.all(12),
+      child: Padding(
+        padding: EdgeInsets.zero,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [

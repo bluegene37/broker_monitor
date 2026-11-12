@@ -32,6 +32,7 @@ Future<void> main() async {
   await desktop.setup();
 
   late final TrayService tray;
+  /*
   final controller = MonitorController(
     store: SettingsStore(),
     rulesStore: RulesStore(),
@@ -42,6 +43,27 @@ Future<void> main() async {
   );
   tray = TrayService(
     onPollNow: controller.pollNow,
+    onAcknowledge: controller.acknowledgeAlarm,
+  );
+  */
+  // Gene - Nov, 12, 2026: Connected TrayService to both Broker Table and Client URL failure states, and wired tray 'Poll now' to refreshAll().
+  late final MonitorController controller;
+  controller = MonitorController(
+    store: SettingsStore(),
+    rulesStore: RulesStore(),
+    desktop: desktop,
+    teams: TeamsNotifier(),
+    alarm: AlarmService(),
+    onAlert: (failing, alarmActive) => tray.update(
+      controller.settings.brokerCheckEnabled ? failing : const [],
+      alarmActive: alarmActive,
+      failingClients: controller.clientMonitor.failingResults
+          .map((r) => r.subdomain)
+          .toList(),
+    ),
+  );
+  tray = TrayService(
+    onPollNow: controller.refreshAll,
     onAcknowledge: controller.acknowledgeAlarm,
   );
   await tray.setup();

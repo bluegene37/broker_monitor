@@ -44,5 +44,46 @@ https://allstate.myflo.com.au/
       expect(set.length, 37);
       expect(ClientUrlStore.defaultUrls.every((u) => u.startsWith('https://') && u.endsWith('/')), isTrue);
     });
+
+    // Gene - Nov, 12, 2026: Added tests for mergeMultiline state preservation and JSON/TXT import-export helpers.
+    test('mergeMultiline preserves paused (isEnabled: false) state of existing URLs', () {
+      final existing = [
+        ClientEndpoint(url: 'https://allstate.myflo.com.au/', isEnabled: false),
+        ClientEndpoint(url: 'https://allaspects.myflo.com.au/', isEnabled: true),
+      ];
+
+      final merged = ClientUrlStore.mergeMultiline(
+        'https://allstate.myflo.com.au/\nhttps://allaspects.myflo.com.au/\nhttps://brandnew.myflo.com.au/',
+        existing,
+      );
+
+      expect(merged.length, 3);
+      expect(merged[0].url, 'https://allstate.myflo.com.au/');
+      expect(merged[0].isEnabled, isFalse);
+      expect(merged[1].isEnabled, isTrue);
+      expect(merged[2].url, 'https://brandnew.myflo.com.au/');
+      expect(merged[2].isEnabled, isTrue);
+    });
+
+    test('encodeEndpointsJson and decodeImportContent round-trip JSON and plain text', () {
+      final original = [
+        ClientEndpoint(url: 'https://allstate.myflo.com.au/', isEnabled: false),
+        ClientEndpoint(url: 'https://austfumi.myflo.com.au/', isEnabled: true),
+      ];
+
+      final jsonStr = ClientUrlStore.encodeEndpointsJson(original);
+      final fromJson = ClientUrlStore.decodeImportContent(jsonStr);
+      expect(fromJson.length, 2);
+      expect(fromJson[0].isEnabled, isFalse);
+      expect(fromJson[1].isEnabled, isTrue);
+
+      final fromTxt = ClientUrlStore.decodeImportContent(
+        'https://allstate.myflo.com.au/\nhttps://newsite.myflo.com.au/',
+        existing: original,
+      );
+      expect(fromTxt.length, 2);
+      expect(fromTxt[0].isEnabled, isFalse);
+      expect(fromTxt[1].isEnabled, isTrue);
+    });
   });
 }

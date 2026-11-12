@@ -10,6 +10,8 @@ import '../rules/rule_evaluator.dart';
 import 'client_monitor_view.dart';
 import 'rules_page.dart';
 import 'settings_dialog.dart';
+// Gene - Nov, 12, 2026: Imported skeuomorphic hardware console primitives.
+import 'skeuomorphic_widgets.dart';
 import 'ui_components.dart';
 
 class HomePage extends StatefulWidget {
@@ -39,6 +41,7 @@ class _HomePageState extends State<HomePage> {
 
   @override
   Widget build(BuildContext context) {
+    /*
     return ListenableBuilder(
       listenable: c,
       builder: (context, _) {
@@ -50,246 +53,337 @@ class _HomePageState extends State<HomePage> {
 
         return DefaultTabController(
           length: 2,
-          child: Scaffold(
-            appBar: AppBar(
-              title: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
-                    child: Image.asset(
-                      'assets/app_icon.png',
-                      width: 24,
-                      height: 24,
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) =>
-                          const Icon(Icons.monitor_heart_outlined, size: 24),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  const Text('Broker Monitor'),
-                ],
+          child: Scaffold( ... ),
+        );
+      },
+    );
+    */
+    // Gene - Nov, 12, 2026: Upgraded HomePage to a skeuomorphic brushed-metal / gunmetal hardware console, hiding the Broker Tables tab and broker-only toolbar actions cleanly when Broker Tables is disabled, and adding live search/filtering to All Watched Rows.
+    return ListenableBuilder(
+      listenable: Listenable.merge([c, c.clientMonitor]),
+      builder: (context, _) {
+        final brokerEnabled = c.settings.brokerCheckEnabled;
+        final failing = brokerEnabled ? c.failingRows : const <BrokerRow>[];
+        final clientFailingCount = c.clientMonitor.downCount;
+        final hasAlert = failing.isNotEmpty || clientFailingCount > 0;
+        final scheme = Theme.of(context).colorScheme;
+        final p = SkeuoPalette.of(context);
+        final previewRows = c.previewRows;
+
+        final appBar = AppBar(
+          flexibleSpace: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: hasAlert
+                    ? [p.panelAlertTop, p.panelAlertBottom]
+                    : [p.headerTop, p.headerBottom],
               ),
-              backgroundColor: hasAlert ? scheme.errorContainer : null,
-              bottom: TabBar(
-                tabs: [
-                  Tab(
-                    icon: Badge(
-                      isLabelVisible: failing.isNotEmpty,
-                      label: Text('${failing.length}'),
-                      child: const Icon(Icons.table_chart_outlined),
-                    ),
-                    text: 'Broker Tables',
-                  ),
-                  Tab(
-                    icon: Badge(
-                      isLabelVisible: clientFailingCount > 0,
-                      label: Text('$clientFailingCount'),
-                      child: const Icon(Icons.language),
-                    ),
-                    text: 'Client URLs',
-                  ),
-                ],
-              ),
-              actions: [
-                if (c.alarmActive)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 8),
-                    child: FilledButton.icon(
-                      style: FilledButton.styleFrom(
-                        backgroundColor: scheme.error,
-                        foregroundColor: scheme.onError,
-                      ),
-                      onPressed: c.acknowledgeAlarm,
-                      icon: const Icon(Icons.notifications_off_outlined),
-                      label: const Text('Acknowledge alarm'),
-                    ),
-                  ),
-                IconButton(
-                  tooltip: 'Poll now',
-                  onPressed: c.polling ? null : () => c.pollNow(manual: true),
-                  icon: c.polling
-                      ? const SizedBox(
-                          width: 18,
-                          height: 18,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.refresh),
+              border: Border(
+                top: BorderSide(
+                  color: p.bevelHighlight.withValues(alpha: p.isDark ? 0.35 : 0.9),
+                  width: 1,
                 ),
-                IconButton(
+                bottom: BorderSide(color: p.borderDark, width: 1.2),
+              ),
+            ),
+          ),
+          backgroundColor: Colors.transparent,
+          title: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(2.5),
+                decoration: BoxDecoration(
+                  color: p.wellBg,
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(color: p.borderDark),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(6.5),
+                  child: Image.asset(
+                    'assets/app_icon.png',
+                    width: 24,
+                    height: 24,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) =>
+                        const Icon(Icons.monitor_heart_outlined, size: 24),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              /*
+              const Text('Broker Monitor'),
+              */
+              // Gene - Nov, 12, 2026: Wrapped AppBar title in Flexible with ellipsis so narrow desktop/test viewports (e.g. 800px) never overflow horizontally alongside console toolbar controls.
+              const Flexible(
+                child: Text(
+                  'Broker Monitor',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 10),
+              SkeuoLed(
+                size: 9,
+                color: hasAlert
+                    ? const Color(0xFFEF4444)
+                    : (!c.internetConnected || !c.clientMonitor.internetConnected)
+                        ? const Color(0xFFF59E0B)
+                        : const Color(0xFF10B981),
+              ),
+            ],
+          ),
+          bottom: brokerEnabled
+              ? TabBar(
+                  tabs: [
+                    Tab(
+                      icon: Badge(
+                        isLabelVisible: failing.isNotEmpty,
+                        label: Text('${failing.length}'),
+                        child: const Icon(Icons.table_chart_outlined),
+                      ),
+                      text: 'Broker Tables',
+                    ),
+                    Tab(
+                      icon: Badge(
+                        isLabelVisible: clientFailingCount > 0,
+                        label: Text('$clientFailingCount'),
+                        child: const Icon(Icons.language),
+                      ),
+                      text: 'Client URLs',
+                    ),
+                  ],
+                )
+              : null,
+          actions: [
+            if (c.alarmActive)
+              Padding(
+                padding: const EdgeInsets.only(right: 8),
+                child: SkeuoButton(
+                  compact: true,
+                  tone: SkeuoButtonTone.danger,
+                  onPressed: c.acknowledgeAlarm,
+                  icon: const Icon(Icons.notifications_off_outlined),
+                  label: 'Acknowledge alarm',
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6),
+              child: SkeuoToggleSwitch(
+                key: const ValueKey('top_broker_tables_toggle'),
+                label: 'Broker Tables',
+                tooltip: brokerEnabled
+                    ? 'Disable Broker Tables module'
+                    : 'Enable Broker Tables module',
+                value: brokerEnabled,
+                onChanged: (val) => c.setBrokerCheckEnabled(val),
+              ),
+            ),
+            const SizedBox(width: 4),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: SkeuoButton(
+                compact: true,
+                tooltip: 'Poll now',
+                onPressed: c.isRefreshing ? null : c.refreshAll,
+                icon: c.isRefreshing
+                    ? const SizedBox(
+                        width: 15,
+                        height: 15,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.refresh),
+              ),
+            ),
+            if (brokerEnabled) ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: SkeuoButton(
+                  compact: true,
                   tooltip: 'Preview a saved HTML file',
                   onPressed: _preview,
                   icon: const Icon(Icons.file_open_outlined),
                 ),
-                IconButton(
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 3),
+                child: SkeuoButton(
+                  compact: true,
                   tooltip: 'Rules',
                   onPressed: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(builder: (_) => RulesPage(controller: c)),
+                    MaterialPageRoute<void>(
+                      builder: (_) => RulesPage(controller: c),
+                    ),
                   ),
                   icon: const Icon(Icons.rule),
                 ),
-                IconButton(
-                  tooltip: 'Settings',
-                  onPressed: () => showDialog<void>(
-                    context: context,
-                    builder: (_) => SettingsDialog(controller: c),
-                  ),
-                  icon: const Icon(Icons.settings_outlined),
+              ),
+            ],
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: SkeuoButton(
+                compact: true,
+                tooltip: 'Settings',
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => SettingsDialog(controller: c),
                 ),
-                IconButton(
-                  tooltip: Theme.of(context).brightness == Brightness.dark
-                      ? 'Switch to Light mode'
-                      : 'Switch to Dark mode',
-                  onPressed: () => c.toggleTheme(Theme.of(context).brightness),
-                  icon: Icon(
-                    Theme.of(context).brightness == Brightness.dark
-                        ? Icons.light_mode_outlined
-                        : Icons.dark_mode_outlined,
-                  ),
-                ),
-                IconButton(
-                  tooltip: 'About Broker Monitor',
-                  onPressed: () => showAboutDialog(
-
-                    context: context,
-                    applicationName: 'Broker Monitor',
-                    applicationVersion: '1.0.0+1',
-                    applicationIcon: ClipRRect(
-                      borderRadius: BorderRadius.circular(10),
-                      child: Image.asset(
-                        'assets/app_icon.png',
-                        width: 48,
-                        height: 48,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) =>
-                            const Icon(Icons.monitor_heart_outlined, size: 48),
-                      ),
-                    ),
-                    applicationLegalese: '© 2026 local.enets',
-                    children: const [
-                      SizedBox(height: 12),
-                      Text(
-                        'Watches UniPaaS broker monitor pages and client endpoints, evaluating alert rules and raising alarms.',
-                      ),
-                    ],
-                  ),
-                  icon: const Icon(Icons.info_outline),
-                ),
-              ],
+                icon: const Icon(Icons.settings_outlined),
+              ),
             ),
-            body: TabBarView(
-              children: [
-                ListView(
-                  padding: const EdgeInsets.all(16),
-                  children: [
-                    _EngineStatusBar(controller: c),
-                    const SizedBox(height: 14),
-                    _DashboardKpiRow(controller: c),
-                    if (c.invalidRules.isNotEmpty) ...[
-                      const SizedBox(height: 14),
-                      Card(
-                        elevation: 0,
-                        color: scheme.errorContainer.withValues(alpha: 0.5),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          side: BorderSide(color: scheme.error.withValues(alpha: 0.5)),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.all(12),
-                          child: Row(
-                            children: [
-                              Icon(Icons.warning_amber_rounded, color: scheme.error),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  '${c.invalidRules.length} rule(s) are invalid and being skipped: '
-                                  '${c.invalidRules.keys.map((id) => c.rules.firstWhere((r) => r.id == id).name).join(', ')}. '
-                                  'Open Rules to fix them.',
-                                  style: TextStyle(color: scheme.onErrorContainer),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                    const SizedBox(height: 16),
-                    if (failing.isEmpty)
-                      _HealthyBrokersBanner()
-                    else
-                      _Section(
-                        title: '${failing.length} failing broker(s) - restart needed',
-                        color: scheme.error,
-                        child: _RowsTable(rows: failing, matches: c.matches),
-                      ),
-                    const SizedBox(height: 16),
-                    if (previewRows != null) ...[
-                      _Section(
-                        title: 'Preview of ${c.previewName} (${previewRows.length} rows)',
-                        color: scheme.tertiary,
-                        trailing: TextButton(
-                          onPressed: c.closePreview,
-                          child: const Text('Close preview'),
-                        ),
-                        child: previewRows.isEmpty
-                            ? const Text('No rows parsed. Check the page scope in Settings.')
-                            : _RowsTable(
-                                rows: previewRows,
-                                matches: RuleEvaluator(c.rules).evaluate(previewRows),
-                              ),
-                      ),
-                      const SizedBox(height: 16),
-                    ],
-                    Card(
-                      elevation: 0,
-                      clipBehavior: Clip.antiAlias,
-                      child: Theme(
-                        data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-                        child: ExpansionTile(
-                          initiallyExpanded: true,
-                          leading: const Icon(Icons.table_chart_outlined, size: 20),
-                          title: Row(
-                            children: [
-                              const Text(
-                                'All Watched Rows',
-                                style: TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-                              ),
-                              const SizedBox(width: 8),
-                              Container(
-                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                                decoration: BoxDecoration(
-                                  color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                                  borderRadius: BorderRadius.circular(10),
-                                ),
-                                child: Text(
-                                  '${c.allRows.length}',
-                                  style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
-                                ),
-                              ),
-                            ],
-                          ),
-                          children: [
-                            if (c.allRows.isEmpty)
-                              const Padding(
-                                padding: EdgeInsets.all(20),
-                                child: Text('No broker rows parsed yet.'),
-                              )
-                            else
-                              Padding(
-                                padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
-                                child: _RowsTable(rows: c.allRows, matches: c.matches),
-                              ),
-                          ],
-                        ),
-                      ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3),
+              child: SkeuoButton(
+                compact: true,
+                tooltip: Theme.of(context).brightness == Brightness.dark
+                    ? 'Switch to Light mode'
+                    : 'Switch to Dark mode',
+                onPressed: () => c.toggleTheme(Theme.of(context).brightness),
+                icon: Icon(
+                  Theme.of(context).brightness == Brightness.dark
+                      ? Icons.light_mode_outlined
+                      : Icons.dark_mode_outlined,
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.only(left: 3, right: 10),
+              child: SkeuoButton(
+                compact: true,
+                tooltip: 'About Broker Monitor',
+                onPressed: () => showAboutDialog(
+                  context: context,
+                  applicationName: 'Broker Monitor',
+                  applicationVersion: '1.0.0+1',
+                  applicationIcon: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: Image.asset(
+                      'assets/app_icon.png',
+                      width: 48,
+                      height: 48,
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) =>
+                          const Icon(Icons.monitor_heart_outlined, size: 48),
                     ),
-                    const SizedBox(height: 16),
-                    TerminalLogCard(
-                      title: 'Broker Activity Log',
-                      lines: c.log,
+                  ),
+                  applicationLegalese: '© 2026 local.enets',
+                  children: const [
+                    SizedBox(height: 12),
+                    Text(
+                      'Watches UniPaaS broker monitor pages and client endpoints, evaluating alert rules and raising alarms.',
                     ),
                   ],
                 ),
+                icon: const Icon(Icons.info_outline),
+              ),
+            ),
+          ],
+        );
+
+        // Standalone Client URLs view when Broker Tables is disabled
+        if (!brokerEnabled) {
+          return Scaffold(
+            appBar: appBar,
+            body: ClientMonitorView(controller: c.clientMonitor),
+          );
+        }
+
+        final brokerDashboard = ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            _EngineStatusBar(controller: c),
+            const SizedBox(height: 14),
+            _DashboardKpiRow(controller: c),
+            if (c.invalidRules.isNotEmpty) ...[
+              const SizedBox(height: 14),
+              SkeuoPanel(
+                isAlert: true,
+                padding: const EdgeInsets.all(12),
+                child: Row(
+                  children: [
+                    Icon(Icons.warning_amber_rounded, color: scheme.error),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        '${c.invalidRules.length} rule(s) are invalid and being skipped: '
+                        '${c.invalidRules.keys.map((id) => c.rules.firstWhere((r) => r.id == id).name).join(', ')}. '
+                        'Open Rules to fix them.',
+                        style: TextStyle(color: scheme.onErrorContainer),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+            const SizedBox(height: 16),
+            if (failing.isEmpty)
+              _HealthyBrokersBanner()
+            else
+              _Section(
+                title: '${failing.length} failing broker(s) - restart needed',
+                color: scheme.error,
+                trailing: SkeuoButton(
+                  compact: true,
+                  onPressed: () async {
+                    final recovered = await c.checkAllRecovered();
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            recovered > 0
+                                ? '✅ $recovered broker(s) recovered!'
+                                : 'Polled live page. ${c.failingRows.length} failing broker(s) remaining.',
+                          ),
+                        ),
+                      );
+                    }
+                  },
+                  icon: const Icon(Icons.sync, size: 15),
+                  label: 'Check all for recovery',
+                ),
+                child: _RowsTable(
+                  rows: failing,
+                  matches: c.matches,
+                  controller: c,
+                  isFailingSection: true,
+                ),
+              ),
+            const SizedBox(height: 16),
+            if (previewRows != null) ...[
+              _Section(
+                title: 'Preview of ${c.previewName} (${previewRows.length} rows)',
+                color: scheme.tertiary,
+                trailing: SkeuoButton(
+                  compact: true,
+                  onPressed: c.closePreview,
+                  label: 'Close preview',
+                ),
+                child: previewRows.isEmpty
+                    ? const Text('No rows parsed. Check the page scope in Settings.')
+                    : _RowsTable(
+                        rows: previewRows,
+                        matches: RuleEvaluator(c.rules).evaluate(previewRows),
+                      ),
+              ),
+              const SizedBox(height: 16),
+            ],
+            _WatchedBrokerRowsPanel(controller: c),
+            const SizedBox(height: 16),
+            TerminalLogCard(
+              title: 'Broker Activity Log',
+              lines: c.log,
+            ),
+          ],
+        );
+
+        return DefaultTabController(
+          length: 2,
+          child: Scaffold(
+            appBar: appBar,
+            body: TabBarView(
+              children: [
+                brokerDashboard,
                 ClientMonitorView(controller: c.clientMonitor),
               ],
             ),
@@ -312,10 +406,12 @@ class _EngineStatusBar extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
 
     final isPaused = !c.settings.brokerCheckEnabled;
+    final isOffline = !c.internetConnected;
     final isOutsideSchedule = c.isOutsideSchedule;
     final isOk = c.lastError == null && c.lastSuccess != null;
     final hasWarning = c.warning != null;
 
+    /*
     final statusLabel = isPaused
         ? 'PAUSED'
         : isOutsideSchedule
@@ -325,88 +421,87 @@ class _EngineStatusBar extends StatelessWidget {
                 : isOk
                     ? (hasWarning ? 'WARNING' : 'OPERATIONAL')
                     : (c.lastSuccess == null ? 'WAITING' : 'ALERT');
+    */
+    // Gene - Nov, 12, 2026: Added OFFLINE status awareness and skeuomorphic rack panel styling to _EngineStatusBar.
+    final statusLabel = isPaused
+        ? 'PAUSED'
+        : isOffline
+            ? 'NO INTERNET'
+            : isOutsideSchedule
+                ? 'SCHEDULE PAUSED'
+                : c.polling
+                    ? 'POLLING'
+                    : isOk
+                        ? (hasWarning ? 'WARNING' : 'OPERATIONAL')
+                        : (c.lastSuccess == null ? 'WAITING' : 'ALERT');
 
     final statusColor = isPaused
         ? scheme.outline
-        : isOutsideSchedule
-            ? Colors.amber.shade800
-            : c.polling
-                ? scheme.primary
-                : isOk
-                    ? (hasWarning ? Colors.orange : Colors.green)
-                    : scheme.error;
+        : isOffline
+            ? Colors.orange
+            : isOutsideSchedule
+                ? Colors.amber.shade800
+                : c.polling
+                    ? scheme.primary
+                    : isOk
+                        ? (hasWarning ? Colors.orange : Colors.green)
+                        : scheme.error;
 
     final statusIcon = isPaused
         ? Icons.pause_circle_outline
-        : isOutsideSchedule
-            ? Icons.schedule_outlined
-            : c.polling
-                ? Icons.sync
-                : isOk
-                    ? Icons.check_circle_outline
-                    : Icons.error_outline;
+        : isOffline
+            ? Icons.wifi_off_rounded
+            : isOutsideSchedule
+                ? Icons.schedule_outlined
+                : c.polling
+                    ? Icons.sync
+                    : isOk
+                        ? Icons.check_circle_outline
+                        : Icons.error_outline;
 
     final detailText = isPaused
         ? 'Broker background polling is disabled.'
-        : isOutsideSchedule
-            ? 'Outside scheduled run hours (${c.settings.scheduleStartTime} - ${c.settings.scheduleEndTime}). Automatic polling is paused.'
-            : c.polling
-                ? 'Fetching live monitor page from ${c.settings.monitorUrl} ...'
-                : c.lastSuccess == null
-                    ? 'No successful poll yet${c.lastError == null ? '' : ': ${c.lastError}'}'
-                    : isOk
-                        ? 'Last poll ${_ago(c.lastSuccess!)}, next in up to ${c.settings.pollIntervalSeconds}s'
-                            '${c.warning == null ? '' : ' • ${c.warning}'}'
-                        : 'Unreachable ${c.consecutiveFailures}x since ${_ago(c.lastSuccess!)}: ${c.lastError}';
+        : isOffline
+            ? 'Local internet disconnected. Unreachable Teams alerts are suppressed.'
+            : isOutsideSchedule
+                ? 'Outside scheduled run hours (${c.settings.scheduleStartTime} - ${c.settings.scheduleEndTime}). Automatic polling is paused.'
+                : c.polling
+                    ? 'Fetching live monitor page from ${c.settings.monitorUrl} ...'
+                    : c.lastSuccess == null
+                        ? 'No successful poll yet${c.lastError == null ? '' : ': ${c.lastError}'}'
+                        : isOk
+                            ? 'Last poll ${_ago(c.lastSuccess!)}, next in up to ${c.settings.pollIntervalSeconds}s'
+                                '${c.warning == null ? '' : ' • ${c.warning}'}'
+                            : 'Unreachable ${c.consecutiveFailures}x since ${_ago(c.lastSuccess!)}: ${c.lastError}';
 
-    return Card(
-      elevation: 0,
-      color: scheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          children: [
-            StatusBadge(
-              label: statusLabel,
-              color: statusColor,
-              icon: statusIcon,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Text(
-                detailText,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w500,
-                    ),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  c.settings.brokerCheckEnabled ? 'Auto-check' : 'Disabled',
-                  style: TextStyle(
-                    fontSize: 12,
+    return SkeuoPanel(
+      showScrews: true,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        children: [
+          StatusBadge(
+            label: statusLabel,
+            color: statusColor,
+            icon: statusIcon,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              detailText,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     fontWeight: FontWeight.w600,
-                    color: c.settings.brokerCheckEnabled ? scheme.primary : scheme.outline,
                   ),
-                ),
-                const SizedBox(width: 8),
-                Switch.adaptive(
-                  value: c.settings.brokerCheckEnabled,
-                  onChanged: (val) => c.setBrokerCheckEnabled(val),
-                ),
-              ],
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
             ),
-          ],
-        ),
+          ),
+          const SizedBox(width: 12),
+          SkeuoToggleSwitch(
+            label: c.settings.brokerCheckEnabled ? 'Auto-check' : 'Disabled',
+            value: c.settings.brokerCheckEnabled,
+            onChanged: (val) => c.setBrokerCheckEnabled(val),
+          ),
+        ],
       ),
     );
   }
@@ -516,57 +611,227 @@ class _HealthyBrokersBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-
+    /*
     return Card(
       elevation: 0,
       color: Colors.green.withValues(alpha: 0.08),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: Colors.green.withValues(alpha: 0.25)),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: Colors.green.withValues(alpha: 0.15),
-                shape: BoxShape.circle,
-              ),
-              child: const Icon(Icons.check_circle_outline, color: Colors.green, size: 22),
+      ...
+    );
+    */
+    // Gene - Nov, 12, 2026: Styled _HealthyBrokersBanner as a skeuomorphic anodized emerald status module.
+    return SkeuoPanel(
+      showScrews: true,
+      accentBorderColor: const Color(0xFF10B981).withValues(alpha: 0.55),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      child: Row(
+        children: [
+          const SkeuoLed(color: Color(0xFF10B981), size: 14),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'All Watched Brokers Operational',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14,
+                    color: scheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'No broker rows currently match an active alert rule.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ),
-            const SizedBox(width: 14),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          ),
+          const StatusBadge(
+            label: 'HEALTHY',
+            color: Colors.green,
+            icon: Icons.verified_outlined,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+enum _BrokerRowFilter { all, matching, normal }
+
+// Gene - Nov, 12, 2026: Added _WatchedBrokerRowsPanel with skeuomorphic search field and rule-match filter pills for All Watched Rows.
+class _WatchedBrokerRowsPanel extends StatefulWidget {
+  const _WatchedBrokerRowsPanel({required this.controller});
+
+  final MonitorController controller;
+
+  @override
+  State<_WatchedBrokerRowsPanel> createState() =>
+      _WatchedBrokerRowsPanelState();
+}
+
+class _WatchedBrokerRowsPanelState extends State<_WatchedBrokerRowsPanel> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  String _query = '';
+  _BrokerRowFilter _filter = _BrokerRowFilter.all;
+  bool _expanded = true;
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = widget.controller;
+    final scheme = Theme.of(context).colorScheme;
+    final matchedKeys = {for (final m in c.matches) m.row.key};
+    final rulesByRow = <String, List<Rule>>{};
+    for (final m in c.matches) {
+      rulesByRow.putIfAbsent(m.row.key, () => []).add(m.rule);
+    }
+
+    final q = _query.trim().toLowerCase();
+    final filtered = c.allRows.where((r) {
+      final isMatch = matchedKeys.contains(r.key);
+      final passFilter = switch (_filter) {
+        _BrokerRowFilter.all => true,
+        _BrokerRowFilter.matching => isMatch,
+        _BrokerRowFilter.normal => !isMatch,
+      };
+      if (!passFilter) return false;
+      if (q.isEmpty) return true;
+      final ruleText =
+          (rulesByRow[r.key] ?? const []).map((rl) => rl.name.toLowerCase()).join(' ');
+      return r.app.toLowerCase().contains(q) ||
+          r.program.toLowerCase().contains(q) ||
+          r.server.toLowerCase().contains(q) ||
+          r.tableTitle.toLowerCase().contains(q) ||
+          r.status.toLowerCase().contains(q) ||
+          ruleText.contains(q);
+    }).toList();
+
+    final matchingCount =
+        c.allRows.where((r) => matchedKeys.contains(r.key)).length;
+
+    return SkeuoPanel(
+      showScrews: true,
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          InkWell(
+            onTap: () => setState(() => _expanded = !_expanded),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+              child: Row(
                 children: [
-                  Text(
-                    'All Watched Brokers Operational',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 14,
-                      color: scheme.onSurface,
+                  Icon(Icons.table_chart_outlined, size: 19, color: scheme.primary),
+                  const SizedBox(width: 8),
+                  const Text(
+                    'All Watched Rows',
+                    style: TextStyle(fontWeight: FontWeight.w800, fontSize: 14),
+                  ),
+                  const SizedBox(width: 8),
+                  SkeuoLcdDisplay(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    borderRadius: 6,
+                    child: Text(
+                      '${filtered.length}/${c.allRows.length}',
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF5EEAD4),
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    'No broker rows currently match an active alert rule.',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: scheme.onSurfaceVariant,
-                    ),
+                  const Spacer(),
+                  Icon(
+                    _expanded ? Icons.expand_less : Icons.expand_more,
+                    size: 20,
+                    color: scheme.onSurfaceVariant,
                   ),
                 ],
               ),
             ),
-            const StatusBadge(
-              label: 'HEALTHY',
-              color: Colors.green,
-              icon: Icons.verified_outlined,
+          ),
+          if (_expanded)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(14, 0, 14, 14),
+              child: c.allRows.isEmpty
+                  ? SkeuoInsetWell(
+                      padding: const EdgeInsets.all(20),
+                      child: Text(
+                        'No broker rows parsed yet.',
+                        style: TextStyle(color: scheme.onSurfaceVariant),
+                      ),
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SkeuoSearchField(
+                          key: const ValueKey('broker_rows_search_field'),
+                          controller: _searchCtrl,
+                          hintText:
+                              'Search broker rows by App, Program, Server, Table, Status, or Rule...',
+                          onChanged: (v) => setState(() => _query = v),
+                        ),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            SkeuoFilterPill(
+                              label: 'All',
+                              count: c.allRows.length,
+                              selected: _filter == _BrokerRowFilter.all,
+                              ledColor: const Color(0xFF3B82F6),
+                              onTap: () =>
+                                  setState(() => _filter = _BrokerRowFilter.all),
+                            ),
+                            SkeuoFilterPill(
+                              label: 'Matching Rules',
+                              count: matchingCount,
+                              selected: _filter == _BrokerRowFilter.matching,
+                              ledColor: const Color(0xFFEF4444),
+                              onTap: () => setState(
+                                () => _filter = _BrokerRowFilter.matching,
+                              ),
+                            ),
+                            SkeuoFilterPill(
+                              label: 'Healthy',
+                              count: c.allRows.length - matchingCount,
+                              selected: _filter == _BrokerRowFilter.normal,
+                              ledColor: const Color(0xFF10B981),
+                              onTap: () => setState(
+                                () => _filter = _BrokerRowFilter.normal,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        if (filtered.isEmpty)
+                          SkeuoInsetWell(
+                            padding: const EdgeInsets.all(18),
+                            child: Center(
+                              child: Text(
+                                'No watched broker rows match your search filter.',
+                                style: TextStyle(color: scheme.onSurfaceVariant),
+                              ),
+                            ),
+                          )
+                        else
+                          _RowsTable(rows: filtered, matches: c.matches),
+                      ],
+                    ),
             ),
-          ],
-        ),
+        ],
       ),
     );
   }
@@ -587,42 +852,145 @@ class _Section extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    /*
     return Card(
       elevation: 0,
       clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.all(14),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    title,
-                    style: Theme.of(context)
-                        .textTheme
-                        .titleMedium
-                        ?.copyWith(color: color, fontWeight: FontWeight.bold),
-                  ),
+      ...
+    );
+    */
+    // Gene - Nov, 12, 2026: Upgraded _Section to a skeuomorphic beveled rack module.
+    final isAlertSection = color == scheme.error;
+    return SkeuoPanel(
+      isAlert: isAlertSection,
+      showScrews: true,
+      padding: const EdgeInsets.all(15),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              SkeuoLed(color: color, size: 10.5),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Text(
+                  title,
+                  style: Theme.of(context)
+                      .textTheme
+                      .titleMedium
+                      ?.copyWith(color: color, fontWeight: FontWeight.w800),
                 ),
-                ?trailing,
-              ],
-            ),
-            const SizedBox(height: 12),
-            child,
-          ],
-        ),
+              ),
+              ?trailing,
+            ],
+          ),
+          const SizedBox(height: 12),
+          child,
+        ],
       ),
     );
   }
 }
 
 class _RowsTable extends StatelessWidget {
-  const _RowsTable({required this.rows, required this.matches});
+  const _RowsTable({
+    required this.rows,
+    required this.matches,
+    this.controller,
+    this.isFailingSection = false,
+  });
 
   final List<BrokerRow> rows;
   final List<RuleMatch> matches;
+  final MonitorController? controller;
+  final bool isFailingSection;
+
+  Future<void> _handleCheckRecovery(BuildContext context, BrokerRow row) async {
+    if (controller == null) return;
+    final scaffold = ScaffoldMessenger.of(context);
+    scaffold.showSnackBar(
+      SnackBar(
+        content: Text('Checking recovery for ${row.app} on ${row.server}...'),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+    final recovered = await controller!.checkRecovery(row);
+    if (!context.mounted) return;
+    if (recovered) {
+      scaffold.showSnackBar(
+        SnackBar(
+          content: Text('✅ ${row.app} has recovered! Row is no longer on the monitor page.'),
+          backgroundColor: Colors.green.shade800,
+        ),
+      );
+    } else {
+      final now = DateTime.now();
+      String two(int n) => n.toString().padLeft(2, '0');
+      final timeStr = '${two(now.hour)}:${two(now.minute)}:${two(now.second)}';
+      final mark = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Recovery Check'),
+          content: Text(
+            'Checked at $timeStr.\n\n'
+            'The UniPaaS monitor page still logs the earlier failure from ${row.time} '
+            '(UniPaaS keeps failed requests in this table for up to 1 hour).\n\n'
+            'If you have restarted the broker and verified it is running healthy, would you like to mark it as Recovered and clear this alert?',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx, false),
+              child: const Text('Keep Watching'),
+            ),
+            FilledButton.icon(
+              icon: const Icon(Icons.check_circle_outline, size: 18),
+              onPressed: () => Navigator.pop(ctx, true),
+              label: const Text('Mark as Recovered'),
+            ),
+          ],
+        ),
+      );
+      if (mark == true && context.mounted) {
+        await controller!.markRecovered(row);
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text('Marked ${row.app} as recovered. Alert cleared.'),
+              backgroundColor: Colors.green.shade800,
+            ),
+          );
+        }
+      }
+    }
+  }
+
+  Future<void> _handleDisableAlert(
+      BuildContext context, BrokerRow row, String action) async {
+    if (controller == null) return;
+    if (action == 'dismiss') {
+      controller!.dismissAlert(row);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Alert disabled for ${row.app} (${row.time})')),
+        );
+      }
+    } else if (action == 'mute_server') {
+      await controller!.muteServer(row.server);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Server ${row.server} muted via Ignore rule')),
+        );
+      }
+    } else if (action == 'mute_app') {
+      await controller!.muteApp(row.app);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('App ${row.app} muted via Ignore rule')),
+        );
+      }
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -642,6 +1010,9 @@ class _RowsTable extends StatelessWidget {
       };
     }
 
+    final showActions = isFailingSection && controller != null;
+
+    /*
     return Container(
       decoration: BoxDecoration(
         borderRadius: BorderRadius.circular(8),
@@ -649,27 +1020,86 @@ class _RowsTable extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: SingleChildScrollView(
+    */
+    // Gene - Nov, 12, 2026: Enclosed _RowsTable inside a recessed SkeuoInsetWell bay.
+    return SkeuoInsetWell(
+      padding: EdgeInsets.zero,
+      borderRadius: 9,
+      child: SingleChildScrollView(
         scrollDirection: Axis.horizontal,
         child: DataTable(
           columnSpacing: 18,
           headingRowHeight: 40,
           dataRowMinHeight: 36,
           dataRowMaxHeight: 44,
-          columns: const [
-            DataColumn(label: Text('Rule')),
-            DataColumn(label: Text('Table')),
-            DataColumn(label: Text('App')),
-            DataColumn(label: Text('Program')),
-            DataColumn(label: Text('Server')),
-            DataColumn(label: Text('Time')),
-            DataColumn(label: Text('Elapse'), numeric: true),
-            DataColumn(label: Text('Status')),
+          columns: [
+            if (showActions) const DataColumn(label: Text('Actions')),
+            const DataColumn(label: Text('Rule')),
+            const DataColumn(label: Text('Table')),
+            const DataColumn(label: Text('App')),
+            const DataColumn(label: Text('Program')),
+            const DataColumn(label: Text('Server')),
+            const DataColumn(label: Text('Time')),
+            const DataColumn(label: Text('Elapse'), numeric: true),
+            const DataColumn(label: Text('Status')),
           ],
           rows: [
             for (final r in rows)
               DataRow(
                 color: WidgetStatePropertyAll(rowColor(byRow[r.key])),
                 cells: [
+                  if (showActions)
+                    DataCell(
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          IconButton(
+                            icon: const Icon(Icons.sync, size: 18),
+                            tooltip: 'Check if recovered',
+                            onPressed: () => _handleCheckRecovery(context, r),
+                          ),
+                          PopupMenuButton<String>(
+                            tooltip: 'Disable or mute alert',
+                            icon: const Icon(Icons.notifications_off_outlined, size: 18),
+                            onSelected: (val) => _handleDisableAlert(context, r, val),
+                            itemBuilder: (ctx) => [
+                              const PopupMenuItem(
+                                value: 'dismiss',
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.close, size: 16),
+                                    SizedBox(width: 8),
+                                    Text('Dismiss this alert'),
+                                  ],
+                                ),
+                              ),
+                              if (r.server.isNotEmpty)
+                                PopupMenuItem(
+                                  value: 'mute_server',
+                                  child: Row(
+                                    children: [
+                                      const Icon(Icons.volume_off_outlined, size: 16),
+                                      const SizedBox(width: 8),
+                                      Text('Mute server ${r.server}'),
+                                    ],
+                                  ),
+                                ),
+                              if (r.app.isNotEmpty)
+                                PopupMenuItem(
+                                  value: 'mute_app',
+                                  child: Row(
+                                    children: [
+                                      const Icon(Icons.block_outlined, size: 16),
+                                      const SizedBox(width: 8),
+                                      Text('Mute app ${r.app}'),
+                                    ],
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
                   DataCell(
                     byRow[r.key] != null && byRow[r.key]!.isNotEmpty
                         ? Row(

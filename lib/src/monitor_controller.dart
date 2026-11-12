@@ -10,6 +10,8 @@ import 'alerts/alert_state_store.dart';
 import 'client_monitor/client_monitor_controller.dart';
 import 'client_monitor/client_url_checker.dart';
 import 'client_monitor/client_url_store.dart';
+// Gene - Nov, 12, 2026: Imported InternetConnectivityChecker to suppress false broker unreachable/reachable Teams alerts when local internet is down.
+import 'client_monitor/internet_connectivity_checker.dart';
 import 'models/broker_row.dart';
 import 'models/settings.dart';
 import 'notify/desktop_notifier.dart';
@@ -32,6 +34,7 @@ Future<String> httpFetcher(Uri url, Duration timeout) async {
 
 /// Owns the poll loop, the rule set, and everything the UI displays.
 class MonitorController extends ChangeNotifier {
+  /*
   MonitorController({
     required this.store,
     required this.rulesStore,
@@ -58,6 +61,38 @@ class MonitorController extends ChangeNotifier {
           },
         );
   }
+  */
+  // Gene - Nov, 12, 2026: Added shared InternetConnectivityChecker and persistent http.Client management across MonitorController and ClientMonitorController.
+  MonitorController({
+    required this.store,
+    required this.rulesStore,
+    required this.desktop,
+    required this.teams,
+    this.alarm,
+    AlertStateStore? alertStateStore,
+    PageFetcher? fetcher,
+    this.onAlert,
+    ClientMonitorController? clientMonitor,
+    InternetConnectivityChecker? connectivityChecker,
+  })  : alertStateStore = alertStateStore ?? AlertStateStore(),
+        connectivityChecker = connectivityChecker ?? InternetConnectivityChecker(),
+        _ownedHttpClient = fetcher == null ? http.Client() : null {
+    _fetch = fetcher ?? _clientFetcher;
+    this.clientMonitor = clientMonitor ??
+        ClientMonitorController(
+          store: ClientUrlStore(),
+          checker: ClientUrlChecker(),
+          settingsStore: store,
+          desktop: desktop,
+          teams: teams,
+          alarm: alarm,
+          connectivityChecker: this.connectivityChecker,
+          onAlertStateChanged: () {
+            onAlert?.call(failingRows, alarmActive);
+            notifyListeners();
+          },
+        );
+  }
 
   final SettingsStore store;
   final RulesStore rulesStore;
@@ -67,7 +102,18 @@ class MonitorController extends ChangeNotifier {
 
   /// Null in tests; the app passes a real player.
   final AlarmService? alarm;
-  final PageFetcher _fetch;
+  // Gene - Nov, 12, 2026: Added connectivityChecker and persistent _ownedHttpClient fields.
+  final InternetConnectivityChecker connectivityChecker;
+  final http.Client? _ownedHttpClient;
+  late final PageFetcher _fetch;
+
+  Future<String> _clientFetcher(Uri url, Duration timeout) async {
+    final response = await _ownedHttpClient!.get(url).timeout(timeout);
+    if (response.statusCode != 200) {
+      throw Exception('HTTP ${response.statusCode}');
+    }
+    return response.body;
+  }
 
   /// Called after each poll; the tray uses it to change colour.
   final void Function(List<BrokerRow> failing, bool alarmActive)? onAlert;
@@ -86,9 +132,18 @@ class MonitorController extends ChangeNotifier {
   );
   Timer? _alarmTimer;
 
+  /*
   /// True while a critical rule is matching and nobody has acknowledged,
   /// or when a monitored client URL is down and unacknowledged.
   bool get alarmActive => _alarm.isActive || clientMonitor.alarmActive;
+  */
+  // Gene - Nov, 12, 2026: Only include broker _alarm when brokerCheckEnabled is active, and expose internetConnected + isRefreshing state.
+  bool internetConnected = true;
+
+  bool get alarmActive =>
+      (settings.brokerCheckEnabled && _alarm.isActive) || clientMonitor.alarmActive;
+
+  bool get isRefreshing => polling || clientMonitor.checking;
 
   List<BrokerRow> allRows = const [];
   List<RuleMatch> matches = const [];
@@ -168,6 +223,7 @@ class MonitorController extends ChangeNotifier {
     settings = next;
     _applyAlarmSettings();
     await store.save(next);
+    /*
     notifyListeners();
     if (enabledChanged) {
       if (settings.brokerCheckEnabled) {
@@ -186,6 +242,45 @@ class MonitorController extends ChangeNotifier {
         start();
       }
     }
+    */
+    // Gene - Nov, 12, 2026: Clear stale broker alerts/alarms when Broker Tables is disabled, and sync ClientMonitorController poll timer whenever pollIntervalSeconds or schedule changes while running.
+    if ((intervalChanged || scheduleChanged) && clientMonitor.isRunning) {
+      clientMonitor.start(next.pollInterval);
+      if (scheduleChanged) {
+        unawaited(clientMonitor.checkNow());
+      }
+    }
+    if (enabledChanged) {
+      if (settings.brokerCheckEnabled) {
+        _log('Broker checking turned on');
+        start();
+      } else {
+        _log('Broker checking turned off');
+        stop();
+        failingRows = const [];
+        matches = const [];
+        lastError = null;
+        warning = null;
+        polling = false;
+        _pollInFlight = false;
+        _alarm.update(const {}, DateTime.now());
+      }
+    } else if ((intervalChanged || scheduleChanged) && _timer != null) {
+      _wasOutsideSchedule = false;
+      if (settings.brokerCheckEnabled) {
+        start();
+      }
+    }
+    onAlert?.call(failingRows, alarmActive);
+    notifyListeners();
+  }
+
+  // Gene - Nov, 12, 2026: Added unified refreshAll() so the top console Refresh action updates both active Broker Tables and Client URLs.
+  Future<void> refreshAll() async {
+    await Future.wait([
+      if (settings.brokerCheckEnabled) pollNow(manual: true),
+      clientMonitor.checkNow(manual: true),
+    ]);
   }
 
   /// Saves the rule set and re-evaluates the rows already on screen so a
@@ -268,13 +363,38 @@ class MonitorController extends ChangeNotifier {
       final html = await _fetch(Uri.parse(settings.monitorUrl), settings.requestTimeout);
       final rows = _parser.parse(html);
       final now = DateTime.now();
+      // Gene - Nov, 12, 2026: Mark internetConnected true upon successful live fetch.
+      internetConnected = true;
       allRows = rows;
       lastSuccess = now;
       lastError = null;
       await _process(rows, now);
     } catch (e) {
+      /*
       final now = DateTime.now();
       final message = e.toString().replaceFirst('Exception: ', '');
+      final result = _engine.onFetchFailure(_state, now, message);
+      _state = result.state;
+      await alertStateStore.save(_state);
+      lastError = message;
+      _log('Fetch failed (${_state.consecutiveFetchFailures}x): $message');
+      await _dispatch(result.events, now);
+      */
+      // Gene - Nov, 12, 2026: Verify internet connectivity on transport fetch errors so local offline drops never mutate AlertState or send false unreachable/reachable Teams cards.
+      final now = DateTime.now();
+      final message = e.toString().replaceFirst('Exception: ', '');
+      final isHttpStatusError = message.startsWith('HTTP ');
+      if (!isHttpStatusError) {
+        final isOnline = await connectivityChecker.isInternetAlive();
+        if (!isOnline) {
+          if (internetConnected) {
+            _log('⚠️ Local internet disconnected; suppressing broker unreachable alert.');
+          }
+          internetConnected = false;
+          return;
+        }
+      }
+      internetConnected = true;
       final result = _engine.onFetchFailure(_state, now, message);
       _state = result.state;
       await alertStateStore.save(_state);
@@ -351,6 +471,15 @@ class MonitorController extends ChangeNotifier {
         }
       }
       if (settings.teamsEnabled && wantTeams) {
+        // Gene - Nov, 12, 2026: Pre-send internet canary gate for unreachable alerts so transient reconnect races never post false unreachable cards to Teams.
+        if (event.kind == AlertKind.unreachable) {
+          final onlineBeforeTeams = await connectivityChecker.isInternetAlive();
+          if (!onlineBeforeTeams) {
+            internetConnected = false;
+            _log('⚠️ Internet offline right before Teams unreachable alert; suppressed.');
+            continue;
+          }
+        }
         final activeWebhooks = settings.effectiveWebhooks
             .where((w) => w.isEnabled && w.url.trim().isNotEmpty);
         for (final webhook in activeWebhooks) {
@@ -534,6 +663,9 @@ class MonitorController extends ChangeNotifier {
   void dispose() {
     _alarmTimer?.cancel();
     stop();
+    // Gene - Nov, 12, 2026: Dispose persistent HTTP client and connectivity checker cleanly.
+    _ownedHttpClient?.close();
+    connectivityChecker.dispose();
     clientMonitor.dispose();
     super.dispose();
   }

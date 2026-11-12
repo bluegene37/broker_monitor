@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
+// Gene - Nov, 12, 2026: Imported skeuomorphic hardware primitives for beveled KPI modules, jewel LED status badges, stamped metallic tags, and smoked-glass CRT log console.
+import 'skeuomorphic_widgets.dart';
+
 /// Clean KPI metric card for dashboard overview stats.
 class KpiMetricCard extends StatelessWidget {
   const KpiMetricCard({
@@ -26,7 +29,7 @@ class KpiMetricCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final color = accentColor ?? scheme.primary;
-
+    /*
     return Card(
       elevation: 0,
       clipBehavior: Clip.antiAlias,
@@ -91,6 +94,105 @@ class KpiMetricCard extends StatelessWidget {
         ),
       ),
     );
+    */
+    // Gene - Nov, 12, 2026: Redesigned KpiMetricCard as a skeuomorphic brushed-metal instrument gauge with jewel LED indicator and recessed smoked-glass LCD readout.
+    final p = SkeuoPalette.of(context);
+    final lcdValueColor = color == Colors.red
+        ? const Color(0xFFFF6B6B)
+        : color == Colors.green
+            ? const Color(0xFF34D399)
+            : const Color(0xFF5EEAD4);
+
+    Widget panel = SkeuoPanel(
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+      showScrews: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(5),
+                decoration: BoxDecoration(
+                  color: p.wellBg,
+                  borderRadius: BorderRadius.circular(7),
+                  border: Border.all(color: p.wellInnerShadow, width: 0.9),
+                ),
+                child: Icon(icon, size: 15, color: color),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title.toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    letterSpacing: 0.7,
+                    color: scheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              SkeuoLed(size: 8.5, color: color),
+              if (trailing != null) ...[
+                const SizedBox(width: 6),
+                trailing!,
+              ],
+            ],
+          ),
+          const SizedBox(height: 9),
+          SizedBox(
+            width: double.infinity,
+            child: SkeuoLcdDisplay(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  Flexible(
+                    child: Text(
+                      value,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: 0.4,
+                        color: lcdValueColor,
+                      ),
+                    ),
+                  ),
+                  if (subtitle != null) ...[
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Text(
+                        subtitle!,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style: const TextStyle(
+                          fontSize: 10.5,
+                          color: Color(0xFF94A3B8),
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    if (onTap != null) {
+      panel = GestureDetector(onTap: onTap, child: panel);
+    }
+    return panel;
   }
 }
 
@@ -111,6 +213,7 @@ class StatusBadge extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    /*
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
       decoration: BoxDecoration(
@@ -143,6 +246,67 @@ class StatusBadge extends StatelessWidget {
         ],
       ),
     );
+    */
+    // Gene - Nov, 12, 2026: Upgraded StatusBadge to a skeuomorphic anodized bezel housing a 3D jewel LED lamp and high-contrast status label.
+    final p = SkeuoPalette.of(context);
+    final effectiveTextColor = p.isDark
+        ? HSLColor.fromColor(color)
+            .withLightness(
+              (HSLColor.fromColor(color).lightness + 0.18).clamp(0.65, 0.92),
+            )
+            .toColor()
+        : HSLColor.fromColor(color)
+            .withLightness(
+              (HSLColor.fromColor(color).lightness - 0.14).clamp(0.18, 0.42),
+            )
+            .toColor();
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8.5, vertical: 3.5),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            color.withValues(alpha: p.isDark ? 0.24 : 0.18),
+            color.withValues(alpha: p.isDark ? 0.12 : 0.08),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(isPill ? 16 : 6),
+        border: Border.all(color: color.withValues(alpha: 0.48), width: 1),
+        boxShadow: [
+          BoxShadow(
+            color: p.bevelHighlight.withValues(alpha: p.isDark ? 0.12 : 0.55),
+            offset: const Offset(0, -0.5),
+            blurRadius: 0,
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SkeuoLed(
+            size: 7.5,
+            color: color,
+            glow: color != Colors.grey,
+          ),
+          if (icon != null) ...[
+            const SizedBox(width: 4),
+            Icon(icon, size: 12, color: effectiveTextColor),
+          ],
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.25,
+              color: effectiveTextColor,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -156,6 +320,8 @@ class TagPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final p = SkeuoPalette.of(context);
+    /*
     final c = color ?? scheme.outlineVariant;
 
     return Container(
@@ -170,6 +336,29 @@ class TagPill extends StatelessWidget {
         style: TextStyle(
           fontFamily: 'monospace',
           fontSize: 11,
+          color: scheme.onSurface,
+        ),
+      ),
+    );
+    */
+    // Gene - Nov, 12, 2026: Styled TagPill as an embossed metallic nameplate tag.
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [p.buttonTop, p.buttonBottom],
+        ),
+        borderRadius: BorderRadius.circular(5),
+        border: Border.all(color: color ?? p.borderDark, width: 0.9),
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontFamily: 'monospace',
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
           color: scheme.onSurface,
         ),
       ),
@@ -221,48 +410,71 @@ class _TerminalLogCardState extends State<TerminalLogCard> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final p = SkeuoPalette.of(context);
     final displayLines = widget.lines.take(widget.maxLinesVisible).toList();
-
+    /*
     return Card(
       elevation: 0,
       clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [ ... ],
+      ),
+    );
+    */
+    // Gene - Nov, 12, 2026: Upgraded TerminalLogCard into a skeuomorphic rackmount CRT/OLED diagnostic console with smoked-glass recessed log viewport.
+    return SkeuoPanel(
+      padding: EdgeInsets.zero,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           InkWell(
             onTap: () => setState(() => _expanded = !_expanded),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
               child: Row(
                 children: [
-                  Icon(Icons.terminal_outlined, size: 18, color: scheme.primary),
+                  SkeuoLed(
+                    size: 8.5,
+                    color: widget.lines.isNotEmpty
+                        ? const Color(0xFF10B981)
+                        : const Color(0xFF64748B),
+                    glow: widget.lines.isNotEmpty,
+                  ),
                   const SizedBox(width: 8),
+                  Icon(Icons.terminal_outlined, size: 17, color: scheme.primary),
+                  const SizedBox(width: 7),
                   Text(
                     widget.title,
                     style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
+                          fontWeight: FontWeight.w700,
                         ),
                   ),
                   const SizedBox(width: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                    decoration: BoxDecoration(
-                      color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
+                  SkeuoLcdDisplay(
+                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                    borderRadius: 6,
                     child: Text(
                       '${widget.lines.length}',
-                      style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF5EEAD4),
+                      ),
                     ),
                   ),
                   const Spacer(),
-                  if (widget.lines.isNotEmpty)
-                    IconButton(
-                      icon: const Icon(Icons.copy_outlined, size: 16),
+                  if (widget.lines.isNotEmpty) ...[
+                    SkeuoButton(
+                      compact: true,
                       tooltip: 'Copy visible log lines',
+                      icon: const Icon(Icons.copy_outlined, size: 14),
+                      label: 'Copy',
                       onPressed: () => _copy(context),
-                      visualDensity: VisualDensity.compact,
                     ),
+                    const SizedBox(width: 8),
+                  ],
                   Icon(
                     _expanded ? Icons.expand_less : Icons.expand_more,
                     size: 20,
@@ -272,62 +484,88 @@ class _TerminalLogCardState extends State<TerminalLogCard> {
               ),
             ),
           ),
-          if (_expanded) ...[
-            const Divider(height: 1),
-            Container(
-              constraints: const BoxConstraints(maxHeight: 280),
-              color: scheme.surfaceContainerLowest,
-              child: displayLines.isEmpty
-                  ? Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Text(
-                        widget.emptyMessage,
-                        style: TextStyle(fontSize: 12, color: scheme.outline),
-                      ),
-                    )
-                  : Scrollbar(
-                      controller: _scrollController,
-                      thumbVisibility: true,
-                      child: ListView.builder(
+          if (_expanded)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              child: Container(
+                constraints: const BoxConstraints(maxHeight: 280),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [p.lcdBgTop, p.lcdBgBottom],
+                  ),
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(color: p.lcdBorder, width: 1.2),
+                ),
+                child: displayLines.isEmpty
+                    ? Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Text(
+                          widget.emptyMessage,
+                          style: const TextStyle(
+                            fontFamily: 'monospace',
+                            fontSize: 12,
+                            color: Color(0xFF94A3B8),
+                          ),
+                        ),
+                      )
+                    : Scrollbar(
                         controller: _scrollController,
-                        shrinkWrap: true,
-                        padding: const EdgeInsets.all(12),
-                        itemCount: displayLines.length,
-                        itemBuilder: (context, index) {
-                          final line = displayLines[index];
-                          return Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 2),
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                SizedBox(
-                                  width: 32,
-                                  child: Text(
-                                    '${index + 1}',
-                                    style: TextStyle(
-                                      fontFamily: 'monospace',
-                                      fontSize: 11,
-                                      color: scheme.outline.withValues(alpha: 0.6),
+                        thumbVisibility: true,
+                        child: ListView.builder(
+                          controller: _scrollController,
+                          shrinkWrap: true,
+                          padding: const EdgeInsets.all(12),
+                          itemCount: displayLines.length,
+                          itemBuilder: (context, index) {
+                            final line = displayLines[index];
+                            final isAlertLine = line.contains('🔴') ||
+                                line.contains('Alert:') ||
+                                line.contains('failed');
+                            final isWarnLine = line.contains('⚠️');
+                            final isOkLine = line.contains('🟢');
+                            final lineColor = isAlertLine
+                                ? const Color(0xFFFCA5A5)
+                                : isWarnLine
+                                    ? const Color(0xFFFCD34D)
+                                    : isOkLine
+                                        ? const Color(0xFF6EE7B7)
+                                        : const Color(0xFFCBD5E1);
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 2),
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  SizedBox(
+                                    width: 34,
+                                    child: Text(
+                                      '${index + 1}'.padLeft(2, '0'),
+                                      style: const TextStyle(
+                                        fontFamily: 'monospace',
+                                        fontSize: 11,
+                                        color: Color(0xFF64748B),
+                                      ),
                                     ),
                                   ),
-                                ),
-                                Expanded(
-                                  child: Text(
-                                    line,
-                                    style: const TextStyle(
-                                      fontFamily: 'monospace',
-                                      fontSize: 12,
+                                  Expanded(
+                                    child: Text(
+                                      line,
+                                      style: TextStyle(
+                                        fontFamily: 'monospace',
+                                        fontSize: 12,
+                                        color: lineColor,
+                                      ),
                                     ),
                                   ),
-                                ),
-                              ],
-                            ),
-                          );
-                        },
+                                ],
+                              ),
+                            );
+                          },
+                        ),
                       ),
-                    ),
+              ),
             ),
-          ],
         ],
       ),
     );

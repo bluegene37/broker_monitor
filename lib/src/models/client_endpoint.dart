@@ -90,6 +90,7 @@ class ClientEndpoint {
 
 /// The result of an HTTP health check on a [ClientEndpoint].
 class ClientCheckResult {
+  /*
   const ClientCheckResult({
     required this.endpoint,
     required this.isUp,
@@ -97,6 +98,17 @@ class ClientCheckResult {
     required this.checkedAt,
     this.statusCode,
     this.error,
+  });
+  */
+  // Gene - Nov, 12, 2026: Added isNetworkError flag to distinguish local socket/DNS/timeout drops from genuine remote HTTP 4xx/5xx server errors.
+  const ClientCheckResult({
+    required this.endpoint,
+    required this.isUp,
+    required this.latencyMs,
+    required this.checkedAt,
+    this.statusCode,
+    this.error,
+    this.isNetworkError = false,
   });
 
   final ClientEndpoint endpoint;
@@ -106,10 +118,13 @@ class ClientCheckResult {
   final String? error;
   final DateTime checkedAt;
 
+  /// True when the check failed at the transport/DNS/socket layer without receiving an HTTP response.
+  final bool isNetworkError;
+
   String get subdomain => endpoint.subdomain;
   String get url => endpoint.url;
 
   @override
   String toString() =>
-      'ClientCheckResult($subdomain: ${isUp ? "UP" : "DOWN"}, status: $statusCode, ${latencyMs}ms, error: $error)';
+      'ClientCheckResult($subdomain: ${isUp ? "UP" : "DOWN"}, status: $statusCode, ${latencyMs}ms, networkErr: $isNetworkError, error: $error)';
 }

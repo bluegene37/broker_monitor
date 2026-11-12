@@ -80,6 +80,59 @@ class ClientUrlStore {
   static String toMultiline(List<ClientEndpoint> endpoints) =>
       endpoints.map((e) => e.url).join('\n');
 
+  // Gene - Nov, 12, 2026: Added mergeMultiline so editing URLs in multiline view preserves existing isEnabled states and custom subdomains instead of resetting paused endpoints to enabled.
+  static List<ClientEndpoint> mergeMultiline(
+    String text,
+    List<ClientEndpoint> existing,
+  ) {
+    final byLowerUrl = <String, ClientEndpoint>{
+      for (final e in existing) e.url.trim().toLowerCase(): e,
+    };
+    final parsed = parseMultiline(text);
+    return [
+      for (final p in parsed)
+        if (byLowerUrl[p.url.trim().toLowerCase()] case final prev?)
+          prev.copyWith(url: p.url)
+        else
+          p,
+    ];
+  }
+
+  // Gene - Nov, 12, 2026: Added JSON export/import serialization helpers for full-fidelity URL list backup (preserving enabled/paused state).
+  static String encodeEndpointsJson(List<ClientEndpoint> endpoints) =>
+      const JsonEncoder.withIndent('  ')
+          .convert([for (final e in endpoints) e.toJson()]);
+
+  static List<ClientEndpoint> decodeImportContent(
+    String content, {
+    List<ClientEndpoint> existing = const [],
+  }) {
+    final trimmed = content.trim();
+    if (trimmed.isEmpty) return const [];
+    if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
+      final decoded = jsonDecode(trimmed);
+      if (decoded is List) {
+        final seen = <String>{};
+        final list = <ClientEndpoint>[];
+        for (final item in decoded) {
+          if (item is Map) {
+            final ep = ClientEndpoint.fromJson(item.cast<String, Object?>());
+            if (ep.url.trim().isNotEmpty && seen.add(ep.url.toLowerCase())) {
+              list.add(ep);
+            }
+          } else if (item is String && item.trim().isNotEmpty) {
+            for (final ep in mergeMultiline(item, existing)) {
+              if (seen.add(ep.url.toLowerCase())) list.add(ep);
+            }
+          }
+        }
+        return list;
+      }
+      throw const FormatException('Expected a JSON array of client endpoints.');
+    }
+    return mergeMultiline(trimmed, existing);
+  }
+
   /// Loads endpoints from storage.
   Future<List<ClientEndpoint>> load() async {
     final prefs = await SharedPreferences.getInstance();

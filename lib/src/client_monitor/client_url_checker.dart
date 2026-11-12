@@ -52,7 +52,7 @@ class ClientUrlChecker {
           checkedAt: now,
         );
       }
-    } on TimeoutException {
+      } on TimeoutException {
       stopwatch.stop();
       return ClientCheckResult(
         endpoint: endpoint,
@@ -60,6 +60,8 @@ class ClientUrlChecker {
         latencyMs: stopwatch.elapsedMilliseconds,
         error: 'Timed out after ${timeout.inSeconds}s',
         checkedAt: now,
+        // Gene - Nov, 12, 2026: Mark transport-level timeout without HTTP response as network error.
+        isNetworkError: true,
       );
     } on SocketException catch (e) {
       stopwatch.stop();
@@ -69,6 +71,8 @@ class ClientUrlChecker {
         latencyMs: stopwatch.elapsedMilliseconds,
         error: 'Connection error: ${e.message}',
         checkedAt: now,
+        // Gene - Nov, 12, 2026: Mark socket/DNS lookup failure as network error.
+        isNetworkError: true,
       );
     } catch (e) {
       stopwatch.stop();
@@ -78,10 +82,13 @@ class ClientUrlChecker {
         latencyMs: stopwatch.elapsedMilliseconds,
         error: e.toString().replaceFirst('Exception: ', ''),
         checkedAt: now,
+        // Gene - Nov, 12, 2026: Mark non-HTTP client/TLS transport exception as network error.
+        isNetworkError: true,
       );
     }
   }
 
+  /*
   /// Checks all enabled [endpoints] concurrently.
   Future<List<ClientCheckResult>> checkAll(
     List<ClientEndpoint> endpoints, {
@@ -93,5 +100,39 @@ class ClientUrlChecker {
     return Future.wait(
       enabled.map((endpoint) => check(endpoint, timeout: timeout)),
     );
+  }
+  */
+  // Gene - Nov, 12, 2026: Replaced unbounded Future.wait burst with a bounded concurrency worker pool (default 8) to prevent local DNS/TLS socket exhaustion and false timeout spikes.
+  Future<List<ClientCheckResult>> checkAll(
+    List<ClientEndpoint> endpoints, {
+    Duration timeout = const Duration(seconds: 10),
+    int maxConcurrency = 8,
+  }) async {
+    final enabled = endpoints.where((e) => e.isEnabled).toList();
+    if (enabled.isEmpty) return const [];
+
+    final limit = maxConcurrency < 1 ? 1 : maxConcurrency;
+    final results = List<ClientCheckResult?>.filled(enabled.length, null);
+    var nextIndex = 0;
+
+    Future<void> worker() async {
+      while (true) {
+        final current = nextIndex++;
+        if (current >= enabled.length) return;
+        results[current] = await check(enabled[current], timeout: timeout);
+      }
+    }
+
+    final workerCount = enabled.length < limit ? enabled.length : limit;
+    await Future.wait([
+      for (var i = 0; i < workerCount; i++) worker(),
+    ]);
+
+    return results.whereType<ClientCheckResult>().toList();
+  }
+
+  // Gene - Nov, 12, 2026: Added dispose helper to cleanly close the underlying HTTP client.
+  void close() {
+    _client.close();
   }
 }

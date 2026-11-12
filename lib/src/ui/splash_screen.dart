@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+// Gene - Nov, 12, 2026: Imported skeuomorphic hardware enclosure widgets for the startup splash console.
+import 'skeuomorphic_widgets.dart';
+
 /// A branded startup splash screen for Broker Monitor that pulses the app icon
 /// and transitions smoothly once initialization completes.
 class SplashScreen extends StatefulWidget {
@@ -71,69 +74,107 @@ class _SplashScreenState extends State<SplashScreen>
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
       body: Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            ScaleTransition(
-              scale: _scaleAnimation,
-              child: FadeTransition(
-                opacity: _fadeAnimation,
-                child: Container(
-                  width: 108,
-                  height: 108,
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(24),
-                    boxShadow: [
-                      BoxShadow(
-                        color: colorScheme.primary.withValues(alpha: 0.2),
-                        blurRadius: 28,
-                        spreadRadius: 2,
+        // Gene - Nov, 12, 2026: Wrapped SplashScreen inside a skeuomorphic brushed-metal rackmount startup plaque with corner screws and glowing LED status lamp.
+        child: SkeuoPanel(
+          showScrews: true,
+          padding: const EdgeInsets.symmetric(horizontal: 44, vertical: 38),
+          borderRadius: 18,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              ScaleTransition(
+                scale: _scaleAnimation,
+                child: FadeTransition(
+                  opacity: _fadeAnimation,
+                  child: SkeuoInsetWell(
+                    padding: const EdgeInsets.all(8),
+                    borderRadius: 28,
+                    child: Container(
+                      width: 104,
+                      height: 104,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(22),
+                        boxShadow: [
+                          BoxShadow(
+                            color: colorScheme.primary.withValues(alpha: 0.25),
+                            blurRadius: 22,
+                            spreadRadius: 1,
+                          ),
+                        ],
                       ),
-                    ],
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(24),
-                    child: Image.asset(
-                      'assets/app_icon.png',
-                      fit: BoxFit.cover,
-                      errorBuilder: (context, error, stackTrace) => Container(
-                        color: colorScheme.primaryContainer,
-                        child: Icon(
-                          Icons.monitor_heart_outlined,
-                          size: 56,
-                          color: colorScheme.primary,
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(22),
+                        child: Image.asset(
+                          'assets/app_icon.png',
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) => Container(
+                            color: colorScheme.primaryContainer,
+                            child: Icon(
+                              Icons.monitor_heart_outlined,
+                              size: 56,
+                              color: colorScheme.primary,
+                            ),
+                          ),
                         ),
                       ),
                     ),
                   ),
                 ),
               ),
-            ),
-            const SizedBox(height: 28),
-            Text(
-              'Broker Monitor',
-              style: theme.textTheme.headlineMedium?.copyWith(
-                fontWeight: FontWeight.bold,
-                letterSpacing: 0.4,
+              const SizedBox(height: 24),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const SkeuoLed(color: Color(0xFF10B981), size: 10),
+                  const SizedBox(width: 10),
+                  Text(
+                    'Broker Monitor',
+                    style: theme.textTheme.headlineMedium?.copyWith(
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.3,
+                    ),
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              'Continuous broker & client endpoint health',
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.hintColor,
+              const SizedBox(height: 8),
+              Text(
+                'Continuous broker & client endpoint health',
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.hintColor,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
-            ),
-            const SizedBox(height: 36),
-            SizedBox(
-              width: 24,
-              height: 24,
-              child: CircularProgressIndicator(
-                strokeWidth: 2.5,
-                color: colorScheme.primary,
+              const SizedBox(height: 28),
+              SkeuoLcdDisplay(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2.2,
+                        color: colorScheme.primary,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    const Text(
+                      'INITIALIZING TELEMETRY...',
+                      style: TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
+                        color: Color(0xFF5EEAD4),
+                      ),
+                    ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

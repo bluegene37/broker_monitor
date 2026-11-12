@@ -8,6 +8,8 @@ import '../monitor_controller.dart';
 import '../rules/rule.dart';
 import '../rules/rules_store.dart';
 import 'rule_editor_dialog.dart';
+// Gene - Nov, 12, 2026: Imported skeuomorphic hardware widgets for beveled rule modules and jewel severity LEDs.
+import 'skeuomorphic_widgets.dart';
 
 class RulesPage extends StatelessWidget {
   const RulesPage({required this.controller, super.key});
@@ -154,54 +156,92 @@ class RulesPage extends StatelessWidget {
           ),
           body: rules.isEmpty
               ? const Center(child: Text('No rules. Click + to add one.'))
+              /*
               : ListView.separated(
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   itemCount: rules.length,
                   separatorBuilder: (_, _) => const Divider(height: 1),
+                  itemBuilder: (context, i) { ... },
+                ),
+              */
+              // Gene - Nov, 12, 2026: Styled RulesPage rule items inside skeuomorphic beveled rack panels with severity jewel LEDs.
+              : ListView.separated(
+                  padding: const EdgeInsets.all(16),
+                  itemCount: rules.length,
+                  separatorBuilder: (_, _) => const SizedBox(height: 10),
                   itemBuilder: (context, i) {
                     final r = rules[i];
                     final error = r.validationError ?? invalid[r.id];
                     final scheme = Theme.of(context).colorScheme;
-                    return ListTile(
-                      leading: Switch(value: r.enabled, onChanged: (v) => _toggle(r, v)),
-                      title: Text(r.name.isEmpty ? '(unnamed)' : r.name),
-                      subtitle: Text(
-                        '${r.kind == RuleKind.ignore ? 'IGNORE when ' : ''}${r.summary}'
-                        '${error == null ? '' : '\nInvalid: $error'}',
-                        style: error == null ? null : TextStyle(color: scheme.error),
-                      ),
-                      isThreeLine: error != null,
-                      trailing: Wrap(
-                        spacing: 4,
-                        crossAxisAlignment: WrapCrossAlignment.center,
-                        children: [
-                          if (r.kind == RuleKind.alert) ...[
-                            Chip(
-                              label: Text(r.severity.name),
-                              visualDensity: VisualDensity.compact,
+                    final ledColor = !r.enabled
+                        ? const Color(0xFF64748B)
+                        : r.kind == RuleKind.ignore
+                            ? const Color(0xFF8B5CF6)
+                            : switch (r.severity) {
+                                Severity.critical => const Color(0xFFEF4444),
+                                Severity.warning => const Color(0xFFF59E0B),
+                                Severity.info => const Color(0xFF3B82F6),
+                              };
+                    return SkeuoPanel(
+                      isAlert: error != null,
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      child: ListTile(
+                        leading: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SkeuoLed(color: ledColor, size: 9, glow: r.enabled),
+                            const SizedBox(width: 8),
+                            Switch(
+                              value: r.enabled,
+                              onChanged: (v) => _toggle(r, v),
                             ),
-                            Icon(Icons.notifications_outlined, size: 18,
-                                color: r.desktop ? null : scheme.outlineVariant),
-                            Icon(Icons.volume_up_outlined, size: 18,
-                                color: r.sound ? null : scheme.outlineVariant),
-                            Icon(Icons.groups_outlined, size: 18,
-                                color: r.teams ? null : scheme.outlineVariant),
                           ],
-                          PopupMenuButton<String>(
-                            onSelected: (v) => switch (v) {
-                              'edit' => _edit(context, r),
-                              'dup' => _duplicate(r),
-                              _ => _delete(context, r),
-                            },
-                            itemBuilder: (_) => const [
-                              PopupMenuItem(value: 'edit', child: Text('Edit')),
-                              PopupMenuItem(value: 'dup', child: Text('Duplicate')),
-                              PopupMenuItem(value: 'del', child: Text('Delete')),
+                        ),
+                        title: Text(
+                          r.name.isEmpty ? '(unnamed)' : r.name,
+                          style: const TextStyle(fontWeight: FontWeight.w700),
+                        ),
+                        subtitle: Text(
+                          '${r.kind == RuleKind.ignore ? 'IGNORE when ' : ''}${r.summary}'
+                          '${error == null ? '' : '\nInvalid: $error'}',
+                          style: error == null ? null : TextStyle(color: scheme.error),
+                        ),
+                        isThreeLine: error != null,
+                        trailing: Wrap(
+                          spacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            if (r.kind == RuleKind.alert) ...[
+                              Chip(
+                                label: Text(r.severity.name),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              Icon(Icons.notifications_outlined,
+                                  size: 18,
+                                  color: r.desktop ? null : scheme.outlineVariant),
+                              Icon(Icons.volume_up_outlined,
+                                  size: 18,
+                                  color: r.sound ? null : scheme.outlineVariant),
+                              Icon(Icons.groups_outlined,
+                                  size: 18,
+                                  color: r.teams ? null : scheme.outlineVariant),
                             ],
-                          ),
-                        ],
+                            PopupMenuButton<String>(
+                              onSelected: (v) => switch (v) {
+                                'edit' => _edit(context, r),
+                                'dup' => _duplicate(r),
+                                _ => _delete(context, r),
+                              },
+                              itemBuilder: (_) => const [
+                                PopupMenuItem(value: 'edit', child: Text('Edit')),
+                                PopupMenuItem(value: 'dup', child: Text('Duplicate')),
+                                PopupMenuItem(value: 'del', child: Text('Delete')),
+                              ],
+                            ),
+                          ],
+                        ),
+                        onTap: () => _edit(context, r),
                       ),
-                      onTap: () => _edit(context, r),
                     );
                   },
                 ),

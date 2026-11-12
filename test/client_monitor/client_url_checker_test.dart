@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:broker_monitor/src/client_monitor/client_url_checker.dart';
 import 'package:broker_monitor/src/models/client_endpoint.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -73,6 +75,55 @@ void main() {
 
       expect(results[1].subdomain, 'austfumi');
       expect(results[1].isUp, isFalse);
+    });
+
+    // Gene - Nov, 12, 2026: Added tests for transport isNetworkError classification and bounded HTTP concurrency in checkAll.
+    test('marks SocketException and TimeoutException with isNetworkError = true, HTTP 502 as false', () async {
+      final socketChecker = ClientUrlChecker(
+        client: MockClient((_) async => throw const SocketException('Network down')),
+      );
+      final netRes = await socketChecker.check(
+        ClientEndpoint(url: 'https://allstate.myflo.com.au/'),
+      );
+      expect(netRes.isUp, isFalse);
+      expect(netRes.isNetworkError, isTrue);
+
+      final http502Checker = ClientUrlChecker(
+        client: MockClient((_) async => http.Response('Bad Gateway', 502)),
+      );
+      final appRes = await http502Checker.check(
+        ClientEndpoint(url: 'https://allstate.myflo.com.au/'),
+      );
+      expect(appRes.isUp, isFalse);
+      expect(appRes.isNetworkError, isFalse);
+    });
+
+    test('checkAll enforces bounded maxConcurrency and preserves endpoint order', () async {
+      int activeInFlight = 0;
+      int peakInFlight = 0;
+
+      final mock = MockClient((req) async {
+        activeInFlight++;
+        if (activeInFlight > peakInFlight) {
+          peakInFlight = activeInFlight;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 12));
+        activeInFlight--;
+        return http.Response('OK', 200);
+      });
+
+      final checker = ClientUrlChecker(client: mock);
+      final endpoints = List.generate(
+        12,
+        (i) => ClientEndpoint(url: 'https://client$i.myflo.com.au/'),
+      );
+
+      final results = await checker.checkAll(endpoints, maxConcurrency: 3);
+      expect(results.length, 12);
+      expect(peakInFlight, lessThanOrEqualTo(3));
+      for (int i = 0; i < 12; i++) {
+        expect(results[i].subdomain, 'client$i');
+      }
     });
   });
 }

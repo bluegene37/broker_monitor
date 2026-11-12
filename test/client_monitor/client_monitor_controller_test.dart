@@ -251,6 +251,160 @@ void main() {
 
       controller.dispose();
     });
+
+    // Gene - Nov, 12, 2026: Added tests for mid-check offline drop race, massFailure/socket-drop state preservation (zero false Down or Recovered Teams messages), and per-URL actions/history.
+    test('aborts Teams notification and preserves failingUrls if internet drops during retry race', () async {
+      final sentTeamsPayloads = <String>[];
+      int checkCall = 0;
+      late FakeConnectivityChecker fakeConnectivity;
+
+      final mock = MockClient((request) async {
+        if (request.url.toString().contains('webhook')) {
+          sentTeamsPayloads.add(request.body);
+          return http.Response('1', 200);
+        }
+        checkCall++;
+        // Internet drops right as retry runs!
+        if (checkCall >= 2) {
+          fakeConnectivity.isAlive = false;
+        }
+        throw const SocketException('Wi-Fi dropped mid-poll');
+      });
+
+      fakeConnectivity = FakeConnectivityChecker(isAlive: true);
+      final settingsStore = SettingsStore();
+      await settingsStore.save(const Settings(
+        teamsEnabled: true,
+        teamsWebhooks: [
+          TeamsWebhook(
+            id: 'w1',
+            name: 'Ops',
+            url: 'https://teams.microsoft.com/webhook/ops',
+            isEnabled: true,
+          ),
+        ],
+      ));
+
+      final controller = ClientMonitorController(
+        store: ClientUrlStore(),
+        checker: ClientUrlChecker(client: mock),
+        settingsStore: settingsStore,
+        desktop: FakeDesktopNotifier(),
+        teams: TeamsNotifier(client: mock),
+        connectivityChecker: fakeConnectivity,
+        retryDelay: Duration.zero,
+      );
+
+      await controller.updateEndpoints([
+        ClientEndpoint(url: 'https://allstate.myflo.com.au/'),
+      ]);
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+
+      expect(sentTeamsPayloads, isEmpty);
+      expect(controller.failingUrls, isEmpty);
+      expect(controller.internetConnected, isFalse);
+
+      controller.dispose();
+    });
+
+    test('massFailure (>70% down) preserves failingUrls so recovery poll sends ZERO false Recovered Teams messages', () async {
+      final sentTeamsPayloads = <String>[];
+      bool outage = true;
+
+      final mock = MockClient((request) async {
+        if (request.url.toString().contains('webhook')) {
+          sentTeamsPayloads.add(request.body);
+          return http.Response('1', 200);
+        }
+        return outage ? http.Response('Gateway Timeout', 504) : http.Response('OK', 200);
+      });
+
+      final settingsStore = SettingsStore();
+      await settingsStore.save(const Settings(
+        teamsEnabled: true,
+        teamsWebhooks: [
+          TeamsWebhook(
+            id: 'w1',
+            name: 'Ops',
+            url: 'https://teams.microsoft.com/webhook/ops',
+            isEnabled: true,
+          ),
+        ],
+      ));
+
+      final controller = ClientMonitorController(
+        store: ClientUrlStore(),
+        checker: ClientUrlChecker(client: mock),
+        settingsStore: settingsStore,
+        desktop: FakeDesktopNotifier(),
+        teams: TeamsNotifier(client: mock),
+        connectivityChecker: FakeConnectivityChecker(isAlive: true),
+        retryDelay: Duration.zero,
+      );
+
+      final endpoints = List.generate(
+        6,
+        (i) => ClientEndpoint(url: 'https://client$i.myflo.com.au/'),
+      );
+      await controller.updateEndpoints(endpoints);
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+
+      // Mass failure suppressed DOWN notifications AND did not pollute failingUrls
+      expect(sentTeamsPayloads, isEmpty);
+      expect(controller.failingUrls, isEmpty);
+
+      // Next poll: all 6 return 200 OK -> must NOT send 6 false "Recovered" Teams messages!
+      outage = false;
+      await controller.checkNow();
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+
+      expect(sentTeamsPayloads, isEmpty);
+      expect(controller.upCount, 6);
+
+      controller.dispose();
+    });
+
+    test('supports per-URL checkSingleEndpoint, acknowledgeEndpoint, and rolling 10-check history + uptime%', () async {
+      bool healthy = false;
+      final mock = MockClient((_) async {
+        return healthy ? http.Response('OK', 200) : http.Response('Error', 503);
+      });
+
+      final controller = ClientMonitorController(
+        store: ClientUrlStore(),
+        checker: ClientUrlChecker(client: mock),
+        settingsStore: SettingsStore(),
+        desktop: FakeDesktopNotifier(),
+        teams: TeamsNotifier(client: mock),
+        connectivityChecker: FakeConnectivityChecker(isAlive: true),
+        retryDelay: Duration.zero,
+      );
+
+      final ep1 = ClientEndpoint(url: 'https://alpha.myflo.com.au/');
+      final ep2 = ClientEndpoint(url: 'https://beta.myflo.com.au/');
+      await controller.updateEndpoints([ep1, ep2]);
+
+      expect(controller.failingUrls.length, 2);
+      expect(controller.alarmActive, isTrue);
+
+      // Mute only alpha -> alarm remains active for beta
+      await controller.acknowledgeEndpoint(ep1.url);
+      expect(controller.isEndpointAcknowledged(ep1.url), isTrue);
+      expect(controller.alarmActive, isTrue);
+
+      // Mute beta -> alarm is now silenced
+      await controller.acknowledgeEndpoint(ep2.url);
+      expect(controller.alarmActive, isFalse);
+
+      // Single-endpoint retest when healthy transitions alpha to UP
+      healthy = true;
+      await controller.checkSingleEndpoint(ep1);
+      expect(controller.failingUrls.contains(ep1.url), isFalse);
+      expect(controller.historyFor(ep1.url).length, 2);
+      expect(controller.uptimePercentFor(ep1.url), closeTo(50.0, 0.01));
+
+      controller.dispose();
+    });
   });
 }
 

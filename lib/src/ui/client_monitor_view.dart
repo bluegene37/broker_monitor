@@ -1,16 +1,44 @@
+// Gene - Nov, 12, 2026: Added dart:io and services imports for OS browser launching, clipboard copy, skeuomorphic rack UI, search/filter/sort, rolling LED history, and per-URL actions.
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../client_monitor/client_monitor_controller.dart';
 import '../models/client_endpoint.dart';
 import 'edit_urls_dialog.dart';
+import 'skeuomorphic_widgets.dart';
 import 'ui_components.dart';
 
+enum ClientStatusFilter { all, up, down, paused }
+
+enum ClientSortOrder { downFirst, nameAsc, latencyDesc }
+
+typedef UrlLauncherCallback = Future<void> Function(String url);
+
+Future<void> _defaultLaunchUrl(String url) async {
+  final uri = Uri.tryParse(url);
+  if (uri == null || (!uri.isScheme('http') && !uri.isScheme('https'))) return;
+  if (Platform.isMacOS) {
+    await Process.run('open', [uri.toString()]);
+  } else if (Platform.isWindows) {
+    await Process.run('rundll32', ['url.dll,FileProtocolHandler', uri.toString()]);
+  } else if (Platform.isLinux) {
+    await Process.run('xdg-open', [uri.toString()]);
+  }
+}
+
 /// The Client URLs view displaying synthetic health check statuses,
-/// failing subdomains, and URL management actions.
+/// failing subdomains, search/filter/sort controls, and URL management actions.
 class ClientMonitorView extends StatelessWidget {
-  const ClientMonitorView({required this.controller, super.key});
+  const ClientMonitorView({
+    required this.controller,
+    this.onOpenUrl,
+    super.key,
+  });
 
   final ClientMonitorController controller;
+  final UrlLauncherCallback? onOpenUrl;
 
   @override
   Widget build(BuildContext context) {
@@ -26,10 +54,17 @@ class ClientMonitorView extends StatelessWidget {
             _SummaryBar(controller: c),
             const SizedBox(height: 16),
             if (failing.isNotEmpty) ...[
-              _FailingClientsSection(failing: failing),
+              _FailingClientsSection(
+                failing: failing,
+                controller: c,
+                onOpenUrl: onOpenUrl ?? _defaultLaunchUrl,
+              ),
               const SizedBox(height: 16),
             ],
-            _AllClientsSection(controller: c),
+            _AllClientsSection(
+              controller: c,
+              onOpenUrl: onOpenUrl ?? _defaultLaunchUrl,
+            ),
             const SizedBox(height: 16),
             TerminalLogCard(
               title: 'Client Check Activity Log',
@@ -60,6 +95,7 @@ class _SummaryBar extends StatelessWidget {
           : '${diff.inMinutes}m ago';
     }
 
+    /*
     return Card(
       elevation: 0,
       color: scheme.surfaceContainerLow,
@@ -69,248 +105,604 @@ class _SummaryBar extends StatelessWidget {
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-        child: Row(
-          children: [
-            Expanded(
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
+        child: Row( ... ),
+      ),
+    );
+    */
+    // Gene - Nov, 12, 2026: Redesigned _SummaryBar as a skeuomorphic brushed-metal control header with LCD last-check readout and 3D push buttons.
+    return SkeuoPanel(
+      showScrews: true,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        children: [
+          Expanded(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                StatusBadge(
+                  label: '${c.endpoints.length} Endpoints',
+                  color: scheme.primary,
+                  icon: Icons.language,
+                ),
+                StatusBadge(
+                  label: '${c.upCount} Up',
+                  color: Colors.green,
+                  icon: Icons.check_circle,
+                ),
+                if (c.downCount > 0)
                   StatusBadge(
-                    label: '${c.endpoints.length} Endpoints',
-                    color: scheme.primary,
-                    icon: Icons.language,
+                    label: '${c.downCount} Down',
+                    color: Colors.red,
+                    icon: Icons.error,
                   ),
+                if (c.pausedCount > 0)
                   StatusBadge(
-                    label: '${c.upCount} Up',
-                    color: Colors.green,
-                    icon: Icons.check_circle,
+                    label: '${c.pausedCount} Paused',
+                    color: Colors.grey,
+                    icon: Icons.pause_circle_outline,
                   ),
-                  if (c.downCount > 0)
-                    StatusBadge(
-                      label: '${c.downCount} Down',
-                      color: Colors.red,
-                      icon: Icons.error,
-                    ),
-                  if (!c.internetConnected)
-                    const StatusBadge(
-                      label: 'No Internet (Alerts Paused)',
-                      color: Colors.orange,
-                      icon: Icons.wifi_off,
-                    ),
-                  if (c.isOutsideSchedule)
-                    StatusBadge(
-                      label: 'Schedule Paused',
-                      color: Colors.amber.shade800,
-                      icon: Icons.schedule_outlined,
-                    ),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 4),
-                    child: Text(
-                      'Checked: $lastCheckedStr',
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: scheme.outline,
-                        fontWeight: FontWeight.w500,
-                      ),
+                if (!c.internetConnected)
+                  const StatusBadge(
+                    label: 'No Internet (Alerts Paused)',
+                    color: Colors.orange,
+                    icon: Icons.wifi_off,
+                  ),
+                if (c.isOutsideSchedule)
+                  StatusBadge(
+                    label: 'Schedule Paused',
+                    color: Colors.amber.shade800,
+                    icon: Icons.schedule_outlined,
+                  ),
+                SkeuoLcdDisplay(
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                  borderRadius: 6,
+                  child: Text(
+                    'CHECKED: ${lastCheckedStr.toUpperCase()}',
+                    style: const TextStyle(
+                      fontFamily: 'monospace',
+                      fontSize: 11,
+                      color: Color(0xFF94A3B8),
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-            IconButton.filledTonal(
-              tooltip: 'Check now',
-              onPressed: c.checking ? null : () => c.checkNow(manual: true),
-              icon: c.checking
-                  ? const SizedBox(
-                      width: 18,
-                      height: 18,
-                      child: CircularProgressIndicator(strokeWidth: 2),
-                    )
-                  : const Icon(Icons.refresh),
+          ),
+          const SizedBox(width: 10),
+          SkeuoButton(
+            tooltip: 'Check now',
+            onPressed: c.checking ? null : () => c.checkNow(manual: true),
+            icon: c.checking
+                ? const SizedBox(
+                    width: 15,
+                    height: 15,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh),
+            label: 'Check Now',
+          ),
+          const SizedBox(width: 8),
+          SkeuoButton(
+            tone: SkeuoButtonTone.primary,
+            onPressed: () => showDialog<void>(
+              context: context,
+              builder: (_) => EditUrlsDialog(controller: c),
             ),
-            const SizedBox(width: 8),
-            FilledButton.icon(
-              onPressed: () => showDialog<void>(
-                context: context,
-                builder: (_) => EditUrlsDialog(controller: c),
-              ),
-              icon: const Icon(Icons.edit_note),
-              label: const Text('Edit URLs'),
-            ),
-          ],
-        ),
+            icon: const Icon(Icons.edit_note),
+            label: 'Edit URLs',
+          ),
+        ],
       ),
     );
   }
 }
 
 class _FailingClientsSection extends StatelessWidget {
+  /*
   const _FailingClientsSection({required this.failing});
+  final List<ClientCheckResult> failing;
+  */
+  // Gene - Nov, 12, 2026: Added per-client mute/retest/open actions inside skeuomorphic anodized alert panel.
+  const _FailingClientsSection({
+    required this.failing,
+    required this.controller,
+    required this.onOpenUrl,
+  });
 
   final List<ClientCheckResult> failing;
+  final ClientMonitorController controller;
+  final UrlLauncherCallback onOpenUrl;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
 
-    return Card(
-      elevation: 0,
-      color: scheme.errorContainer.withValues(alpha: 0.35),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(12),
-        side: BorderSide(color: scheme.error.withValues(alpha: 0.6), width: 1.5),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.error_outline, color: scheme.error, size: 22),
-                const SizedBox(width: 8),
-                Text(
+    return SkeuoPanel(
+      isAlert: true,
+      showScrews: true,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const SkeuoLed(color: Color(0xFFEF4444), size: 12),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
                   '${failing.length} Failing Client(s) - Attention Needed',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         color: scheme.error,
-                        fontWeight: FontWeight.bold,
+                        fontWeight: FontWeight.w800,
                       ),
+                ),
+              ),
+              if (controller.alarmActive)
+                SkeuoButton(
+                  compact: true,
+                  tone: SkeuoButtonTone.danger,
+                  icon: const Icon(Icons.notifications_off_outlined),
+                  label: 'Mute All Client Alarms',
+                  onPressed: controller.acknowledgeAlarm,
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SkeuoInsetWell(
+            padding: const EdgeInsets.all(8),
+            child: Column(
+              children: [
+                for (int i = 0; i < failing.length; i++) ...[
+                  if (i > 0) const SizedBox(height: 8),
+                  _buildFailingRow(context, scheme, failing[i]),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFailingRow(
+    BuildContext context,
+    ColorScheme scheme,
+    ClientCheckResult item,
+  ) {
+    final muted = controller.isEndpointAcknowledged(item.url);
+    final isRetesting = controller.checkingUrls.contains(item.url);
+
+    return SkeuoPanel(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      borderRadius: 9,
+      child: Row(
+        children: [
+          const SkeuoLed(color: Color(0xFFEF4444), size: 10),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      item.subdomain,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14.5,
+                      ),
+                    ),
+                    StatusBadge(
+                      label: item.error ?? 'DOWN',
+                      color: Colors.red,
+                      isPill: false,
+                    ),
+                    if (muted)
+                      const StatusBadge(
+                        label: 'MUTED',
+                        color: Colors.grey,
+                        isPill: false,
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  '${item.url}  •  Latency: ${item.latencyMs}ms',
+                  style: TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 11,
+                    color: scheme.onSurfaceVariant,
+                  ),
                 ),
               ],
             ),
-            const SizedBox(height: 12),
-            for (final item in failing)
-              Card(
-                elevation: 0,
-                margin: const EdgeInsets.only(bottom: 8),
-                color: scheme.surfaceContainerLowest,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(10),
-                  side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5)),
-                ),
-                child: ListTile(
-                  leading: CircleAvatar(
-                    backgroundColor: scheme.errorContainer,
-                    child: Icon(Icons.warning_amber_rounded, color: scheme.error, size: 20),
-                  ),
-                  title: Row(
-                    children: [
-                      Text(
-                        item.subdomain,
-                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 15),
-                      ),
-                      const SizedBox(width: 8),
-                      StatusBadge(
-                        label: item.error ?? 'DOWN',
-                        color: Colors.red,
-                        isPill: false,
-                      ),
-                    ],
-                  ),
-                  subtitle: Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Text(
-                      '${item.url}  •  Latency: ${item.latencyMs}ms',
-                      style: TextStyle(
-                        fontFamily: 'monospace',
-                        fontSize: 11,
-                        color: scheme.outline,
-                      ),
-                    ),
-                  ),
-                ),
-              ),
+          ),
+          const SizedBox(width: 8),
+          if (!muted) ...[
+            SkeuoButton(
+              compact: true,
+              tooltip: 'Mute alert for ${item.subdomain}',
+              icon: const Icon(Icons.volume_off_outlined),
+              label: 'Mute',
+              onPressed: () => controller.acknowledgeEndpoint(item.url),
+            ),
+            const SizedBox(width: 6),
           ],
-        ),
+          SkeuoButton(
+            compact: true,
+            tooltip: 'Retest ${item.subdomain}',
+            icon: isRetesting
+                ? const SizedBox(
+                    width: 13,
+                    height: 13,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.sync),
+            label: 'Retest',
+            onPressed: isRetesting
+                ? null
+                : () => controller.checkSingleEndpoint(item.endpoint),
+          ),
+          const SizedBox(width: 6),
+          SkeuoButton(
+            compact: true,
+            tooltip: 'Open ${item.subdomain} in browser',
+            icon: const Icon(Icons.open_in_new_rounded),
+            onPressed: () => onOpenUrl(item.url),
+          ),
+        ],
       ),
     );
   }
 }
 
+/*
 class _AllClientsSection extends StatelessWidget {
   const _AllClientsSection({required this.controller});
+  final ClientMonitorController controller;
+  ...
+}
+*/
+// Gene - Nov, 12, 2026: Converted _AllClientsSection into a StatefulWidget with live search filtering, status filter pills (All, Up, Down, Paused), sort selector (Down First, Name A-Z, Latency), 10-LED history strip, uptime %, and per-URL quick actions.
+class _AllClientsSection extends StatefulWidget {
+  const _AllClientsSection({
+    required this.controller,
+    required this.onOpenUrl,
+  });
 
   final ClientMonitorController controller;
+  final UrlLauncherCallback onOpenUrl;
+
+  @override
+  State<_AllClientsSection> createState() => _AllClientsSectionState();
+}
+
+class _AllClientsSectionState extends State<_AllClientsSection> {
+  final TextEditingController _searchCtrl = TextEditingController();
+  // Gene - Nov, 12, 2026: Added dedicated ScrollController for virtualized endpoint bay so macOS Scrollbar always attaches cleanly and search/filter controls stay pinned above the scrollable well.
+  final ScrollController _endpointScrollCtrl = ScrollController();
+  String _query = '';
+  ClientStatusFilter _statusFilter = ClientStatusFilter.all;
+  ClientSortOrder _sortOrder = ClientSortOrder.downFirst;
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    _endpointScrollCtrl.dispose();
+    super.dispose();
+  }
+
+  List<ClientEndpoint> _filteredAndSorted(ClientMonitorController c) {
+    final q = _query.trim().toLowerCase();
+    final filtered = c.endpoints.where((ep) {
+      final res = c.latestResults[ep.url];
+      final isDown = ep.isEnabled && (res != null && !res.isUp);
+      final isUp = ep.isEnabled && (res != null && res.isUp);
+
+      final matchesStatus = switch (_statusFilter) {
+        ClientStatusFilter.all => true,
+        ClientStatusFilter.up => isUp,
+        ClientStatusFilter.down => isDown,
+        ClientStatusFilter.paused => !ep.isEnabled,
+      };
+      if (!matchesStatus) return false;
+
+      if (q.isEmpty) return true;
+      final statusStr = !ep.isEnabled
+          ? 'paused disabled'
+          : res == null
+              ? 'pending'
+              : res.isUp
+                  ? 'up ${res.statusCode ?? 200}'
+                  : 'down ${res.statusCode ?? ''} ${res.error ?? ''}'.toLowerCase();
+      return ep.subdomain.toLowerCase().contains(q) ||
+          ep.url.toLowerCase().contains(q) ||
+          statusStr.contains(q);
+    }).toList();
+
+    filtered.sort((a, b) {
+      final resA = c.latestResults[a.url];
+      final resB = c.latestResults[b.url];
+      switch (_sortOrder) {
+        case ClientSortOrder.nameAsc:
+          return a.subdomain.toLowerCase().compareTo(b.subdomain.toLowerCase());
+        case ClientSortOrder.latencyDesc:
+          final latA = a.isEnabled ? (resA?.latencyMs ?? -1) : -2;
+          final latB = b.isEnabled ? (resB?.latencyMs ?? -1) : -2;
+          final cmp = latB.compareTo(latA);
+          return cmp != 0
+              ? cmp
+              : a.subdomain.toLowerCase().compareTo(b.subdomain.toLowerCase());
+        case ClientSortOrder.downFirst:
+          int rank(ClientEndpoint ep, ClientCheckResult? r) {
+            if (!ep.isEnabled) return 3;
+            if (r != null && !r.isUp) return 0;
+            if (r == null) return 1;
+            return 2;
+          }
+          final cmp = rank(a, resA).compareTo(rank(b, resB));
+          return cmp != 0
+              ? cmp
+              : a.subdomain.toLowerCase().compareTo(b.subdomain.toLowerCase());
+      }
+    });
+
+    return filtered;
+  }
+
+  void _copyUrl(BuildContext context, String url) {
+    Clipboard.setData(ClipboardData(text: url));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Copied $url'),
+        duration: const Duration(seconds: 2),
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final c = controller;
+    final c = widget.controller;
     final scheme = Theme.of(context).colorScheme;
 
     if (c.endpoints.isEmpty) {
-      return Card(
-        elevation: 0,
-        child: Padding(
-          padding: const EdgeInsets.all(32),
-          child: Column(
-            children: [
-              Icon(Icons.link_off, size: 48, color: scheme.outline),
-              const SizedBox(height: 12),
-              const Text(
-                'No client URLs configured yet.',
-                style: TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+      return SkeuoPanel(
+        showScrews: true,
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          children: [
+            Icon(Icons.link_off, size: 48, color: scheme.outline),
+            const SizedBox(height: 12),
+            const Text(
+              'No client URLs configured yet.',
+              style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Click "Edit URLs" to paste or import the list of client web apps to monitor.',
+              style: TextStyle(color: scheme.onSurfaceVariant),
+            ),
+            const SizedBox(height: 16),
+            SkeuoButton(
+              tone: SkeuoButtonTone.primary,
+              onPressed: () => showDialog<void>(
+                context: context,
+                builder: (_) => EditUrlsDialog(controller: c),
               ),
-              const SizedBox(height: 8),
-              Text(
-                'Click "Edit URLs" to paste the list of client web apps to monitor.',
-                style: TextStyle(color: scheme.onSurfaceVariant),
-              ),
-              const SizedBox(height: 16),
-              FilledButton.icon(
-                onPressed: () => showDialog<void>(
-                  context: context,
-                  builder: (_) => EditUrlsDialog(controller: c),
-                ),
-                icon: const Icon(Icons.add_link),
-                label: const Text('Add Client URLs'),
-              ),
-            ],
-          ),
+              icon: const Icon(Icons.add_link),
+              label: 'Add Client URLs',
+            ),
+          ],
         ),
       );
     }
 
-    return Card(
-      elevation: 0,
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                const Icon(Icons.hub_outlined, size: 20),
-                const SizedBox(width: 8),
-                Text(
-                  'Monitored Client Endpoints',
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+    final visibleEndpoints = _filteredAndSorted(c);
+
+    return SkeuoPanel(
+      showScrews: true,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            spacing: 10,
+            runSpacing: 8,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.hub_outlined, size: 19, color: scheme.primary),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Monitored Client Endpoints',
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: 0.2,
+                        ),
+                  ),
+                  const SizedBox(width: 8),
+                  SkeuoLcdDisplay(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    borderRadius: 6,
+                    child: Text(
+                      '${visibleEndpoints.length}/${c.endpoints.length}',
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 11,
                         fontWeight: FontWeight.w700,
+                        color: Color(0xFF5EEAD4),
                       ),
-                ),
-                const SizedBox(width: 8),
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                  decoration: BoxDecoration(
-                    color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
-                    borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
-                  child: Text(
-                    '${c.endpoints.length}',
-                    style: TextStyle(fontSize: 11, color: scheme.onSurfaceVariant),
+                ],
+              ),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  Text(
+                    'SORT:',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w800,
+                      letterSpacing: 0.6,
+                      color: scheme.onSurfaceVariant,
+                    ),
                   ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            for (int index = 0; index < c.endpoints.length; index++) ...[
-              if (index > 0) const Divider(height: 1),
-              _buildEndpointRow(context, scheme, c.endpoints[index], c.latestResults[c.endpoints[index].url]),
+                  SkeuoButton(
+                    compact: true,
+                    isSelected: _sortOrder == ClientSortOrder.downFirst,
+                    label: 'Down First',
+                    onPressed: () =>
+                        setState(() => _sortOrder = ClientSortOrder.downFirst),
+                  ),
+                  SkeuoButton(
+                    compact: true,
+                    isSelected: _sortOrder == ClientSortOrder.nameAsc,
+                    label: 'Name A-Z',
+                    onPressed: () =>
+                        setState(() => _sortOrder = ClientSortOrder.nameAsc),
+                  ),
+                  SkeuoButton(
+                    compact: true,
+                    isSelected: _sortOrder == ClientSortOrder.latencyDesc,
+                    label: 'Latency',
+                    onPressed: () =>
+                        setState(() => _sortOrder = ClientSortOrder.latencyDesc),
+                  ),
+                ],
+              ),
             ],
-          ],
-        ),
+          ),
+          const SizedBox(height: 12),
+          SkeuoSearchField(
+            key: const ValueKey('client_url_search_field'),
+            controller: _searchCtrl,
+            hintText: 'Search client URLs by subdomain, domain, status code, or error...',
+            onChanged: (val) => setState(() => _query = val),
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              SkeuoFilterPill(
+                label: 'All',
+                count: c.endpoints.length,
+                selected: _statusFilter == ClientStatusFilter.all,
+                ledColor: const Color(0xFF3B82F6),
+                onTap: () => setState(() => _statusFilter = ClientStatusFilter.all),
+              ),
+              SkeuoFilterPill(
+                label: 'Up',
+                count: c.upCount,
+                selected: _statusFilter == ClientStatusFilter.up,
+                ledColor: const Color(0xFF10B981),
+                onTap: () => setState(() => _statusFilter = ClientStatusFilter.up),
+              ),
+              SkeuoFilterPill(
+                label: 'Down',
+                count: c.downCount,
+                selected: _statusFilter == ClientStatusFilter.down,
+                ledColor: const Color(0xFFEF4444),
+                onTap: () => setState(() => _statusFilter = ClientStatusFilter.down),
+              ),
+              SkeuoFilterPill(
+                label: 'Paused',
+                count: c.pausedCount,
+                selected: _statusFilter == ClientStatusFilter.paused,
+                ledColor: const Color(0xFF64748B),
+                onTap: () => setState(() => _statusFilter = ClientStatusFilter.paused),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          SkeuoInsetWell(
+            padding: const EdgeInsets.all(8),
+            child: visibleEndpoints.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 24, horizontal: 16),
+                    child: Center(
+                      child: Column(
+                        children: [
+                          Icon(Icons.search_off_rounded, size: 34, color: scheme.outline),
+                          const SizedBox(height: 8),
+                          Text(
+                            'No client URLs match your current search or status filter.',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                          ),
+                          const SizedBox(height: 10),
+                          SkeuoButton(
+                            compact: true,
+                            label: 'Reset Search & Filters',
+                            icon: const Icon(Icons.filter_alt_off_outlined),
+                            onPressed: () {
+                              _searchCtrl.clear();
+                              setState(() {
+                                _query = '';
+                                _statusFilter = ClientStatusFilter.all;
+                              });
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                /*
+                : Column(
+                    children: [
+                      for (int index = 0; index < visibleEndpoints.length; index++) ...[
+                        if (index > 0) const SizedBox(height: 6),
+                        _buildEndpointRow(
+                          context,
+                          scheme,
+                          visibleEndpoints[index],
+                          c.latestResults[visibleEndpoints[index].url],
+                        ),
+                      ],
+                    ],
+                  ),
+                */
+                // Gene - Nov, 12, 2026: Virtualized endpoint rows inside a bounded scrollable well with explicit ScrollController so large URL lists keep search/filter controls and activity logs in view.
+                : ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight:
+                          (MediaQuery.sizeOf(context).height - 500).clamp(240.0, 520.0),
+                    ),
+                    child: Scrollbar(
+                      controller: _endpointScrollCtrl,
+                      thumbVisibility: visibleEndpoints.length > 5,
+                      child: ListView.separated(
+                        controller: _endpointScrollCtrl,
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.only(right: 6),
+                        itemCount: visibleEndpoints.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 6),
+                        itemBuilder: (ctx, index) => _buildEndpointRow(
+                          ctx,
+                          scheme,
+                          visibleEndpoints[index],
+                          c.latestResults[visibleEndpoints[index].url],
+                        ),
+                      ),
+                    ),
+                  ),
+          ),
+        ],
       ),
     );
   }
@@ -321,84 +713,168 @@ class _AllClientsSection extends StatelessWidget {
     ClientEndpoint endpoint,
     ClientCheckResult? result,
   ) {
-    Widget statusBadge;
-    if (!endpoint.isEnabled) {
-      statusBadge = const StatusBadge(
-        label: 'PAUSED',
-        color: Colors.grey,
-        icon: Icons.pause_circle_outline,
-      );
-    } else if (result == null) {
-      statusBadge = const StatusBadge(
-        label: 'PENDING',
-        color: Colors.blue,
-        icon: Icons.schedule,
-      );
-    } else if (result.isUp) {
-      statusBadge = StatusBadge(
-        label: 'UP ${result.statusCode ?? 200} (${result.latencyMs}ms)',
-        color: Colors.green,
-        icon: Icons.check_circle_outline,
-      );
-    } else {
-      statusBadge = StatusBadge(
-        label: result.error ?? 'DOWN',
-        color: Colors.red,
-        icon: Icons.error_outline,
-      );
-    }
+    final c = widget.controller;
+    final history = c.historyFor(endpoint.url);
+    final uptime = c.uptimePercentFor(endpoint.url);
+    final isSingleChecking = c.checkingUrls.contains(endpoint.url);
+    final isDown = endpoint.isEnabled && result != null && !result.isUp;
+    final isMuted = c.isEndpointAcknowledged(endpoint.url);
 
-    final avatarBg = endpoint.isEnabled
-        ? (result?.isUp ?? true
-            ? Colors.green.withValues(alpha: 0.15)
-            : Colors.red.withValues(alpha: 0.15))
-        : scheme.surfaceContainerHighest.withValues(alpha: 0.5);
+    final (Widget statusBadge, Color ledColor) = !endpoint.isEnabled
+        ? (
+            const StatusBadge(
+              label: 'PAUSED',
+              color: Colors.grey,
+              icon: Icons.pause_circle_outline,
+            ),
+            const Color(0xFF64748B),
+          )
+        : result == null
+            ? (
+                const StatusBadge(
+                  label: 'PENDING',
+                  color: Colors.blue,
+                  icon: Icons.schedule,
+                ),
+                const Color(0xFF3B82F6),
+              )
+            : result.isUp
+                ? (
+                    StatusBadge(
+                      label: 'UP ${result.statusCode ?? 200} (${result.latencyMs}ms)',
+                      color: Colors.green,
+                      icon: Icons.check_circle_outline,
+                    ),
+                    const Color(0xFF10B981),
+                  )
+                : (
+                    StatusBadge(
+                      label: result.error ?? 'DOWN',
+                      color: Colors.red,
+                      icon: Icons.error_outline,
+                    ),
+                    const Color(0xFFEF4444),
+                  );
 
-    final avatarFg = endpoint.isEnabled
-        ? (result?.isUp ?? true ? Colors.green : Colors.red)
-        : scheme.outline;
-
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-        leading: CircleAvatar(
-          backgroundColor: avatarBg,
-          child: Text(
-            endpoint.subdomain.isNotEmpty
-                ? endpoint.subdomain.substring(0, 1).toUpperCase()
-                : '?',
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              color: avatarFg,
+    return SkeuoPanel(
+      isAlert: isDown && !isMuted,
+      borderRadius: 9,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      child: Row(
+        children: [
+          SkeuoLed(
+            color: ledColor,
+            size: 10,
+            glow: endpoint.isEnabled,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      endpoint.subdomain,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w700,
+                        fontSize: 14,
+                        color: endpoint.isEnabled
+                            ? scheme.onSurface
+                            : scheme.onSurface.withValues(alpha: 0.55),
+                      ),
+                    ),
+                    statusBadge,
+                    if (uptime != null)
+                      SkeuoLcdDisplay(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 1.5,
+                        ),
+                        borderRadius: 5,
+                        child: Text(
+                          '${uptime.toStringAsFixed(0)}% UP',
+                          style: TextStyle(
+                            fontFamily: 'monospace',
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: uptime >= 99
+                                ? const Color(0xFF34D399)
+                                : uptime >= 80
+                                    ? const Color(0xFFFBBF24)
+                                    : const Color(0xFFF87171),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 3),
+                Text(
+                  endpoint.url,
+                  style: TextStyle(
+                    fontFamily: 'monospace',
+                    fontSize: 11,
+                    color: scheme.outline,
+                  ),
+                ),
+              ],
             ),
           ),
-        ),
-        title: Row(
-          children: [
-            Text(
-              endpoint.subdomain,
-              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14),
-            ),
+          if (history.isNotEmpty) ...[
             const SizedBox(width: 8),
-            statusBadge,
+            SkeuoHistoryStrip(history: history),
           ],
-        ),
-        subtitle: Padding(
-          padding: const EdgeInsets.only(top: 2),
-          child: Text(
-            endpoint.url,
-            style: TextStyle(
-              fontFamily: 'monospace',
-              fontSize: 11,
-              color: scheme.outline,
+          const SizedBox(width: 8),
+          if (isDown && !isMuted) ...[
+            SkeuoButton(
+              compact: true,
+              tooltip: 'Mute alert for ${endpoint.subdomain}',
+              icon: const Icon(Icons.notifications_off_outlined),
+              onPressed: () => c.acknowledgeEndpoint(endpoint.url),
             ),
+            const SizedBox(width: 4),
+          ],
+          SkeuoButton(
+            compact: true,
+            tooltip: 'Check ${endpoint.subdomain} now',
+            icon: isSingleChecking
+                ? const SizedBox(
+                    width: 13,
+                    height: 13,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.sync),
+            onPressed: !endpoint.isEnabled || isSingleChecking
+                ? null
+                : () => c.checkSingleEndpoint(endpoint),
           ),
-        ),
-        trailing: Switch.adaptive(
-          value: endpoint.isEnabled,
-          onChanged: (val) => controller.toggleEndpoint(endpoint, val),
-        ),
+          const SizedBox(width: 4),
+          SkeuoButton(
+            compact: true,
+            tooltip: 'Copy URL (${endpoint.subdomain})',
+            icon: const Icon(Icons.copy_rounded),
+            onPressed: () => _copyUrl(context, endpoint.url),
+          ),
+          const SizedBox(width: 4),
+          SkeuoButton(
+            compact: true,
+            tooltip: 'Open ${endpoint.subdomain} in browser',
+            icon: const Icon(Icons.open_in_new_rounded),
+            onPressed: () => widget.onOpenUrl(endpoint.url),
+          ),
+          const SizedBox(width: 10),
+          SkeuoToggleSwitch(
+            key: ValueKey('endpoint_switch_${endpoint.subdomain}'),
+            tooltip: endpoint.isEnabled
+                ? 'Pause ${endpoint.subdomain}'
+                : 'Enable ${endpoint.subdomain}',
+            value: endpoint.isEnabled,
+            onChanged: (val) => c.toggleEndpoint(endpoint, val),
+          ),
+        ],
       ),
     );
   }
