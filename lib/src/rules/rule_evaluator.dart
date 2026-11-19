@@ -49,10 +49,21 @@ class RuleEvaluator {
     }
     return out;
     */
+    /*
     // Gene - Nov, 19, 2026: Two-phase evaluation so ignore rules drop rows first and aggregate conditions (distinctPrograms per App) evaluate over surviving rows.
     final eligible = <BrokerRow>[
       for (final row in rows)
         if (!_ignore.any((c) => c.matchesRow(row))) row,
+    ];
+    */
+    // Gene - Nov, 19, 2026: Run full aggregate-aware matchedIndexSet for ignore rules too so ignore rules can also filter using distinctPrograms / distinctApps.
+    final ignoredIndexes = <int>{};
+    for (final c in _ignore) {
+      ignoredIndexes.addAll(c.matchedIndexSet(rows));
+    }
+    final eligible = <BrokerRow>[
+      for (var i = 0; i < rows.length; i++)
+        if (!ignoredIndexes.contains(i)) rows[i],
     ];
     final matchedByRule = <Set<int>>[
       for (final c in _alert) c.matchedIndexSet(eligible),
@@ -90,6 +101,8 @@ class RuleEvaluator {
         RuleField.elapse => row.elapse?.toString() ?? '',
         // Gene - Nov, 19, 2026: Exhaustive branch for aggregate numeric field distinctPrograms.
         RuleField.distinctPrograms => '',
+        // Gene - Nov, 19, 2026: Exhaustive branch for aggregate numeric field distinctApps.
+        RuleField.distinctApps => '',
       };
 }
 
@@ -99,13 +112,17 @@ class _Compiled {
           for (final c in rule.conditions)
             c.op == ConditionOp.regex ? RegExp(c.value, caseSensitive: false) : null,
         ],
+        /*
         _hasAggregateCondition = rule.conditions.any(
           (c) => c.field == RuleField.distinctPrograms,
         );
+        */
+        // Gene - Nov, 19, 2026: Detect any aggregate rule condition (distinctPrograms or distinctApps).
+        _hasAggregateCondition = rule.conditions.any((c) => c.field.isAggregate);
 
   final Rule rule;
   final List<RegExp?> _regex;
-  // Gene - Nov, 19, 2026: Cached flag indicating whether this rule uses per-App distinctPrograms aggregation.
+  // Gene - Nov, 19, 2026: Cached flag indicating whether this rule uses aggregate evaluation.
   final bool _hasAggregateCondition;
 
   /*
@@ -116,16 +133,19 @@ class _Compiled {
     return true;
   }
   */
-  // Gene - Nov, 19, 2026: Phase-1 per-row condition check excluding aggregate distinctPrograms conditions.
+  // Gene - Nov, 19, 2026: Phase-1 per-row condition check excluding aggregate conditions (distinctPrograms / distinctApps).
   bool matchesRow(BrokerRow row) {
     for (var i = 0; i < rule.conditions.length; i++) {
+      /*
       if (rule.conditions[i].field == RuleField.distinctPrograms) continue;
+      */
+      if (rule.conditions[i].field.isAggregate) continue;
       if (!_test(i, row)) return false;
     }
     return true;
   }
 
-  // Gene - Nov, 19, 2026: Returns matched indexes across [rows], counting distinct programs per App only across Phase-1-matching rows.
+  // Gene - Nov, 19, 2026: Returns matched indexes across [rows], evaluating aggregate fields (distinctPrograms per App and distinctApps) only across Phase-1-matching rows.
   Set<int> matchedIndexSet(List<BrokerRow> rows) {
     final rowMatched = <int>[];
     for (var i = 0; i < rows.length; i++) {
@@ -136,21 +156,31 @@ class _Compiled {
     }
 
     final programsByApp = <String, Set<String>>{};
+    final distinctApps = <String>{};
     for (final i in rowMatched) {
       final row = rows[i];
       final appKey = row.app.trim().toLowerCase();
       final progKey = row.program.trim().toLowerCase();
       programsByApp.putIfAbsent(appKey, () => <String>{}).add(progKey);
+      if (appKey.isNotEmpty) {
+        distinctApps.add(appKey);
+      }
     }
+    final distinctAppCount = distinctApps.length;
 
     final out = <int>{};
     for (final i in rowMatched) {
       final appKey = rows[i].app.trim().toLowerCase();
-      final distinctCount = programsByApp[appKey]?.length ?? 0;
+      final distinctProgCount = programsByApp[appKey]?.length ?? 0;
       var ok = true;
       for (final c in rule.conditions) {
-        if (c.field != RuleField.distinctPrograms) continue;
-        if (!_testNumeric(c, distinctCount)) {
+        if (!c.field.isAggregate) continue;
+        final count = switch (c.field) {
+          RuleField.distinctPrograms => distinctProgCount,
+          RuleField.distinctApps => distinctAppCount,
+          _ => 0,
+        };
+        if (!_testNumeric(c, count)) {
           ok = false;
           break;
         }

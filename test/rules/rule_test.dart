@@ -132,5 +132,44 @@ void main() {
       expect(roundTrip.conditions.single.op, ConditionOp.greaterOrEqual);
       expect(roundTrip.conditions.single.value, '2');
     });
+
+    // Gene - Nov, 19, 2026: Verify distinctApps numeric & aggregate flags, operators, description, validation, and JSON round-trip.
+    test('distinctApps field uses numeric operators, reports aggregate flag, and round-trips through JSON', () {
+      expect(RuleField.distinctApps.isNumeric, isTrue);
+      expect(RuleField.distinctApps.isAggregate, isTrue);
+      expect(RuleField.distinctPrograms.isAggregate, isTrue);
+      expect(RuleField.elapse.isAggregate, isFalse);
+      expect(
+        ConditionOp.forField(RuleField.distinctApps),
+        everyElement((ConditionOp o) => o.numeric),
+      );
+      const cond = Condition(
+        field: RuleField.distinctApps,
+        op: ConditionOp.greater,
+        value: '2',
+      );
+      expect(cond.describe(), 'Distinct apps is above 2');
+      expect(cond.validationError, isNull);
+      expect(
+        const Condition(
+          field: RuleField.distinctApps,
+          op: ConditionOp.greater,
+          value: 'not-a-number',
+        ).validationError,
+        'needs a number',
+      );
+
+      final multiAppRule = Rule(
+        id: 'multi-app',
+        name: 'Multiple apps failing',
+        conditions: const [cond],
+      );
+      final roundTrip = Rule.fromJson(
+        jsonDecode(jsonEncode(multiAppRule.toJson())) as Map<String, Object?>,
+      );
+      expect(roundTrip.conditions.single.field, RuleField.distinctApps);
+      expect(roundTrip.conditions.single.op, ConditionOp.greater);
+      expect(roundTrip.conditions.single.value, '2');
+    });
   });
 }

@@ -13,7 +13,9 @@ enum RuleField {
   status('Status'),
   elapse('Elapse'),
   // Gene - Nov, 19, 2026: Added distinctPrograms per-App aggregate field so rules can distinguish repeated single-program failures from multi-program broker failures.
-  distinctPrograms('Distinct programs (App)');
+  distinctPrograms('Distinct programs (App)'),
+  // Gene - Nov, 19, 2026: Added distinctApps aggregate field so rules can detect multiple distinct Apps failing concurrently (even when elapse != 0).
+  distinctApps('Distinct apps');
 
   const RuleField(this.label);
 
@@ -22,9 +24,20 @@ enum RuleField {
   /*
   bool get isNumeric => this == RuleField.elapse;
   */
+  /*
   // Gene - Nov, 19, 2026: Treat distinctPrograms as a numeric field so numeric comparison operators apply.
   bool get isNumeric =>
       this == RuleField.elapse || this == RuleField.distinctPrograms;
+  */
+  // Gene - Nov, 19, 2026: Treat distinctPrograms and distinctApps as numeric fields so numeric comparison operators apply.
+  bool get isNumeric =>
+      this == RuleField.elapse ||
+      this == RuleField.distinctPrograms ||
+      this == RuleField.distinctApps;
+
+  // Gene - Nov, 19, 2026: True for rule fields evaluated across Phase-1-matching rows rather than a single row in isolation.
+  bool get isAggregate =>
+      this == RuleField.distinctPrograms || this == RuleField.distinctApps;
 }
 
 enum ConditionOp {

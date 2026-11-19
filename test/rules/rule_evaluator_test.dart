@@ -251,4 +251,119 @@ void main() {
       );
     });
   });
+
+  // Gene - Nov, 19, 2026: Tests for RuleField.distinctApps aggregate evaluation across failing rows of any elapse.
+  group('distinctApps evaluation', () {
+    final multiAppRule = rule('multi-apps', [
+      c(field: RuleField.table, op: ConditionOp.contains, value: 'failed'),
+      c(field: RuleField.status, op: ConditionOp.contains, value: 'fail'),
+      c(field: RuleField.distinctApps, op: ConditionOp.greater, value: '2'),
+    ]);
+
+    test('textOf maps distinctApps to empty string', () {
+      expect(RuleEvaluator.textOf(row(), RuleField.distinctApps), '');
+    });
+
+    test('triggers across multiple distinct Apps even when elapse is not 0', () {
+      final ev = RuleEvaluator([multiAppRule]);
+      final matches = ev.evaluate([
+        row(app: 'ProPest', program: 'ProgA', elapse: 5, status: 'FAIL'),
+        row(app: 'Acme', program: 'ProgB', elapse: 12, status: 'FAILED'),
+        row(app: 'Somerville', program: 'ProgC', elapse: 8, status: 'FAIL'),
+      ]);
+      expect(matches.length, 3);
+      expect(matches.map((m) => m.row.app), ['ProPest', 'Acme', 'Somerville']);
+    });
+
+    test('does not trigger when distinct App count is at or below threshold even with repeated rows', () {
+      final ev = RuleEvaluator([multiAppRule]);
+      final matches = ev.evaluate([
+        row(app: 'ProPest', program: 'ProgA', server: 'WEB1', elapse: 5, status: 'FAIL'),
+        row(app: ' propest ', program: 'ProgB', server: 'WEB2', elapse: 10, status: 'FAIL'),
+        row(app: 'PROPEST', program: 'ProgC', server: 'WEB3', elapse: 15, status: 'FAIL'),
+        row(app: 'Acme', program: 'ProgD', server: 'WEB1', elapse: 7, status: 'FAIL'),
+      ]);
+      expect(matches, isEmpty);
+    });
+
+    test('ignores blank app names, non-matching rows, and ignored rows when counting distinct Apps', () {
+      final muteAcme = rule(
+        'ignore-acme',
+        [c(field: RuleField.app, op: ConditionOp.equals, value: 'Acme')],
+        kind: RuleKind.ignore,
+      );
+      final ev = RuleEvaluator([multiAppRule, muteAcme]);
+      final rows = [
+        row(app: 'ProPest', program: 'ProgA', elapse: 5, status: 'FAIL'),
+        row(app: 'Somerville', program: 'ProgB', elapse: 10, status: 'FAIL'),
+        // Ignored by muteAcme:
+        row(app: 'Acme', program: 'ProgC', elapse: 7, status: 'FAIL'),
+        // Blank app must not count as a distinct App:
+        row(app: '   ', program: 'ProgD', elapse: 4, status: 'FAIL'),
+        // Wrong table:
+        row(table: 'In Progress Requests', app: 'TagTeam', program: 'ProgE', elapse: 2, status: 'FAIL'),
+        // Non-fail status:
+        row(app: 'AllState', program: 'ProgF', elapse: 2, status: 'TIMEOUT'),
+      ];
+      expect(ev.evaluate(rows), isEmpty);
+
+      // Adding a third eligible non-ignored App triggers the rule for all 3 eligible rows.
+      final withThird = [
+        ...rows,
+        row(app: 'AllState', program: 'ProgG', elapse: 9, status: 'FAIL'),
+      ];
+      final matches = ev.evaluate(withThird);
+      /*
+      expect(matches.map((m) => m.row.app), ['ProPest', 'Somerville', 'AllState']);
+      */
+      // Gene - Nov, 19, 2026: Once 3 named Apps qualify, all Phase-1-matching rows (including the uncounted blank-app FAIL row) match the rule.
+      expect(
+        matches.map((m) => m.row.app),
+        ['ProPest', 'Somerville', '   ', 'AllState'],
+      );
+    });
+
+    test('rowsMatching evaluates distinctApps accurately for rule editor test panel', () {
+      final rows = [
+        row(app: 'ProPest', elapse: 5, status: 'FAIL'),
+        row(app: 'Acme', elapse: 9, status: 'FAIL'),
+        row(app: 'Somerville', elapse: 14, status: 'FAIL'),
+      ];
+      expect(
+        RuleEvaluator.rowsMatching(multiAppRule, rows).map((r) => r.app),
+        ['ProPest', 'Acme', 'Somerville'],
+      );
+    });
+
+    test('can combine distinctApps with distinctPrograms and evaluate aggregate ignore rules', () {
+      final combined = rule('combined', [
+        c(field: RuleField.table, op: ConditionOp.contains, value: 'failed'),
+        c(field: RuleField.distinctApps, op: ConditionOp.greaterOrEqual, value: '2'),
+        c(field: RuleField.distinctPrograms, op: ConditionOp.greaterOrEqual, value: '2'),
+      ]);
+      final rows = [
+        row(app: 'ProPest', program: 'P1', elapse: 5, status: 'FAIL'),
+        row(app: 'ProPest', program: 'P2', elapse: 8, status: 'FAIL'),
+        row(app: 'Acme', program: 'P3', elapse: 9, status: 'FAIL'),
+      ];
+      // Distinct apps = 2 (ProPest, Acme), but only ProPest has >= 2 distinct programs.
+      expect(
+        RuleEvaluator([combined]).evaluate(rows).map((m) => '${m.row.app}:${m.row.program}'),
+        ['ProPest:P1', 'ProPest:P2'],
+      );
+
+      final ignoreSmallOutage = rule(
+        'ignore-small',
+        [c(field: RuleField.distinctApps, op: ConditionOp.lessOrEqual, value: '2')],
+        kind: RuleKind.ignore,
+      );
+      final alertAll = rule('alert-all', [
+        c(field: RuleField.table, op: ConditionOp.contains, value: 'failed'),
+      ]);
+      expect(
+        RuleEvaluator([ignoreSmallOutage, alertAll]).evaluate(rows),
+        isEmpty,
+      );
+    });
+  });
 }
