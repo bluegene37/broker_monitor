@@ -1,4 +1,6 @@
 import 'package:broker_monitor/src/models/broker_row.dart';
+// Gene - Nov, 19, 2026: Imported BrokerPageParser for end-to-end repeated-App rule evaluation test.
+import 'package:broker_monitor/src/parser/broker_page_parser.dart';
 import 'package:broker_monitor/src/rules/rule.dart';
 import 'package:broker_monitor/src/rules/rule_evaluator.dart';
 // Gene - Nov, 19, 2026: Imported RulesStore helpers to test default 2-rule distinctPrograms behavior.
@@ -363,6 +365,181 @@ void main() {
       expect(
         RuleEvaluator([ignoreSmallOutage, alertAll]).evaluate(rows),
         isEmpty,
+      );
+    });
+  });
+
+  // Gene - Nov, 19, 2026: Tests for RuleField.appCount (repeated App name threshold) across parser occurrences, multiple programs/servers, ignores, and blanks.
+  group('appCount (repeated App) evaluation', () {
+    final repeatedRule = rule('repeated-app', [
+      c(field: RuleField.table, op: ConditionOp.contains, value: 'failed'),
+      c(field: RuleField.status, op: ConditionOp.contains, value: 'fail'),
+      c(field: RuleField.appCount, op: ConditionOp.greater, value: '5'),
+    ]);
+
+    test('textOf maps appCount to empty string', () {
+      expect(RuleEvaluator.textOf(row(), RuleField.appCount), '');
+    });
+
+    test('counts repeated duplicate HTML rows parsed via BrokerPageParser even when elapse != 0', () {
+      const html = '''
+<html><body>
+<h3>Last hour Failed requests</h3>
+<table>
+  <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
+  <tbody>
+    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB2</td><td>10:00:01</td><td>10</td><td>FAIL</td></tr>
+    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB2</td><td>10:00:02</td><td>10</td><td>FAIL</td></tr>
+    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB2</td><td>10:00:03</td><td>10</td><td>FAIL</td></tr>
+    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB2</td><td>10:00:04</td><td>10</td><td>FAIL</td></tr>
+    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB2</td><td>10:00:05</td><td>10</td><td>FAIL</td></tr>
+    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB2</td><td>10:00:06</td><td>10</td><td>FAIL</td></tr>
+    <tr><td>Acme</td><td>ImportJobs</td><td>WEB7</td><td>10:00:07</td><td>10</td><td>FAIL</td></tr>
+  </tbody>
+</table>
+</body></html>
+''';
+      final parsedRows = const BrokerPageParser().parse(html);
+      expect(parsedRows.length, 2);
+      expect(parsedRows.first.occurrences, 6);
+
+      final matches = RuleEvaluator([repeatedRule]).evaluate(parsedRows);
+      expect(matches.length, 1);
+      expect(matches.single.row.app, 'ProPest');
+      expect(matches.single.row.occurrences, 6);
+    });
+
+    test('sums occurrences across programs, servers, tables, and case variants per App', () {
+      final rows = [
+        const BrokerRow(
+          tableIndex: 0,
+          tableTitle: 'Last hour Failed requests',
+          app: 'ProPest',
+          program: 'P1',
+          server: 'WEB1',
+          time: '10:00:00',
+          elapse: 5,
+          status: 'FAIL',
+          occurrences: 3,
+        ),
+        const BrokerRow(
+          tableIndex: 0,
+          tableTitle: 'Last hour Failed requests',
+          app: ' propest ',
+          program: 'P2',
+          server: 'WEB2',
+          time: '10:00:01',
+          elapse: 8,
+          status: 'FAILED',
+          occurrences: 2,
+        ),
+        const BrokerRow(
+          tableIndex: 1,
+          tableTitle: 'Last hour Failed App In Use requests',
+          app: 'PROPEST',
+          program: 'P3',
+          server: 'WEB3',
+          time: '10:00:02',
+          elapse: 12,
+          status: 'FAIL',
+          occurrences: 2,
+        ),
+        const BrokerRow(
+          tableIndex: 0,
+          tableTitle: 'Last hour Failed requests',
+          app: 'Acme',
+          program: 'P4',
+          server: 'WEB1',
+          time: '10:00:03',
+          elapse: 5,
+          status: 'FAIL',
+          occurrences: 2,
+        ),
+      ];
+
+      final matches = RuleEvaluator([repeatedRule]).evaluate(rows);
+      expect(matches.length, 3);
+      expect(
+        matches.every((m) => m.row.app.trim().toLowerCase() == 'propest'),
+        isTrue,
+      );
+    });
+
+    test('excludes non-matching rows, ignored rows, and blank app rows from appCount', () {
+      final ignoreWeb9 = rule(
+        'ignore-web9',
+        [c(field: RuleField.server, op: ConditionOp.equals, value: 'WEB9')],
+        kind: RuleKind.ignore,
+      );
+      final rows = [
+        const BrokerRow(
+          tableIndex: 0,
+          tableTitle: 'Last hour Failed requests',
+          app: 'ProPest',
+          program: 'P1',
+          server: 'WEB1',
+          time: '10:00:00',
+          elapse: 5,
+          status: 'FAIL',
+          occurrences: 4,
+        ),
+        // Dropped by ignoreWeb9 -> must not count toward ProPest.
+        const BrokerRow(
+          tableIndex: 0,
+          tableTitle: 'Last hour Failed requests',
+          app: 'ProPest',
+          program: 'P2',
+          server: 'WEB9',
+          time: '10:00:01',
+          elapse: 5,
+          status: 'FAIL',
+          occurrences: 3,
+        ),
+        // Wrong status -> must not count toward ProPest.
+        const BrokerRow(
+          tableIndex: 0,
+          tableTitle: 'Last hour Failed requests',
+          app: 'ProPest',
+          program: 'P3',
+          server: 'WEB2',
+          time: '10:00:02',
+          elapse: 5,
+          status: 'TIMEOUT',
+          occurrences: 3,
+        ),
+        // Blank app with high occurrences must evaluate as 0.
+        const BrokerRow(
+          tableIndex: 0,
+          tableTitle: 'Last hour Failed requests',
+          app: '   ',
+          program: 'P4',
+          server: 'WEB2',
+          time: '10:00:03',
+          elapse: 5,
+          status: 'FAIL',
+          occurrences: 10,
+        ),
+      ];
+
+      expect(RuleEvaluator([repeatedRule, ignoreWeb9]).evaluate(rows), isEmpty);
+      expect(
+        RuleEvaluator.rowsMatching(
+          repeatedRule,
+          [
+            const BrokerRow(
+              tableIndex: 0,
+              tableTitle: 'Last hour Failed requests',
+              app: 'ProPest',
+              program: 'P1',
+              server: 'WEB1',
+              time: '10:00:00',
+              elapse: 5,
+              status: 'FAIL',
+              occurrences: 6,
+            ),
+          ],
+        ).map((r) => r.app),
+        ['ProPest'],
       );
     });
   });

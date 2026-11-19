@@ -66,6 +66,11 @@ void main() {
       final rows = const BrokerPageParser().parse(samplePage);
       expect(rows.where((r) => r.program == 'SaveJobPortal').length, 1);
       expect(rows.length, 4);
+      // Gene - Nov, 19, 2026: Verify duplicate HTML rows increment occurrences instead of losing repeat counts.
+      final save = rows.firstWhere((r) => r.program == 'SaveJobPortal');
+      expect(save.occurrences, 2);
+      final tagTeam = rows.firstWhere((r) => r.app == 'TagTeam');
+      expect(tagTeam.occurrences, 1);
     });
 
     test('elapse values parse so rules can compare them', () {
@@ -143,10 +148,13 @@ void main() {
       expect(somerville.elapse, 10);
       expect(somerville.status, 'FAILED');
       expect(somerville.tableIndex, 0);
+      // Gene - Nov, 19, 2026: Verify duplicate WebBrokerMonitorV2 JSON rows increment occurrences.
+      expect(somerville.occurrences, 2);
 
       final propest = detailed.rows.firstWhere((r) => r.app == 'ProPest');
       expect(propest.elapse, 0);
       expect(propest.tableIndex, 1);
+      expect(propest.occurrences, 1);
 
       const emptyFailuresJson = '{"inUse":[],"failed":[],"inProgress":[{"rqsAppName":"A","rqsProgName":"B","rqsServer":"S","rqsSubmitted":"2026-11-13T10:00:00","rqsElapsedTime":1,"rqsStatus":"IN_PROGRESS"}]}';
       final emptyDetailed = const BrokerPageParser().parseDetailed(emptyFailuresJson);

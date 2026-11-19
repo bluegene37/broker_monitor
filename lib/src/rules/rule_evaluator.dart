@@ -103,6 +103,8 @@ class RuleEvaluator {
         RuleField.distinctPrograms => '',
         // Gene - Nov, 19, 2026: Exhaustive branch for aggregate numeric field distinctApps.
         RuleField.distinctApps => '',
+        // Gene - Nov, 19, 2026: Exhaustive branch for aggregate numeric field appCount.
+        RuleField.appCount => '',
       };
 }
 
@@ -157,13 +159,17 @@ class _Compiled {
 
     final programsByApp = <String, Set<String>>{};
     final distinctApps = <String>{};
+    // Gene - Nov, 19, 2026: Track summed row occurrences per App across Phase-1-matching rows.
+    final appCountByApp = <String, int>{};
     for (final i in rowMatched) {
       final row = rows[i];
       final appKey = row.app.trim().toLowerCase();
       final progKey = row.program.trim().toLowerCase();
       programsByApp.putIfAbsent(appKey, () => <String>{}).add(progKey);
+      final rowCount = row.occurrences > 0 ? row.occurrences : 1;
       if (appKey.isNotEmpty) {
         distinctApps.add(appKey);
+        appCountByApp[appKey] = (appCountByApp[appKey] ?? 0) + rowCount;
       }
     }
     final distinctAppCount = distinctApps.length;
@@ -178,6 +184,9 @@ class _Compiled {
         final count = switch (c.field) {
           RuleField.distinctPrograms => distinctProgCount,
           RuleField.distinctApps => distinctAppCount,
+          // Gene - Nov, 19, 2026: Evaluate appCount against total repeated occurrences for this row's App (0 for blank app).
+          RuleField.appCount =>
+            appKey.isEmpty ? 0 : (appCountByApp[appKey] ?? 0),
           _ => 0,
         };
         if (!_testNumeric(c, count)) {

@@ -244,4 +244,29 @@ void main() {
     );
     expect(bodyOf(blankDescCard).length, 3);
   });
+
+  // Gene - Nov, 19, 2026: Verify buildTeamsCard includes Occurrences fact only when row.occurrences > 1.
+  test('buildTeamsCard includes Occurrences fact when row.occurrences > 1 and omits it when 1', () {
+    final singleCard = buildTeamsCard(
+      const AlertEvent(AlertKind.newFailure, [sample], rule: failedRule),
+      monitorUrl: 'http://monitor.example/',
+      now: now,
+    );
+    final singleFacts =
+        ((bodyOf(singleCard)[2] as Map)['facts'] as List).cast<Map>();
+    expect(singleFacts.any((f) => f['title'] == 'Occurrences'), isFalse);
+
+    final repeatedRow = sample.copyWith(occurrences: 6);
+    final repeatedCard = buildTeamsCard(
+      AlertEvent(AlertKind.newFailure, [repeatedRow], rule: failedRule),
+      monitorUrl: 'http://monitor.example/',
+      now: now,
+    );
+    final repeatedFacts =
+        ((bodyOf(repeatedCard)[2] as Map)['facts'] as List).cast<Map>();
+    expect(
+      repeatedFacts.last,
+      {'title': 'Occurrences', 'value': '6'},
+    );
+  });
 }

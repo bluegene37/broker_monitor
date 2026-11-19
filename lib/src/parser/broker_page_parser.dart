@@ -123,7 +123,11 @@ class BrokerPageParser {
     final document = html_parser.parse(html);
     final tables = document.querySelectorAll('table');
     final rows = <BrokerRow>[];
+    /*
     final seen = <String>{};
+    */
+    // Gene - Nov, 19, 2026: Track first row index per key in HTML tables so duplicate rows increment occurrences.
+    final indexByKey = <String, int>{};
     final filters = splitFilters(tableTitleFilter);
     var hasMatchingTables = false;
 
@@ -161,7 +165,20 @@ class BrokerPageParser {
         if (row.program.isEmpty && row.server.isEmpty && row.elapse == null) {
           continue;
         }
+        /*
         if (seen.add(row.key)) rows.add(row);
+        */
+        // Gene - Nov, 19, 2026: Deduplicate HTML rows while counting repeated occurrences.
+        final existingIndex = indexByKey[row.key];
+        if (existingIndex == null) {
+          indexByKey[row.key] = rows.length;
+          rows.add(row);
+        } else {
+          final existing = rows[existingIndex];
+          rows[existingIndex] = existing.copyWith(
+            occurrences: existing.occurrences + 1,
+          );
+        }
       }
     }
     return (rows: rows, hasMatchingTables: hasMatchingTables);
@@ -212,7 +229,11 @@ class BrokerPageParser {
     if (!hasAnyV2Key) return null;
 
     final rows = <BrokerRow>[];
+    /*
     final seen = <String>{};
+    */
+    // Gene - Nov, 19, 2026: Track first row index per key in WebBrokerMonitorV2 JSON payloads to preserve repeated row counts.
+    final indexByKey = <String, int>{};
     final filters = splitFilters(tableTitleFilter);
     var hasMatchingTables = false;
 
@@ -253,7 +274,20 @@ class BrokerPageParser {
         if (row.program.isEmpty && row.server.isEmpty && row.elapse == null) {
           continue;
         }
+        /*
         if (seen.add(row.key)) rows.add(row);
+        */
+        // Gene - Nov, 19, 2026: Deduplicate WebBrokerMonitorV2 JSON rows while counting repeated occurrences.
+        final existingIndex = indexByKey[row.key];
+        if (existingIndex == null) {
+          indexByKey[row.key] = rows.length;
+          rows.add(row);
+        } else {
+          final existing = rows[existingIndex];
+          rows[existingIndex] = existing.copyWith(
+            occurrences: existing.occurrences + 1,
+          );
+        }
       }
     }
     return (rows: rows, hasMatchingTables: hasMatchingTables);

@@ -177,7 +177,11 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
                 Text('Matches ${matched.length} of ${sample.length} rows.'),
                 for (final r in matched.take(20))
                   Text(
+                    /*
                     '  ${r.program} on ${r.server}  (${r.tableTitle}, elapse ${r.elapse ?? '?'}, ${r.status})',
+                    */
+                    // Gene - Nov, 19, 2026: Display occurrence multiplier (e.g. x6) in RuleEditorDialog test preview when duplicate rows exist.
+                    '  ${r.program} on ${r.server}  (${r.tableTitle}, elapse ${r.elapse ?? '?'}, ${r.status}${r.occurrences > 1 ? ', x${r.occurrences}' : ''})',
                     style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
                   ),
                 if (matched.length > 20) Text('  ... and ${matched.length - 20} more'),

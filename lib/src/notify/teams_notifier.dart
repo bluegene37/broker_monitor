@@ -80,6 +80,9 @@ Map<String, Object?> buildTeamsCard(
         {'title': 'Elapse', 'value': '${row.elapse ?? '?'}'},
         {'title': 'Status', 'value': row.status},
         {'title': 'Table', 'value': row.tableTitle},
+        // Gene - Nov, 19, 2026: Include Occurrences fact on Teams cards whenever identical row entries appeared more than once.
+        if (row.occurrences > 1)
+          {'title': 'Occurrences', 'value': '${row.occurrences}'},
       ],
     });
   }

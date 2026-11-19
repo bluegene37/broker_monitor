@@ -171,5 +171,42 @@ void main() {
       expect(roundTrip.conditions.single.op, ConditionOp.greater);
       expect(roundTrip.conditions.single.value, '2');
     });
+
+    // Gene - Nov, 19, 2026: Verify appCount numeric & aggregate flags, operators, description, validation, and JSON round-trip.
+    test('appCount field uses numeric operators, reports aggregate flag, and round-trips through JSON', () {
+      expect(RuleField.appCount.isNumeric, isTrue);
+      expect(RuleField.appCount.isAggregate, isTrue);
+      expect(
+        ConditionOp.forField(RuleField.appCount),
+        everyElement((ConditionOp o) => o.numeric),
+      );
+      const cond = Condition(
+        field: RuleField.appCount,
+        op: ConditionOp.greater,
+        value: '5',
+      );
+      expect(cond.describe(), 'App count (repeated) is above 5');
+      expect(cond.validationError, isNull);
+      expect(
+        const Condition(
+          field: RuleField.appCount,
+          op: ConditionOp.greater,
+          value: 'abc',
+        ).validationError,
+        'needs a number',
+      );
+
+      final repeatedAppRule = Rule(
+        id: 'app-repeat',
+        name: 'Repeated app failures',
+        conditions: const [cond],
+      );
+      final roundTrip = Rule.fromJson(
+        jsonDecode(jsonEncode(repeatedAppRule.toJson())) as Map<String, Object?>,
+      );
+      expect(roundTrip.conditions.single.field, RuleField.appCount);
+      expect(roundTrip.conditions.single.op, ConditionOp.greater);
+      expect(roundTrip.conditions.single.value, '5');
+    });
   });
 }

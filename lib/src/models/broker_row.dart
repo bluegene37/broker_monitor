@@ -9,6 +9,8 @@ class BrokerRow {
     required this.time,
     required this.elapse,
     required this.status,
+    // Gene - Nov, 19, 2026: Added occurrences count so duplicate rows from the same poll contribute to per-App repeat thresholds.
+    this.occurrences = 1,
   });
 
   final int tableIndex;
@@ -22,8 +24,24 @@ class BrokerRow {
   final int? elapse;
   final String status;
 
+  // Gene - Nov, 19, 2026: Number of identical (tableIndex, app, program, server) rows seen during the same poll.
+  final int occurrences;
+
   /// Identity used to decide whether two polls saw the same broker.
   String get key => '$tableIndex|$app|$program|$server';
+
+  // Gene - Nov, 19, 2026: Added copyWith for updating occurrence counts when deduplicating rows during parsing.
+  BrokerRow copyWith({int? occurrences}) => BrokerRow(
+        tableIndex: tableIndex,
+        tableTitle: tableTitle,
+        app: app,
+        program: program,
+        server: server,
+        time: time,
+        elapse: elapse,
+        status: status,
+        occurrences: occurrences ?? this.occurrences,
+      );
 
   Map<String, Object?> toJson() => {
         'tableIndex': tableIndex,
@@ -34,6 +52,8 @@ class BrokerRow {
         'time': time,
         'elapse': elapse,
         'status': status,
+        // Gene - Nov, 19, 2026: Persist row occurrences count in serialized AlertState.
+        'occurrences': occurrences,
       };
 
   static BrokerRow fromJson(Map<String, Object?> json) => BrokerRow(
@@ -45,6 +65,8 @@ class BrokerRow {
         time: json['time'] as String? ?? '',
         elapse: json['elapse'] as int?,
         status: json['status'] as String? ?? '',
+        // Gene - Nov, 19, 2026: Restore occurrences count (defaulting to 1 for older saved AlertState entries).
+        occurrences: (json['occurrences'] as int?) ?? 1,
       );
 
   @override
