@@ -217,7 +217,11 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(children: [
         SizedBox(
+          /*
           width: 130,
+          */
+          // Gene - Nov, 19, 2026: Widened field dropdown to fit "Distinct programs (App)" without clipping.
+          width: 185,
           child: DropdownButtonFormField<RuleField>(
             initialValue: c.field,
             isExpanded: true,
@@ -238,7 +242,11 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
         ),
         const SizedBox(width: 8),
         SizedBox(
+          /*
           width: 220,
+          */
+          // Gene - Nov, 19, 2026: Slightly narrowed operator dropdown to balance the wider field dropdown inside the 680px dialog.
+          width: 200,
           child: DropdownButtonFormField<ConditionOp>(
             key: ValueKey('$i-${c.field.name}'),
             initialValue: c.op,

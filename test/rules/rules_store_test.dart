@@ -27,8 +27,22 @@ void main() {
     expect(r.severity, Severity.critical);
     expect(r.conditions[0].describe(), "Table contains 'failed'");
     expect(r.conditions[1].describe(), 'Elapse is at or below 3');
+    // Gene - Nov, 19, 2026: Assert new status and distinctPrograms >= 2 conditions on defaultRule.
+    expect(r.conditions[2].describe(), "Status contains 'fail'");
+    expect(r.conditions[3].describe(), 'Distinct programs (App) is at or above 2');
     expect(r.desktop && r.sound && r.teams, isTrue);
     expect(r.cooldownMinutes, isNull);
+
+    // Gene - Nov, 19, 2026: Verify defaultRules(threshold: 0) creates both Critical multi-program and Warning same-program rules.
+    final pair = defaultRules();
+    expect(pair.length, 2);
+    expect(pair[0].conditions[1].describe(), 'Elapse is exactly 0');
+    expect(pair[1].id, 'default-failed-same-program');
+    expect(pair[1].name, 'Failed requests (same program)');
+    expect(pair[1].severity, Severity.warning);
+    expect(pair[1].conditions[1].describe(), 'Elapse is exactly 0');
+    expect(pair[1].conditions[2].describe(), "Status contains 'fail'");
+    expect(pair[1].conditions[3].describe(), 'Distinct programs (App) is exactly 1');
   });
 
   group('RulesStore', () {
@@ -36,16 +50,35 @@ void main() {
       SharedPreferences.setMockInitialValues({'broker_monitor.elapseThreshold': 2});
       final store = RulesStore();
       final rules = await store.load();
+      /*
       expect(rules.single.conditions[1].value, '2');
+      */
+      // Gene - Nov, 19, 2026: Expect both default rules seeded when legacy threshold exists.
+      expect(rules.length, 2);
+      expect(rules[0].conditions[1].value, '2');
+      expect(rules[1].conditions[1].value, '2');
       expect(store.lastLoadNote, contains('seeded'));
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getString(RulesStore.key), contains('default-failed'));
+      expect(prefs.getString(RulesStore.key), contains('default-failed-same-program'));
     });
 
+    /*
     test('seeds with threshold 1 when no legacy value exists', () async {
       SharedPreferences.setMockInitialValues({});
       final rules = await RulesStore().load();
       expect(rules.single.conditions[1].value, '1');
+    });
+    */
+    // Gene - Nov, 19, 2026: Updated fresh install seed test to verify threshold 0 and both Critical + Warning rules.
+    test('seeds with threshold 0 and both default rules when no legacy value exists', () async {
+      SharedPreferences.setMockInitialValues({});
+      final rules = await RulesStore().load();
+      expect(rules.map((r) => r.id), ['default-failed', 'default-failed-same-program']);
+      expect(rules[0].conditions[1].op, ConditionOp.equalTo);
+      expect(rules[0].conditions[1].value, '0');
+      expect(rules[1].conditions[1].op, ConditionOp.equalTo);
+      expect(rules[1].conditions[1].value, '0');
     });
 
     test('loads what save wrote', () async {
@@ -56,12 +89,82 @@ void main() {
       expect(store.lastLoadNote, isNull);
     });
 
-    test('falls back to the default rule when stored JSON is corrupt', () async {
+    test('falls back to the default rules when stored JSON is corrupt', () async {
       SharedPreferences.setMockInitialValues({RulesStore.key: '{broken'});
       final store = RulesStore();
       final rules = await store.load();
+      /*
       expect(rules.single.id, 'default-failed');
+      */
+      // Gene - Nov, 19, 2026: Corrupt fallback now restores both default rules.
+      expect(rules.map((r) => r.id), ['default-failed', 'default-failed-same-program']);
       expect(store.lastLoadNote, contains('corrupt'));
+    });
+
+    // Gene - Nov, 19, 2026: Migration tests for untouched legacy default-failed vs user-customized rules.
+    test('migrates untouched legacy default-failed rule while preserving user rules and settings', () async {
+      final legacyRule = Rule(
+        id: 'default-failed',
+        name: 'Failed broker - restart needed',
+        enabled: true,
+        desktop: false,
+        sound: true,
+        teams: true,
+        cooldownMinutes: 10,
+        conditions: const [
+          Condition(field: RuleField.table, op: ConditionOp.contains, value: 'failed'),
+          Condition(field: RuleField.elapse, op: ConditionOp.lessOrEqual, value: '1'),
+        ],
+      );
+      const customIgnore = Rule(
+        id: 'mute-web9',
+        name: 'Mute WEB9',
+        kind: RuleKind.ignore,
+        conditions: [
+          Condition(field: RuleField.server, op: ConditionOp.equals, value: 'WEB9'),
+        ],
+      );
+      SharedPreferences.setMockInitialValues({
+        RulesStore.key: encodeRules([legacyRule, customIgnore]),
+      });
+
+      final store = RulesStore();
+      final loaded = await store.load();
+
+      expect(
+        loaded.map((r) => r.id),
+        ['default-failed', 'default-failed-same-program', 'mute-web9'],
+      );
+      expect(loaded[0].severity, Severity.critical);
+      expect(loaded[0].desktop, isFalse);
+      expect(loaded[0].cooldownMinutes, 10);
+      expect(loaded[0].conditions.last.field, RuleField.distinctPrograms);
+      expect(loaded[0].conditions.last.op, ConditionOp.greaterOrEqual);
+      expect(loaded[0].conditions.last.value, '2');
+      expect(loaded[1].severity, Severity.warning);
+      expect(loaded[1].conditions.last.op, ConditionOp.equalTo);
+      expect(loaded[1].conditions.last.value, '1');
+      expect(store.lastLoadNote, contains('Upgraded'));
+    });
+
+    test('does not overwrite a user-customized default-failed rule on load', () async {
+      const customized = Rule(
+        id: 'default-failed',
+        name: 'Failed broker - restart needed',
+        conditions: [
+          Condition(field: RuleField.table, op: ConditionOp.contains, value: 'failed'),
+          Condition(field: RuleField.elapse, op: ConditionOp.lessOrEqual, value: '5'),
+        ],
+      );
+      SharedPreferences.setMockInitialValues({
+        RulesStore.key: encodeRules([customized]),
+      });
+
+      final store = RulesStore();
+      final loaded = await store.load();
+      expect(loaded.length, 1);
+      expect(loaded.single.conditions[1].value, '5');
+      expect(store.lastLoadNote, isNull);
     });
   });
 }

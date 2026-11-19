@@ -96,8 +96,26 @@ class AlertEngine {
       }
     }
 
+    /*
     final recovered =
         prev.active.values.where((m) => !nextActive.containsKey(m.key)).toList();
+    */
+    // Gene - Nov, 19, 2026: Suppress false recovery alerts when a row escalates to a higher-severity active rule (e.g. same-program Warning -> multi-program Critical).
+    final bestActiveSeverityByRow = <String, int>{};
+    for (final m in nextActive.values) {
+      final prevBest = bestActiveSeverityByRow[m.row.key];
+      if (prevBest == null || m.rule.severity.index < prevBest) {
+        bestActiveSeverityByRow[m.row.key] = m.rule.severity.index;
+      }
+    }
+    final recovered = prev.active.values.where((m) {
+      if (nextActive.containsKey(m.key)) return false;
+      final activeSeverity = bestActiveSeverityByRow[m.row.key];
+      if (activeSeverity != null && activeSeverity < m.rule.severity.index) {
+        return false;
+      }
+      return true;
+    }).toList();
     nextAlerted.removeWhere((key, _) => !nextActive.containsKey(key));
 
     _emit(events, AlertKind.newFailure, fresh);

@@ -355,7 +355,11 @@ void main() {
 ''',
     );
     addTearDown(controller.dispose);
+    /*
     await controller.updateRules([defaultRule(1)]);
+    */
+    // Gene - Nov, 19, 2026: Use defaultRules() so single-program sample failure matches the Warning rule.
+    await controller.updateRules(defaultRules());
     await controller.updateSettings(
       controller.settings.copyWith(
         teamsEnabled: true,
@@ -462,6 +466,7 @@ void main() {
   <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
   <tbody>
     <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
+    <tr><td>ProPest</td><td>GetJobs</td><td>WEB3</td><td>09:05:30</td><td>0</td><td>FAIL</td></tr>
   </tbody>
 </table>
 </body></html>
@@ -486,7 +491,11 @@ void main() {
     await controller.pollNow(manual: true);
     recordingTeams.sent.clear();
 
+    /*
     final row = controller.failingRows.single;
+    */
+    // Gene - Nov, 19, 2026: Pick first failing row from the 2-program Critical match for markRecovered card verification.
+    final row = controller.failingRows.first;
     await controller.markRecovered(row);
 
     expect(recordingTeams.sent.length, 1);
@@ -539,7 +548,11 @@ void main() {
 ''',
     );
     addTearDown(controller.dispose);
+    /*
     await controller.updateRules([defaultRule(1)]);
+    */
+    // Gene - Nov, 19, 2026: Use defaultRules() so single-program sample failure matches the Warning rule.
+    await controller.updateRules(defaultRules());
     await controller.pollNow(manual: true);
 
     await tester.pumpWidget(

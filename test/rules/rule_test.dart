@@ -96,5 +96,41 @@ void main() {
       final ids = {for (var i = 0; i < 100; i++) Rule.newId()};
       expect(ids.length, 100);
     });
+
+    // Gene - Nov, 19, 2026: Verify distinctPrograms numeric classification, operators, validation, description, and JSON round-trip.
+    test('distinctPrograms field uses numeric operators and round-trips through JSON', () {
+      expect(RuleField.distinctPrograms.isNumeric, isTrue);
+      expect(
+        ConditionOp.forField(RuleField.distinctPrograms),
+        everyElement((ConditionOp o) => o.numeric),
+      );
+      const cond = Condition(
+        field: RuleField.distinctPrograms,
+        op: ConditionOp.greaterOrEqual,
+        value: '2',
+      );
+      expect(cond.describe(), 'Distinct programs (App) is at or above 2');
+      expect(cond.validationError, isNull);
+      expect(
+        const Condition(
+          field: RuleField.distinctPrograms,
+          op: ConditionOp.lessOrEqual,
+          value: 'abc',
+        ).validationError,
+        'needs a number',
+      );
+
+      final aggregateRule = Rule(
+        id: 'agg',
+        name: 'Multi-program failure',
+        conditions: const [cond],
+      );
+      final roundTrip = Rule.fromJson(
+        jsonDecode(jsonEncode(aggregateRule.toJson())) as Map<String, Object?>,
+      );
+      expect(roundTrip.conditions.single.field, RuleField.distinctPrograms);
+      expect(roundTrip.conditions.single.op, ConditionOp.greaterOrEqual);
+      expect(roundTrip.conditions.single.value, '2');
+    });
   });
 }

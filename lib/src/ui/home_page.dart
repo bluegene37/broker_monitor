@@ -395,36 +395,53 @@ class _HomePageState extends State<HomePage> {
             const SizedBox(height: 16),
             if (failing.isEmpty)
               _HealthyBrokersBanner()
-            else
-              _Section(
-                title: '${failing.length} failing broker(s) - restart needed',
-                color: scheme.error,
-                trailing: SkeuoButton(
-                  compact: true,
-                  onPressed: () async {
-                    final recovered = await c.checkAllRecovered();
-                    if (context.mounted) {
-                      ScaffoldMessenger.of(context).showSnackBar(
-                        SnackBar(
-                          content: Text(
-                            recovered > 0
-                                ? '✅ $recovered broker(s) recovered!'
-                                : 'Polled live page. ${c.failingRows.length} failing broker(s) remaining.',
-                          ),
-                        ),
-                      );
-                    }
-                  },
-                  icon: const Icon(Icons.sync, size: 15),
-                  label: 'Check all for recovery',
-                ),
-                child: _RowsTable(
-                  rows: failing,
-                  matches: c.matches,
-                  controller: c,
-                  isFailingSection: true,
-                ),
+            else ...[
+              // Gene - Nov, 19, 2026: Differentiate non-critical same-program warnings from Critical multi-program broker failures in the failing section header.
+              Builder(
+                builder: (context) {
+                  final hasCriticalFailing = c.matches.any(
+                    (m) =>
+                        !c.isIncidentDismissed(m.row) &&
+                        m.rule.severity == Severity.critical,
+                  );
+                  return _Section(
+                    /*
+                    title: '${failing.length} failing broker(s) - restart needed',
+                    color: scheme.error,
+                    */
+                    title: hasCriticalFailing
+                        ? '${failing.length} failing broker(s) - restart needed'
+                        : '${failing.length} failing request(s) - non-critical warning',
+                    color: hasCriticalFailing ? scheme.error : scheme.tertiary,
+                    trailing: SkeuoButton(
+                      compact: true,
+                      onPressed: () async {
+                        final recovered = await c.checkAllRecovered();
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(
+                                recovered > 0
+                                    ? '✅ $recovered broker(s) recovered!'
+                                    : 'Polled live page. ${c.failingRows.length} failing broker(s) remaining.',
+                              ),
+                            ),
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.sync, size: 15),
+                      label: 'Check all for recovery',
+                    ),
+                    child: _RowsTable(
+                      rows: failing,
+                      matches: c.matches,
+                      controller: c,
+                      isFailingSection: true,
+                    ),
+                  );
+                },
               ),
+            ],
             const SizedBox(height: 16),
             if (previewRows != null) ...[
               _Section(

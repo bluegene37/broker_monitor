@@ -11,13 +11,20 @@ enum RuleField {
   server('Server'),
   time('Time'),
   status('Status'),
-  elapse('Elapse');
+  elapse('Elapse'),
+  // Gene - Nov, 19, 2026: Added distinctPrograms per-App aggregate field so rules can distinguish repeated single-program failures from multi-program broker failures.
+  distinctPrograms('Distinct programs (App)');
 
   const RuleField(this.label);
 
   final String label;
 
+  /*
   bool get isNumeric => this == RuleField.elapse;
+  */
+  // Gene - Nov, 19, 2026: Treat distinctPrograms as a numeric field so numeric comparison operators apply.
+  bool get isNumeric =>
+      this == RuleField.elapse || this == RuleField.distinctPrograms;
 }
 
 enum ConditionOp {

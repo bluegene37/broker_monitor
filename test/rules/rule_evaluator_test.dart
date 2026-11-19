@@ -1,6 +1,8 @@
 import 'package:broker_monitor/src/models/broker_row.dart';
 import 'package:broker_monitor/src/rules/rule.dart';
 import 'package:broker_monitor/src/rules/rule_evaluator.dart';
+// Gene - Nov, 19, 2026: Imported RulesStore helpers to test default 2-rule distinctPrograms behavior.
+import 'package:broker_monitor/src/rules/rules_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 BrokerRow row({
@@ -131,5 +133,122 @@ void main() {
     expect(RuleEvaluator.textOf(r, RuleField.status), 'FAIL');
     expect(RuleEvaluator.textOf(r, RuleField.elapse), '7');
     expect(RuleEvaluator.textOf(row(elapse: null), RuleField.elapse), '');
+    // Gene - Nov, 19, 2026: Verify distinctPrograms maps to empty string in textOf.
+    expect(RuleEvaluator.textOf(r, RuleField.distinctPrograms), '');
+  });
+
+  // Gene - Nov, 19, 2026: Tests for per-App distinctPrograms rule evaluation with defaultRules().
+  group('distinctPrograms per-App evaluation', () {
+    test('same App with repeated same program (even across servers/tables/casing) matches Warning only', () {
+      final ev = RuleEvaluator(defaultRules());
+      final matches = ev.evaluate([
+        row(app: 'ProPest', program: 'SaveJobPortal', server: 'WEB2', elapse: 0, status: 'FAIL'),
+        row(app: 'propest', program: 'savejobportal', server: 'WEB3', elapse: 0, status: 'FAILED'),
+        const BrokerRow(
+          tableIndex: 1,
+          tableTitle: 'Last hour Failed App In Use requests',
+          app: 'ProPest',
+          program: 'SaveJobPortal',
+          server: 'WEB4',
+          time: '10:01:00',
+          elapse: 0,
+          status: 'FAIL',
+        ),
+      ]);
+      expect(matches.length, 3);
+      expect(
+        matches.every((m) =>
+            m.rule.id == 'default-failed-same-program' &&
+            m.rule.severity == Severity.warning),
+        isTrue,
+      );
+    });
+
+    test('same App with 2+ distinct programs (elapse 0, status fail) matches Critical only', () {
+      final ev = RuleEvaluator(defaultRules());
+      final matches = ev.evaluate([
+        row(app: 'ProPest', program: 'SaveJobPortal', server: 'WEB2', elapse: 0, status: 'FAIL'),
+        row(app: 'ProPest', program: 'GetJobs', server: 'WEB3', elapse: 0, status: 'FAILED'),
+      ]);
+      expect(matches.length, 2);
+      expect(
+        matches.every((m) =>
+            m.rule.id == 'default-failed' &&
+            m.rule.severity == Severity.critical),
+        isTrue,
+      );
+    });
+
+    test('non-matching rows (elapse > 0 or non-fail status) do not inflate distinct program count', () {
+      final ev = RuleEvaluator(defaultRules());
+      final matches = ev.evaluate([
+        row(app: 'ProPest', program: 'SaveJobPortal', server: 'WEB2', elapse: 0, status: 'FAIL'),
+        row(app: 'ProPest', program: 'SlowQuery', server: 'WEB2', elapse: 15, status: 'FAIL'),
+        row(app: 'ProPest', program: 'TimedOutProg', server: 'WEB2', elapse: 0, status: 'TIMEOUT'),
+      ]);
+      expect(matches.length, 1);
+      expect(matches.single.row.program, 'SaveJobPortal');
+      expect(matches.single.rule.id, 'default-failed-same-program');
+      expect(matches.single.rule.severity, Severity.warning);
+    });
+
+    test('evaluates distinct programs independently per App', () {
+      final ev = RuleEvaluator(defaultRules());
+      final matches = ev.evaluate([
+        row(app: 'ProPest', program: 'SaveJobPortal', server: 'WEB2', elapse: 0, status: 'FAIL'),
+        row(app: 'ProPest', program: 'GetJobs', server: 'WEB3', elapse: 0, status: 'FAIL'),
+        row(app: 'Acme', program: 'SyncJobs', server: 'WEB2', elapse: 0, status: 'FAIL'),
+      ]);
+      expect(matches.length, 3);
+      final proPestMatches = matches.where((m) => m.row.app == 'ProPest');
+      final acmeMatches = matches.where((m) => m.row.app == 'Acme');
+      expect(proPestMatches.every((m) => m.rule.id == 'default-failed'), isTrue);
+      expect(acmeMatches.single.rule.id, 'default-failed-same-program');
+    });
+
+    test('two different Apps with 1 program each both match Warning and not Critical', () {
+      final ev = RuleEvaluator(defaultRules());
+      final matches = ev.evaluate([
+        row(app: 'ProPest', program: 'SaveJobPortal', elapse: 0, status: 'FAIL'),
+        row(app: 'Acme', program: 'SyncJobs', elapse: 0, status: 'FAIL'),
+      ]);
+      expect(matches.length, 2);
+      expect(
+        matches.every((m) => m.rule.id == 'default-failed-same-program'),
+        isTrue,
+      );
+    });
+
+    test('ignore rule dropping one of two programs downgrades remaining row to Warning', () {
+      final muteGetJobs = rule(
+        'ignore-getjobs',
+        [c(field: RuleField.program, op: ConditionOp.equals, value: 'GetJobs')],
+        kind: RuleKind.ignore,
+      );
+      final ev = RuleEvaluator([...defaultRules(), muteGetJobs]);
+      final matches = ev.evaluate([
+        row(app: 'ProPest', program: 'SaveJobPortal', elapse: 0, status: 'FAIL'),
+        row(app: 'ProPest', program: 'GetJobs', elapse: 0, status: 'FAIL'),
+      ]);
+      expect(matches.length, 1);
+      expect(matches.single.row.program, 'SaveJobPortal');
+      expect(matches.single.rule.id, 'default-failed-same-program');
+    });
+
+    test('rowsMatching evaluates distinctPrograms accurately for rule editor test panel', () {
+      final rows = [
+        row(app: 'ProPest', program: 'SaveJobPortal', elapse: 0, status: 'FAIL'),
+        row(app: 'ProPest', program: 'GetJobs', elapse: 0, status: 'FAIL'),
+        row(app: 'Acme', program: 'SyncJobs', elapse: 0, status: 'FAIL'),
+      ];
+      expect(
+        RuleEvaluator.rowsMatching(defaultRule(), rows).map((r) => r.app),
+        ['ProPest', 'ProPest'],
+      );
+      expect(
+        RuleEvaluator.rowsMatching(defaultSameProgramRule(), rows).map((r) => r.app),
+        ['Acme'],
+      );
+    });
   });
 }

@@ -61,6 +61,7 @@ void main() {
         tester.view.resetDevicePixelRatio();
       });
 
+      /*
       const failingBrokerHtml = '''
       <html><body>
         <h3>Last hour Failed requests</h3>
@@ -68,6 +69,20 @@ void main() {
           <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
           <tbody>
             <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
+          </tbody>
+        </table>
+      </body></html>
+      ''';
+      */
+      // Gene - Nov, 19, 2026: Include 2 distinct failing programs under ProPest so Critical broker alarm activates under defaultRules().
+      const failingBrokerHtml = '''
+      <html><body>
+        <h3>Last hour Failed requests</h3>
+        <table>
+          <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
+            <tr><td>ProPest</td><td>GetJobs</td><td>WEB3</td><td>09:05:30</td><td>0</td><td>FAIL</td></tr>
           </tbody>
         </table>
       </body></html>

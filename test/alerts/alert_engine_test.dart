@@ -146,5 +146,56 @@ void main() {
       r = engine.onPoll(failed.state, [match('A')], t0.add(const Duration(minutes: 1)));
       expect(r.events, isEmpty, reason: 'still inside cooldown, not a new failure');
     });
+
+    // Gene - Nov, 19, 2026: Verify Warning -> Critical escalation suppresses false recovery, whereas Critical -> Warning reports recovery.
+    test('escalating same row from Warning to Critical suppresses false recovery event', () {
+      const warnRule = Rule(
+        id: 'warn-same',
+        name: 'Failed requests (same program)',
+        severity: Severity.warning,
+      );
+      const critRule = Rule(
+        id: 'crit-diff',
+        name: 'Failed broker - restart needed',
+        severity: Severity.critical,
+      );
+
+      var r = engine.onPoll(
+        const AlertState(),
+        [match('A', rule: warnRule)],
+        t0,
+      );
+      expect(r.events.single.kind, AlertKind.newFailure);
+      expect(r.events.single.rule!.id, 'warn-same');
+
+      // Escalate row A from Warning to Critical (e.g., second program B fails in same App).
+      r = engine.onPoll(
+        r.state,
+        [match('A', rule: critRule), match('B', rule: critRule)],
+        t0.add(const Duration(minutes: 1)),
+      );
+      expect(
+        r.events.where((e) => e.kind == AlertKind.recovered),
+        isEmpty,
+        reason: 'escalating to Critical must not emit a false recovery for Warning',
+      );
+      expect(r.events.single.kind, AlertKind.newFailure);
+      expect(r.events.single.rule!.id, 'crit-diff');
+
+      // De-escalate row A back from Critical to Warning when B recovers.
+      r = engine.onPoll(
+        r.state,
+        [match('A', rule: warnRule)],
+        t0.add(const Duration(minutes: 2)),
+      );
+      expect(
+        r.events.where((e) => e.kind == AlertKind.recovered && e.rule!.id == 'crit-diff').length,
+        1,
+      );
+      expect(
+        r.events.where((e) => e.kind == AlertKind.newFailure && e.rule!.id == 'warn-same').length,
+        1,
+      );
+    });
   });
 }
