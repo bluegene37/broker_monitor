@@ -6,6 +6,8 @@ import 'package:broker_monitor/src/models/broker_row.dart';
 import 'package:broker_monitor/src/notify/desktop_notifier.dart';
 import 'package:broker_monitor/src/notify/teams_notifier.dart';
 import 'package:broker_monitor/src/rules/rule.dart';
+// Gene - Nov, 19, 2026: Imported RulesStore to verify recovery title formatting for defaultRepeatedAppRule.
+import 'package:broker_monitor/src/rules/rules_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
@@ -109,6 +111,13 @@ void main() {
         const AlertEvent(AlertKind.recovered, [sample], rule: failedRule),
       ),
       'Recovered: Failed broker',
+    );
+    // Gene - Nov, 19, 2026: Verify recovery title strips "- restart needed" from defaultRepeatedAppRule() as well.
+    expect(
+      DesktopNotifier.titleFor(
+        AlertEvent(AlertKind.recovered, [sample], rule: defaultRepeatedAppRule()),
+      ),
+      'Recovered: Failed broker (repeated)',
     );
     const warn = Rule(id: 'w', name: 'Slow requests', severity: Severity.warning);
     expect(

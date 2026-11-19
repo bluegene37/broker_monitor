@@ -542,5 +542,52 @@ void main() {
         ['ProPest'],
       );
     });
+
+    // Gene - Nov, 19, 2026: End-to-end screenshot regression test (LPS, 13 ELA-10 FAILED rows across master & DisplayJobImage triggers Critical defaultRepeatedAppRule only).
+    test('defaultRules triggers Critical defaultRepeatedAppRule on ELA-10 multi-program burst like LPS screenshot', () {
+      const screenshotHtml = '''
+<html><body>
+<h3>Last hour Failed requests</h3>
+<table>
+  <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>ELA</th><th>Status</th></tr></thead>
+  <tbody>
+    <tr><td>LPS</td><td>master</td><td>myfloweb17</td><td>17:25:01</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>LPS</td><td>master</td><td>myfloweb17</td><td>17:24:58</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>LPS</td><td>master</td><td>myfloweb17</td><td>17:24:34</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>LPS</td><td>master</td><td>myfloweb17</td><td>17:24:12</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>LPS</td><td>master</td><td>myfloweb17</td><td>17:23:13</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>LPS</td><td>DisplayJobImage</td><td>myfloweb17</td><td>17:22:42</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>LPS</td><td>master</td><td>myfloweb17</td><td>17:22:41</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>LPS</td><td>DisplayJobImage</td><td>myfloweb17</td><td>17:22:37</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>LPS</td><td>DisplayJobImage</td><td>myfloweb17</td><td>17:22:31</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>LPS</td><td>DisplayJobImage</td><td>myfloweb17</td><td>17:22:13</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>LPS</td><td>DisplayJobImage</td><td>myfloweb17</td><td>17:22:13</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>LPS</td><td>DisplayJobImage</td><td>myfloweb17</td><td>17:22:13</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>LPS</td><td>DisplayJobImage</td><td>myfloweb17</td><td>17:22:13</td><td>10</td><td>FAILED</td></tr>
+  </tbody>
+</table>
+</body></html>
+''';
+      final parsed = const BrokerPageParser().parse(screenshotHtml);
+      expect(parsed.length, 2);
+      expect(parsed[0].occurrences + parsed[1].occurrences, 13);
+
+      final matches = RuleEvaluator(defaultRules()).evaluate(parsed);
+      expect(matches.length, 2);
+      expect(
+        matches.every(
+          (m) =>
+              m.rule.id == 'default-failed-repeated-app' &&
+              m.rule.severity == Severity.critical,
+        ),
+        isTrue,
+      );
+
+      // Single program burst with ELA 10 (13 rows of master only) does not trigger default-failed-repeated-app.
+      final singleProgRows = [
+        parsed.first.copyWith(occurrences: 13),
+      ];
+      expect(RuleEvaluator(defaultRules()).evaluate(singleProgRows), isEmpty);
+    });
   });
 }

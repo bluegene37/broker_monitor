@@ -81,9 +81,38 @@ Rule defaultSameProgramRule([int threshold = 0]) => Rule(
       ],
     );
 
+// Gene - Nov, 19, 2026: Critical rule for repeated failures on the same App across 2+ distinct programs at any Elapse (e.g. ELA 10 bursts).
+Rule defaultRepeatedAppRule() => const Rule(
+      id: 'default-failed-repeated-app',
+      name: 'Failed broker (repeated) - restart needed',
+      severity: Severity.critical,
+      conditions: [
+        Condition(field: RuleField.table, op: ConditionOp.contains, value: 'failed'),
+        Condition(field: RuleField.status, op: ConditionOp.contains, value: 'fail'),
+        Condition(
+          field: RuleField.appCount,
+          op: ConditionOp.greaterOrEqual,
+          value: '5',
+        ),
+        Condition(
+          field: RuleField.distinctPrograms,
+          op: ConditionOp.greaterOrEqual,
+          value: '2',
+        ),
+      ],
+    );
+
+/*
 // Gene - Nov, 19, 2026: Default 2-rule set distinguishing multi-program Critical broker failures from single-program Warnings.
 List<Rule> defaultRules({int threshold = 0}) => [
       defaultRule(threshold),
+      defaultSameProgramRule(threshold),
+    ];
+*/
+// Gene - Nov, 19, 2026: Default 3-rule set adding Critical repeated-App burst detection (any Elapse) alongside 0-elapse Critical and Warning rules.
+List<Rule> defaultRules({int threshold = 0}) => [
+      defaultRule(threshold),
+      defaultRepeatedAppRule(),
       defaultSameProgramRule(threshold),
     ];
 
@@ -91,6 +120,8 @@ List<Rule> defaultRules({int threshold = 0}) => [
 class RulesStore {
   static const key = 'broker_monitor.rules';
   static const legacyThresholdKey = 'broker_monitor.elapseThreshold';
+  // Gene - Nov, 19, 2026: One-time migration flag so deleting the repeated-App default rule will not auto-reseed it on subsequent launches.
+  static const repeatedAppMigrationKey = 'broker_monitor.rules.v2RepeatedAppSeeded';
 
   /// Set by [load] when it had to seed or reset; null on a clean load.
   String? lastLoadNote;
@@ -104,14 +135,26 @@ class RulesStore {
         lastLoadNote = null;
         return decodeRules(text);
         */
-        // Gene - Nov, 19, 2026: Upgrade untouched legacy default-failed rule on load to separate same-program Warnings from multi-program Critical alerts.
+        // Gene - Nov, 19, 2026: Upgrade untouched legacy default-failed rule or 2-rule installs on load to include the repeated-App Critical rule once.
         final loaded = decodeRules(text);
         final upgraded = _upgradeLegacyDefaultRules(loaded);
         if (upgraded != null) {
           await save(upgraded);
+          await prefs.setBool(repeatedAppMigrationKey, true);
           lastLoadNote =
               'Upgraded default failed broker rule to distinguish same-program vs different-program failures';
           return upgraded;
+        }
+        final withRepeated = _addRepeatedAppDefaultIfNeeded(
+          loaded,
+          prefs.getBool(repeatedAppMigrationKey) == true,
+        );
+        if (withRepeated != null) {
+          await save(withRepeated);
+          await prefs.setBool(repeatedAppMigrationKey, true);
+          lastLoadNote =
+              'Added default repeated-App Critical rule (5+ failures across 2+ programs at any Elapse)';
+          return withRepeated;
         }
         lastLoadNote = null;
         return loaded;
@@ -124,9 +167,10 @@ class RulesStore {
     /*
     final seeded = [defaultRule(prefs.getInt(legacyThresholdKey) ?? 1)];
     */
-    // Gene - Nov, 19, 2026: Seed both Critical multi-program and Warning same-program default rules.
+    // Gene - Nov, 19, 2026: Seed Critical 0-elapse, Critical repeated-App, and Warning same-program default rules and mark migration complete.
     final seeded = defaultRules(threshold: prefs.getInt(legacyThresholdKey) ?? 0);
     await save(seeded);
+    await prefs.setBool(repeatedAppMigrationKey, true);
     return seeded;
   }
 
@@ -148,7 +192,33 @@ class RulesStore {
       for (var i = 0; i < rules.length; i++)
         if (i == legacyIndex) ...[
           upgradedCritical,
+          if (!rules.any((r) => r.id == 'default-failed-repeated-app'))
+            defaultRepeatedAppRule(),
           defaultSameProgramRule(0),
+        ] else
+          rules[i],
+    ];
+  }
+
+  // Gene - Nov, 19, 2026: Inserts defaultRepeatedAppRule() once for existing 2-rule installs unless already migrated or custom-only.
+  static List<Rule>? _addRepeatedAppDefaultIfNeeded(
+    List<Rule> rules,
+    bool alreadySeeded,
+  ) {
+    if (alreadySeeded ||
+        rules.any((r) => r.id == 'default-failed-repeated-app')) {
+      return null;
+    }
+    final defaultIdx = rules.indexWhere((r) => r.id == 'default-failed');
+    final hasSameProgram =
+        rules.any((r) => r.id == 'default-failed-same-program');
+    if (defaultIdx < 0 || !hasSameProgram) return null;
+
+    return [
+      for (var i = 0; i < rules.length; i++)
+        if (i == defaultIdx) ...[
+          rules[i],
+          defaultRepeatedAppRule(),
         ] else
           rules[i],
     ];
