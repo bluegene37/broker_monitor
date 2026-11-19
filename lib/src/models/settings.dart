@@ -9,6 +9,9 @@ class Settings {
   // Gene - Nov, 13, 2026: Defined default and legacy broker monitor URLs for migration and reset-to-default UI.
   static const String defaultMonitorUrl = 'http://192.168.100.70:58801/';
   static const String legacyMonitorUrl = 'http://brokermonitor.enets.local/';
+  // Gene - Nov, 19, 2026: Default copy-pasteable Teams alert description template with {appname} placeholder.
+  static const String defaultTeamsAlertDescription =
+      'Can anyone check {appname} if down?';
 
   const Settings({
     /*
@@ -25,6 +28,8 @@ class Settings {
     this.teamsEnabled = false,
     this.teamsWebhookUrl = '',
     this.teamsWebhooks = const <TeamsWebhook>[],
+    // Gene - Nov, 19, 2026: Added modifiable Teams alert description template defaulting to "Can anyone check {appname} if down?".
+    this.teamsAlertDescription = defaultTeamsAlertDescription,
     this.unreachableAfterFailures = 3,
     this.soundAlarm = true,
     this.alarmRepeat = true,
@@ -58,6 +63,8 @@ class Settings {
   final bool teamsEnabled;
   final String teamsWebhookUrl;
   final List<TeamsWebhook> teamsWebhooks;
+  // Gene - Nov, 19, 2026: Stored template for the copy-pasteable Teams failure description.
+  final String teamsAlertDescription;
   final int unreachableAfterFailures;
 
   /// Master switch for the audible alarm.
@@ -157,6 +164,8 @@ class Settings {
     bool? teamsEnabled,
     String? teamsWebhookUrl,
     List<TeamsWebhook>? teamsWebhooks,
+    // Gene - Nov, 19, 2026: Allow updating teamsAlertDescription via copyWith.
+    String? teamsAlertDescription,
     int? unreachableAfterFailures,
     bool? soundAlarm,
     bool? alarmRepeat,
@@ -198,6 +207,9 @@ class Settings {
       teamsEnabled: teamsEnabled ?? this.teamsEnabled,
       teamsWebhookUrl: resolvedUrl,
       teamsWebhooks: resolvedWebhooks,
+      // Gene - Nov, 19, 2026: Preserve or replace teamsAlertDescription in copyWith.
+      teamsAlertDescription:
+          teamsAlertDescription ?? this.teamsAlertDescription,
       unreachableAfterFailures:
           unreachableAfterFailures ?? this.unreachableAfterFailures,
       soundAlarm: soundAlarm ?? this.soundAlarm,
@@ -231,6 +243,8 @@ class Settings {
               .map((w) => w.toJson())
               .toList(),
         ),
+        // Gene - Nov, 19, 2026: Persist teamsAlertDescription in Settings map.
+        'teamsAlertDescription': teamsAlertDescription,
         'unreachableAfterFailures': unreachableAfterFailures,
         'soundAlarm': soundAlarm,
         'alarmRepeat': alarmRepeat,
@@ -295,6 +309,9 @@ class Settings {
       teamsEnabled: map['teamsEnabled'] as bool? ?? d.teamsEnabled,
       teamsWebhookUrl: legacyUrl,
       teamsWebhooks: webhooks,
+      // Gene - Nov, 19, 2026: Load teamsAlertDescription from Settings map, keeping default for older upgrades.
+      teamsAlertDescription:
+          map['teamsAlertDescription'] as String? ?? d.teamsAlertDescription,
       unreachableAfterFailures: map['unreachableAfterFailures'] as int? ??
           d.unreachableAfterFailures,
       soundAlarm: map['soundAlarm'] as bool? ?? d.soundAlarm,

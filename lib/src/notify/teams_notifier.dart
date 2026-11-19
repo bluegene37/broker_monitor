@@ -3,16 +3,42 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 
 import '../alerts/alert_engine.dart';
+// Gene - Nov, 19, 2026: Imported BrokerRow and Settings for copy-pasteable alert description formatting.
+import '../models/broker_row.dart';
+import '../models/settings.dart';
 import '../rules/rule.dart';
 import 'desktop_notifier.dart';
+
+// Gene - Nov, 19, 2026: Expand copy-paste description placeholders ({appname}, {app}, {program}, {server}, {status}) for a failing broker row.
+String formatTeamsAlertDescription(String template, BrokerRow row) {
+  final trimmed = template.trim();
+  if (trimmed.isEmpty) return '';
+  final appName = row.app.trim().isNotEmpty
+      ? row.app.trim()
+      : (row.program.trim().isNotEmpty ? row.program.trim() : 'broker');
+  return trimmed
+      .replaceAll(RegExp(r'\{appname\}|\{app\}', caseSensitive: false), appName)
+      .replaceAll(RegExp(r'\{program\}', caseSensitive: false), row.program.trim())
+      .replaceAll(RegExp(r'\{server\}', caseSensitive: false), row.server.trim())
+      .replaceAll(RegExp(r'\{status\}', caseSensitive: false), row.status.trim());
+}
 
 /// Builds the JSON body a Teams Workflows webhook expects: a message with a
 /// single Adaptive Card attachment. Title is the rule name; colour follows
 /// the rule's severity.
+/*
 Map<String, Object?> buildTeamsCard(
   AlertEvent event, {
   required String monitorUrl,
   required DateTime now,
+}) {
+*/
+// Gene - Nov, 19, 2026: Added optional modifiable descriptionTemplate for copy-pasteable Teams alert text on failure cards.
+Map<String, Object?> buildTeamsCard(
+  AlertEvent event, {
+  required String monitorUrl,
+  required DateTime now,
+  String descriptionTemplate = Settings.defaultTeamsAlertDescription,
 }) {
   final title = DesktopNotifier.titleFor(event);
   final colour = switch (event.kind) {
@@ -56,6 +82,25 @@ Map<String, Object?> buildTeamsCard(
         {'title': 'Table', 'value': row.tableTitle},
       ],
     });
+  }
+  // Gene - Nov, 19, 2026: Append copy-pasteable description line(s) on failure alerts only (omitted on recovery/unreachable or when blank).
+  final isFailure =
+      event.kind == AlertKind.newFailure || event.kind == AlertKind.stillFailing;
+  if (isFailure && descriptionTemplate.trim().isNotEmpty && event.rows.isNotEmpty) {
+    final copyMessages = <String>{
+      for (final row in event.rows)
+        formatTeamsAlertDescription(descriptionTemplate, row),
+    }..removeWhere((m) => m.isEmpty);
+    var first = true;
+    for (final message in copyMessages) {
+      body.add({
+        'type': 'TextBlock',
+        'text': message,
+        'wrap': true,
+        if (first) 'separator': true else 'spacing': 'Small',
+      });
+      first = false;
+    }
   }
   if (event.detail.isNotEmpty) {
     body.add({'type': 'TextBlock', 'text': event.detail, 'wrap': true});

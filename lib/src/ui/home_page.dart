@@ -3,9 +3,13 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+// Gene - Nov, 19, 2026: Imported services, settings, and teams_notifier for copying formatted failing-broker chat messages to clipboard.
+import 'package:flutter/services.dart';
 
 import '../models/broker_row.dart';
+import '../models/settings.dart';
 import '../monitor_controller.dart';
+import '../notify/teams_notifier.dart';
 import '../rules/rule.dart';
 import '../rules/rule_evaluator.dart';
 import 'client_monitor_view.dart';
@@ -1055,6 +1059,21 @@ class _RowsTable extends StatelessWidget {
     }
   }
 
+  // Gene - Nov, 19, 2026: Copy formatted alert description for a failing broker row to the clipboard.
+  void _handleCopyAlertMessage(BuildContext context, BrokerRow row) {
+    final template = controller?.settings.teamsAlertDescription.trim() ?? '';
+    final effectiveTemplate =
+        template.isNotEmpty ? template : Settings.defaultTeamsAlertDescription;
+    final message = formatTeamsAlertDescription(effectiveTemplate, row);
+    Clipboard.setData(ClipboardData(text: message));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Copied: $message'),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+
   Future<void> _handleDisableAlert(
       BuildContext context, BrokerRow row, String action) async {
     if (controller == null) return;
@@ -1147,6 +1166,13 @@ class _RowsTable extends StatelessWidget {
                             icon: const Icon(Icons.sync, size: 18),
                             tooltip: 'Check if recovered',
                             onPressed: () => _handleCheckRecovery(context, r),
+                          ),
+                          // Gene - Nov, 19, 2026: One-click Copy button to copy formatted alert description for pasting into another chat group.
+                          IconButton(
+                            key: ValueKey('copy_alert_message_${r.key}'),
+                            icon: const Icon(Icons.copy_outlined, size: 18),
+                            tooltip: 'Copy alert message',
+                            onPressed: () => _handleCopyAlertMessage(context, r),
                           ),
                           PopupMenuButton<String>(
                             tooltip: 'Disable or mute alert',

@@ -541,9 +541,21 @@ class MonitorController extends ChangeNotifier {
             .where((w) => w.isEnabled && w.url.trim().isNotEmpty);
         for (final webhook in activeWebhooks) {
           try {
+            /*
             await teams.send(
               webhook.url.trim(),
               buildTeamsCard(event, monitorUrl: settings.monitorUrl, now: now),
+            );
+            */
+            // Gene - Nov, 19, 2026: Pass configured Teams alert description template when dispatching alerts.
+            await teams.send(
+              webhook.url.trim(),
+              buildTeamsCard(
+                event,
+                monitorUrl: settings.monitorUrl,
+                now: now,
+                descriptionTemplate: settings.teamsAlertDescription,
+              ),
             );
           } catch (e) {
             final target = webhook.name.isNotEmpty ? webhook.name : webhook.url;
@@ -555,7 +567,14 @@ class MonitorController extends ChangeNotifier {
   }
 
   /// Sends a sample card so the webhook can be verified from Settings.
+  /*
   Future<String> testTeams(String webhookUrl) async {
+  */
+  // Gene - Nov, 19, 2026: Allow testTeams to preview an unsaved description template from Settings.
+  Future<String> testTeams(
+    String webhookUrl, {
+    String? descriptionTemplate,
+  }) async {
     final sample = AlertEvent(
       AlertKind.newFailure,
       [
@@ -573,9 +592,22 @@ class MonitorController extends ChangeNotifier {
       rule: defaultRule(1),
     );
     try {
+      /*
       await teams.send(
         webhookUrl,
         buildTeamsCard(sample, monitorUrl: settings.monitorUrl, now: DateTime.now()),
+      );
+      */
+      // Gene - Nov, 19, 2026: Pass descriptionTemplate or saved setting into sample Teams test card.
+      await teams.send(
+        webhookUrl,
+        buildTeamsCard(
+          sample,
+          monitorUrl: settings.monitorUrl,
+          now: DateTime.now(),
+          descriptionTemplate:
+              descriptionTemplate ?? settings.teamsAlertDescription,
+        ),
       );
       return 'Sent. Check the Teams channel.';
     } catch (e) {

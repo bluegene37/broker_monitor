@@ -40,9 +40,24 @@ class DesktopNotifier {
     return switch (event.kind) {
       AlertKind.newFailure => name,
       AlertKind.stillFailing => '$name (still failing)',
+      /*
       AlertKind.recovered => 'Recovered: $name',
+      */
+      // Gene - Nov, 19, 2026: Omit "- restart needed" once a failed broker has already recovered.
+      AlertKind.recovered => 'Recovered: ${_recoveredRuleName(name)}',
       AlertKind.unreachable => 'Broker monitor unreachable',
       AlertKind.reachable => 'Broker monitor reachable again',
     };
+  }
+
+  // Gene - Nov, 19, 2026: Strip "- restart needed" from rule names when building recovery titles.
+  static String _recoveredRuleName(String name) {
+    final cleaned = name
+        .replaceFirst(
+          RegExp(r'\s*[-–—]\s*restart needed\b', caseSensitive: false),
+          '',
+        )
+        .trim();
+    return cleaned.isEmpty ? name : cleaned;
   }
 }

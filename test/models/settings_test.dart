@@ -183,6 +183,31 @@ void main() {
       'http://10.1.2.3:8080/broker',
     );
   });
+
+  // Gene - Nov, 19, 2026: Added tests for teamsAlertDescription default, custom persistence, explicit empty string, and missing-key migration.
+  test('teamsAlertDescription defaults and round-trips including empty string', () {
+    const defaults = Settings();
+    expect(
+      defaults.teamsAlertDescription,
+      'Can anyone check {appname} if down?',
+    );
+    expect(
+      Settings.fromMap({}).teamsAlertDescription,
+      'Can anyone check {appname} if down?',
+    );
+
+    final custom = defaults.copyWith(
+      teamsAlertDescription: 'Ops team: check {appname} on {server}',
+    );
+    final roundTripped = Settings.fromMap(custom.toMap());
+    expect(
+      roundTripped.teamsAlertDescription,
+      'Ops team: check {appname} on {server}',
+    );
+
+    final blank = defaults.copyWith(teamsAlertDescription: '');
+    expect(Settings.fromMap(blank.toMap()).teamsAlertDescription, '');
+  });
 }
 
 

@@ -1,11 +1,17 @@
+// Gene - Nov, 19, 2026: Imported dart:convert, Settings, HomePage, and services for description editing, recovery card, and clipboard copy tests.
+import 'dart:convert';
+
+import 'package:broker_monitor/src/models/settings.dart';
 import 'package:broker_monitor/src/models/teams_webhook.dart';
 import 'package:broker_monitor/src/monitor_controller.dart';
 import 'package:broker_monitor/src/notify/desktop_notifier.dart';
 import 'package:broker_monitor/src/notify/teams_notifier.dart';
 import 'package:broker_monitor/src/rules/rules_store.dart';
 import 'package:broker_monitor/src/settings/settings_store.dart';
+import 'package:broker_monitor/src/ui/home_page.dart';
 import 'package:broker_monitor/src/ui/settings_dialog.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -326,6 +332,234 @@ void main() {
 
     expect(controller.settings.teamsWebhooks, isEmpty);
     controller.dispose();
+  });
+
+  // Gene - Nov, 19, 2026: Widget & controller tests for modifiable Teams alert description, recovery title without "- restart needed", and row clipboard copy.
+  testWidgets('SettingsDialog edits, previews, resets, and persists Teams alert description', (tester) async {
+    final recordingTeams = RecordingTeamsNotifier();
+    final controller = MonitorController(
+      store: SettingsStore(),
+      rulesStore: RulesStore(),
+      desktop: TestDesktopNotifier(),
+      teams: recordingTeams,
+      fetcher: (_, _) async => '''
+<html><body>
+<h3>Last hour Failed requests</h3>
+<table>
+  <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
+  <tbody>
+    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB2</td><td>13:08:54</td><td>0</td><td>FAIL</td></tr>
+  </tbody>
+</table>
+</body></html>
+''',
+    );
+    addTearDown(controller.dispose);
+    await controller.updateRules([defaultRule(1)]);
+    await controller.updateSettings(
+      controller.settings.copyWith(
+        teamsEnabled: true,
+        teamsWebhooks: const [
+          TeamsWebhook(
+            id: 'h1',
+            name: 'Ops',
+            url: 'https://ops.teams/hook',
+            isEnabled: true,
+          ),
+        ],
+      ),
+    );
+    recordingTeams.sent.clear();
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: Center(
+              child: ElevatedButton(
+                onPressed: () => showDialog<void>(
+                  context: context,
+                  builder: (_) => SettingsDialog(controller: controller),
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    final descField =
+        find.byKey(const ValueKey('teams_alert_description_field'));
+    await tester.ensureVisible(descField);
+    await tester.pumpAndSettle();
+    expect(descField, findsOneWidget);
+    expect(
+      tester.widget<TextField>(descField).controller?.text,
+      Settings.defaultTeamsAlertDescription,
+    );
+    expect(
+      find.text('Preview: Can anyone check ProPest if down?'),
+      findsOneWidget,
+    );
+
+    await tester.enterText(descField, 'Team, please check {appname} on {server}');
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Preview: Team, please check ProPest on WEB2'),
+      findsOneWidget,
+    );
+
+    final resetBtn =
+        find.byKey(const ValueKey('reset_teams_alert_description_button'));
+    await tester.ensureVisible(resetBtn);
+    await tester.tap(resetBtn);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(descField).controller?.text,
+      Settings.defaultTeamsAlertDescription,
+    );
+
+    await tester.enterText(descField, 'Kindly check {appname} status');
+    await tester.pumpAndSettle();
+
+    final saveBtn = find.text('Save');
+    await tester.ensureVisible(saveBtn);
+    await tester.tap(saveBtn);
+    await tester.pumpAndSettle();
+
+    expect(
+      controller.settings.teamsAlertDescription,
+      'Kindly check {appname} status',
+    );
+
+    await controller.pollNow(manual: true);
+    expect(recordingTeams.sent.length, 1);
+    final encodedCard = jsonEncode(recordingTeams.sent.single.$2);
+    expect(encodedCard, contains('Kindly check ProPest status'));
+
+    await controller.testTeams('https://ops.teams/hook');
+    expect(
+      jsonEncode(recordingTeams.sent.last.$2),
+      contains('Kindly check TestApp status'),
+    );
+  });
+
+  test('MonitorController.markRecovered sends "Recovered: Failed broker" without "- restart needed" or failure copy prompt', () async {
+    final recordingTeams = RecordingTeamsNotifier();
+    final controller = MonitorController(
+      store: SettingsStore(),
+      rulesStore: RulesStore(),
+      desktop: TestDesktopNotifier(),
+      teams: recordingTeams,
+      fetcher: (_, _) async => '''
+<html><body>
+<h3>Last hour Failed requests</h3>
+<table>
+  <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
+  <tbody>
+    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
+  </tbody>
+</table>
+</body></html>
+''',
+    );
+    addTearDown(controller.dispose);
+
+    await controller.init();
+    await controller.updateSettings(
+      controller.settings.copyWith(
+        teamsEnabled: true,
+        teamsWebhooks: const [
+          TeamsWebhook(
+            id: 'h1',
+            name: 'Ops',
+            url: 'https://ops.teams/hook',
+            isEnabled: true,
+          ),
+        ],
+      ),
+    );
+    await controller.pollNow(manual: true);
+    recordingTeams.sent.clear();
+
+    final row = controller.failingRows.single;
+    await controller.markRecovered(row);
+
+    expect(recordingTeams.sent.length, 1);
+    final payload = recordingTeams.sent.single.$2;
+    final body = (((payload['attachments'] as List).single as Map)['content']
+        as Map)['body'] as List;
+    expect((body[0] as Map)['text'], 'Recovered: Failed broker');
+    expect((body.last as Map)['text'], 'Marked as recovered');
+    expect(jsonEncode(payload), isNot(contains('Can anyone check')));
+  });
+
+  testWidgets('HomePage failing row Copy button copies formatted alert message to clipboard', (tester) async {
+    tester.view.physicalSize = const Size(1280, 820);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    String? copiedText;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copiedText = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(() {
+      tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+
+    final controller = MonitorController(
+      store: SettingsStore(),
+      rulesStore: RulesStore(),
+      desktop: TestDesktopNotifier(),
+      teams: RecordingTeamsNotifier(),
+      fetcher: (_, _) async => '''
+<html><body>
+<h3>Last hour Failed requests</h3>
+<table>
+  <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
+  <tbody>
+    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
+  </tbody>
+</table>
+</body></html>
+''',
+    );
+    addTearDown(controller.dispose);
+    await controller.updateRules([defaultRule(1)]);
+    await controller.pollNow(manual: true);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomePage(controller: controller),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final row = controller.failingRows.single;
+    final copyBtn = find.byKey(ValueKey('copy_alert_message_${row.key}'));
+    await tester.ensureVisible(copyBtn);
+    await tester.tap(copyBtn);
+    await tester.pumpAndSettle();
+
+    expect(copiedText, 'Can anyone check ProPest if down?');
+    expect(
+      find.text('Copied: Can anyone check ProPest if down?'),
+      findsOneWidget,
+    );
   });
 }
 

@@ -2,6 +2,8 @@ import 'dart:convert';
 
 import 'package:broker_monitor/src/alerts/alert_engine.dart';
 import 'package:broker_monitor/src/models/broker_row.dart';
+// Gene - Nov, 19, 2026: Imported DesktopNotifier to verify recovery title formatting.
+import 'package:broker_monitor/src/notify/desktop_notifier.dart';
 import 'package:broker_monitor/src/notify/teams_notifier.dart';
 import 'package:broker_monitor/src/rules/rule.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -86,5 +88,160 @@ void main() {
 
     final bad = TeamsNotifier(client: MockClient((_) async => http.Response('nope', 400)));
     expect(() => bad.send('https://example.test/hook', {}), throwsException);
+  });
+
+  // Gene - Nov, 19, 2026: Tests for recovery title stripping "- restart needed" and copy-pasteable Teams description formatting.
+  test('DesktopNotifier.titleFor removes "- restart needed" when recovered', () {
+    expect(
+      DesktopNotifier.titleFor(
+        const AlertEvent(AlertKind.newFailure, [sample], rule: failedRule),
+      ),
+      'Failed broker - restart needed',
+    );
+    expect(
+      DesktopNotifier.titleFor(
+        const AlertEvent(AlertKind.stillFailing, [sample], rule: failedRule),
+      ),
+      'Failed broker - restart needed (still failing)',
+    );
+    expect(
+      DesktopNotifier.titleFor(
+        const AlertEvent(AlertKind.recovered, [sample], rule: failedRule),
+      ),
+      'Recovered: Failed broker',
+    );
+    const warn = Rule(id: 'w', name: 'Slow requests', severity: Severity.warning);
+    expect(
+      DesktopNotifier.titleFor(
+        const AlertEvent(AlertKind.recovered, [sample], rule: warn),
+      ),
+      'Recovered: Slow requests',
+    );
+  });
+
+  test('buildTeamsCard appends default copy-paste description on failures and omits it on recovery', () {
+    final failCard = buildTeamsCard(
+      const AlertEvent(AlertKind.newFailure, [sample], rule: failedRule),
+      monitorUrl: 'http://monitor.example/',
+      now: now,
+    );
+    final failBody = bodyOf(failCard);
+    expect((failBody.last as Map)['text'], 'Can anyone check ProPest if down?');
+    expect((failBody.last as Map)['separator'], isTrue);
+
+    final stillCard = buildTeamsCard(
+      const AlertEvent(AlertKind.stillFailing, [sample], rule: failedRule),
+      monitorUrl: 'http://monitor.example/',
+      now: now,
+    );
+    expect(
+      (bodyOf(stillCard).last as Map)['text'],
+      'Can anyone check ProPest if down?',
+    );
+
+    final recoveredCard = buildTeamsCard(
+      const AlertEvent(AlertKind.recovered, [sample], rule: failedRule),
+      monitorUrl: 'http://monitor.example/',
+      now: now,
+    );
+    final recoveredBody = bodyOf(recoveredCard);
+    expect((recoveredBody[0] as Map)['text'], 'Recovered: Failed broker');
+    expect(
+      recoveredBody.where((b) =>
+          (b as Map)['text']?.toString().contains('Can anyone check') ?? false),
+      isEmpty,
+    );
+  });
+
+  test('formatTeamsAlertDescription and custom template handle placeholders, deduplication, fallback, and blank omission', () {
+    const secondSameApp = BrokerRow(
+      tableIndex: 0,
+      tableTitle: 'Last hour Failed requests',
+      app: 'ProPest',
+      program: 'OtherProg',
+      server: 'WEB3',
+      time: '13:09:00',
+      elapse: 1,
+      status: 'FAIL',
+    );
+    const otherApp = BrokerRow(
+      tableIndex: 0,
+      tableTitle: 'Last hour Failed requests',
+      app: 'ClientTwo',
+      program: 'MainProg',
+      server: 'WEB4',
+      time: '13:09:05',
+      elapse: 0,
+      status: 'FAIL',
+    );
+    const emptyApp = BrokerRow(
+      tableIndex: 0,
+      tableTitle: 'Last hour Failed requests',
+      app: '',
+      program: 'FallbackProg',
+      server: 'WEB5',
+      time: '13:09:10',
+      elapse: 0,
+      status: 'FAIL',
+    );
+
+    expect(
+      formatTeamsAlertDescription(
+        'Check {appName} ({app}) - {program} on {server} [{status}]',
+        sample,
+      ),
+      'Check ProPest (ProPest) - SaveJobPortal on WEB2 [FAIL]',
+    );
+    expect(
+      formatTeamsAlertDescription('Can anyone check {appname} if down?', emptyApp),
+      'Can anyone check FallbackProg if down?',
+    );
+
+    final dedupedCard = buildTeamsCard(
+      const AlertEvent(
+        AlertKind.newFailure,
+        [sample, secondSameApp, otherApp],
+        rule: failedRule,
+      ),
+      monitorUrl: 'http://monitor.example/',
+      now: now,
+      descriptionTemplate: 'Please verify {appname} on {server}',
+    );
+    final textBlocks = bodyOf(dedupedCard)
+        .cast<Map>()
+        .where((b) => b['type'] == 'TextBlock')
+        .map((b) => b['text'])
+        .toList();
+    expect(textBlocks, contains('Please verify ProPest on WEB2'));
+    expect(textBlocks, contains('Please verify ProPest on WEB3'));
+    expect(textBlocks, contains('Please verify ClientTwo on WEB4'));
+
+    final sameTemplateCard = buildTeamsCard(
+      const AlertEvent(
+        AlertKind.newFailure,
+        [sample, secondSameApp, otherApp],
+        rule: failedRule,
+      ),
+      monitorUrl: 'http://monitor.example/',
+      now: now,
+    );
+    final sameAppBlocks = bodyOf(sameTemplateCard)
+        .cast<Map>()
+        .where((b) => b['text'] == 'Can anyone check ProPest if down?')
+        .toList();
+    expect(sameAppBlocks.length, 1);
+    expect(
+      bodyOf(sameTemplateCard).cast<Map>().any(
+          (b) => b['text'] == 'Can anyone check ClientTwo if down?'),
+      isTrue,
+    );
+
+    final blankDescCard = buildTeamsCard(
+      const AlertEvent(AlertKind.newFailure, [sample], rule: failedRule),
+      monitorUrl: 'http://monitor.example/',
+      now: now,
+      descriptionTemplate: '   ',
+    );
+    expect(bodyOf(blankDescCard).length, 3);
   });
 }

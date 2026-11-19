@@ -1,8 +1,11 @@
 import 'package:flutter/material.dart';
 
+// Gene - Nov, 19, 2026: Imported BrokerRow and teams_notifier for live preview of the Teams alert description template.
+import '../models/broker_row.dart';
 import '../models/settings.dart';
 import '../models/teams_webhook.dart';
 import '../monitor_controller.dart';
+import '../notify/teams_notifier.dart';
 // Gene - Nov, 12, 2026: Imported skeuomorphic hardware panel widgets for SettingsDialog.
 import 'skeuomorphic_widgets.dart';
 import 'ui_components.dart';
@@ -47,12 +50,24 @@ class _SettingsDialogState extends State<SettingsDialog> {
   late final _startTime =
       TextEditingController(text: _initial.scheduleStartTime);
   late final _endTime = TextEditingController(text: _initial.scheduleEndTime);
+  // Gene - Nov, 19, 2026: Controller for the modifiable Teams alert description template.
+  late final _teamsAlertDescription =
+      TextEditingController(text: _initial.teamsAlertDescription);
 
   @override
   void dispose() {
+    /*
     for (final c in [
       _url, _interval, _timeout, _titleFilter, _indexes, _cooldown,
       _alarmEvery, _startTime, _endTime,
+    ]) {
+      c.dispose();
+    }
+    */
+    // Gene - Nov, 19, 2026: Dispose _teamsAlertDescription alongside existing controllers.
+    for (final c in [
+      _url, _interval, _timeout, _titleFilter, _indexes, _cooldown,
+      _alarmEvery, _startTime, _endTime, _teamsAlertDescription,
     ]) {
       c.dispose();
     }
@@ -71,6 +86,8 @@ class _SettingsDialogState extends State<SettingsDialog> {
         teamsEnabled: _teams,
         teamsWebhooks: _webhooks,
         teamsWebhookUrl: _webhooks.firstOrNull?.url ?? '',
+        // Gene - Nov, 19, 2026: Persist modified Teams alert description template on Save.
+        teamsAlertDescription: _teamsAlertDescription.text.trim(),
         soundAlarm: _sound,
         alarmRepeat: _alarmRepeat,
         alarmRepeatSeconds:
@@ -108,7 +125,14 @@ class _SettingsDialogState extends State<SettingsDialog> {
       _testingIds.add(id);
       _testResults.remove(id);
     });
+    /*
     final result = await widget.controller.testTeams(webhook.url.trim());
+    */
+    // Gene - Nov, 19, 2026: Pass current description field value when testing a Teams webhook.
+    final result = await widget.controller.testTeams(
+      webhook.url.trim(),
+      descriptionTemplate: _teamsAlertDescription.text,
+    );
     if (mounted) {
       setState(() {
         _testingIds.remove(id);
@@ -123,6 +147,8 @@ class _SettingsDialogState extends State<SettingsDialog> {
       builder: (_) => _WebhookEditDialog(
         existing: existing,
         controller: widget.controller,
+        // Gene - Nov, 19, 2026: Pass unsaved description template to webhook dialog test button.
+        descriptionTemplate: _teamsAlertDescription.text,
       ),
     );
 
@@ -338,6 +364,9 @@ class _SettingsDialogState extends State<SettingsDialog> {
                 onChanged: (v) => setState(() => _unreachable = v),
               ),
               const SizedBox(height: 8),
+              // Gene - Nov, 19, 2026: Editable Teams alert description template field with preview and reset action.
+              _buildTeamsAlertDescriptionField(context),
+              const SizedBox(height: 8),
               _buildTeamsWebhooksSection(context),
             ],
           ),
@@ -417,6 +446,73 @@ class _SettingsDialogState extends State<SettingsDialog> {
                 ),
         ),
         onChanged: (_) => setState(() {}),
+      ),
+    );
+  }
+
+  // Gene - Nov, 19, 2026: Sample row used to render a live preview of the Teams alert description template.
+  static const _previewSampleRow = BrokerRow(
+    tableIndex: 0,
+    tableTitle: 'Last hour Failed requests',
+    app: 'ProPest',
+    program: 'SaveJobPortal',
+    server: 'WEB2',
+    time: '13:08:54',
+    elapse: 0,
+    status: 'FAIL',
+  );
+
+  // Gene - Nov, 19, 2026: Field for editing the copy-pasteable Teams alert description template with reset and live preview.
+  Widget _buildTeamsAlertDescriptionField(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final trimmed = _teamsAlertDescription.text.trim();
+    final isDefault = trimmed == Settings.defaultTeamsAlertDescription;
+    final preview =
+        formatTeamsAlertDescription(_teamsAlertDescription.text, _previewSampleRow);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          TextField(
+            key: const ValueKey('teams_alert_description_field'),
+            controller: _teamsAlertDescription,
+            minLines: 1,
+            maxLines: 2,
+            decoration: InputDecoration(
+              labelText: 'Teams alert description',
+              hintText: Settings.defaultTeamsAlertDescription,
+              helperText:
+                  'Placeholders: {appname}, {program}, {server} (leave blank to omit)',
+              isDense: true,
+              suffixIcon: isDefault
+                  ? null
+                  : IconButton(
+                      key: const ValueKey(
+                          'reset_teams_alert_description_button'),
+                      icon: const Icon(Icons.restore, size: 20),
+                      tooltip: 'Reset to default',
+                      onPressed: () {
+                        setState(() {
+                          _teamsAlertDescription.text =
+                              Settings.defaultTeamsAlertDescription;
+                        });
+                      },
+                    ),
+            ),
+            onChanged: (_) => setState(() {}),
+          ),
+          if (preview.isNotEmpty) ...[
+            const SizedBox(height: 6),
+            Text(
+              'Preview: $preview',
+              key: const ValueKey('teams_alert_description_preview'),
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
+            ),
+          ],
+        ],
       ),
     );
   }
@@ -702,10 +798,13 @@ class _SettingsDialogState extends State<SettingsDialog> {
 class _WebhookEditDialog extends StatefulWidget {
   final TeamsWebhook? existing;
   final MonitorController controller;
+  // Gene - Nov, 19, 2026: Optional descriptionTemplate passed from SettingsDialog for live test previews.
+  final String? descriptionTemplate;
 
   const _WebhookEditDialog({
     this.existing,
     required this.controller,
+    this.descriptionTemplate,
   });
 
   @override
@@ -803,8 +902,15 @@ class _WebhookEditDialogState extends State<_WebhookEditDialog> {
                               _dialogTesting = true;
                               _dialogTestResult = null;
                             });
+                            /*
                             final res = await widget.controller
                                 .testTeams(_urlCtrl.text.trim());
+                            */
+                            // Gene - Nov, 19, 2026: Forward unsaved descriptionTemplate when testing from the webhook dialog.
+                            final res = await widget.controller.testTeams(
+                              _urlCtrl.text.trim(),
+                              descriptionTemplate: widget.descriptionTemplate,
+                            );
                             if (mounted) {
                               setState(() {
                                 _dialogTesting = false;
