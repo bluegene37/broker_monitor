@@ -208,6 +208,53 @@ void main() {
     final blank = defaults.copyWith(teamsAlertDescription: '');
     expect(Settings.fromMap(blank.toMap()).teamsAlertDescription, '');
   });
+
+  // Gene - Nov, 20, 2026: Added tests for secondaryMonitorUrl default, upgrade preservation, explicit blank, and configuredMonitorUrls deduplication.
+  test('secondaryMonitorUrl defaults to VPN-off URL, round-trips blank, and deduplicates configuredMonitorUrls', () {
+    const defaults = Settings();
+    expect(
+      defaults.secondaryMonitorUrl,
+      'http://brokermonitor.myflo.com.au:58801/',
+    );
+    expect(
+      Settings.defaultSecondaryMonitorUrl,
+      'http://brokermonitor.myflo.com.au:58801/',
+    );
+    expect(
+      Settings.fromMap({}).secondaryMonitorUrl,
+      'http://brokermonitor.myflo.com.au:58801/',
+    );
+    expect(
+      defaults.configuredMonitorUrls,
+      [
+        'http://192.168.100.70:58801/',
+        'http://brokermonitor.myflo.com.au:58801/',
+      ],
+    );
+
+    final custom = defaults.copyWith(
+      secondaryMonitorUrl: 'https://broker-backup.myflo.com.au/',
+    );
+    final reloaded = Settings.fromMap(custom.toMap());
+    expect(reloaded.secondaryMonitorUrl, 'https://broker-backup.myflo.com.au/');
+    expect(reloaded.configuredMonitorUrls, [
+      'http://192.168.100.70:58801/',
+      'https://broker-backup.myflo.com.au/',
+    ]);
+
+    final blankSecondary = defaults.copyWith(secondaryMonitorUrl: '');
+    final reloadedBlank = Settings.fromMap(blankSecondary.toMap());
+    expect(reloadedBlank.secondaryMonitorUrl, '');
+    expect(reloadedBlank.configuredMonitorUrls, ['http://192.168.100.70:58801/']);
+
+    final duplicateSecondary = defaults.copyWith(
+      secondaryMonitorUrl: 'HTTP://192.168.100.70:58801',
+    );
+    expect(
+      duplicateSecondary.configuredMonitorUrls,
+      ['http://192.168.100.70:58801/'],
+    );
+  });
 }
 
 

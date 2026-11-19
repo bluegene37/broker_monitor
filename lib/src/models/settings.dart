@@ -8,6 +8,9 @@ import 'teams_webhook.dart';
 class Settings {
   // Gene - Nov, 13, 2026: Defined default and legacy broker monitor URLs for migration and reset-to-default UI.
   static const String defaultMonitorUrl = 'http://192.168.100.70:58801/';
+  // Gene - Nov, 20, 2026: Added default secondary (VPN off) broker monitor URL for automatic failover.
+  static const String defaultSecondaryMonitorUrl =
+      'http://brokermonitor.myflo.com.au:58801/';
   static const String legacyMonitorUrl = 'http://brokermonitor.enets.local/';
   // Gene - Nov, 19, 2026: Default copy-pasteable Teams alert description template with {appname} placeholder.
   static const String defaultTeamsAlertDescription =
@@ -19,6 +22,8 @@ class Settings {
     */
     // Gene - Nov, 13, 2026: Updated default broker monitor URL to http://192.168.100.70:58801/.
     this.monitorUrl = defaultMonitorUrl,
+    // Gene - Nov, 20, 2026: Added secondary (VPN off) broker monitor URL defaulting to http://brokermonitor.myflo.com.au:58801/.
+    this.secondaryMonitorUrl = defaultSecondaryMonitorUrl,
     this.pollIntervalSeconds = 60,
     this.requestTimeoutSeconds = 90,
     this.tableTitleFilter = BrokerPageParser.defaultTableTitleFilter,
@@ -45,6 +50,8 @@ class Settings {
   });
 
   final String monitorUrl;
+  // Gene - Nov, 20, 2026: Secondary / VPN-off broker monitor URL checked automatically when primary is unavailable.
+  final String secondaryMonitorUrl;
   final int pollIntervalSeconds;
   final int requestTimeoutSeconds;
 
@@ -106,6 +113,27 @@ class Settings {
   Duration get cooldown => Duration(minutes: cooldownMinutes);
   Duration get alarmRepeatEvery => Duration(seconds: alarmRepeatSeconds);
 
+  // Gene - Nov, 20, 2026: Returns deduplicated non-empty broker URLs in priority order (VPN on primary, VPN off secondary).
+  List<String> get configuredMonitorUrls {
+    final primary = monitorUrl.trim();
+    final secondary = secondaryMonitorUrl.trim();
+    final urls = <String>[];
+    if (primary.isNotEmpty) {
+      urls.add(primary);
+    }
+    if (secondary.isNotEmpty &&
+        !urls.any((u) => _normalizeUrl(u) == _normalizeUrl(secondary))) {
+      urls.add(secondary);
+    }
+    if (urls.isEmpty) {
+      urls.add(defaultMonitorUrl);
+    }
+    return List.unmodifiable(urls);
+  }
+
+  static String _normalizeUrl(String url) =>
+      url.trim().toLowerCase().replaceAll(RegExp(r'/+$'), '');
+
   /// Returns all configured Teams webhooks. If [teamsWebhooks] is empty but
   /// legacy [teamsWebhookUrl] is set, synthesizes a single webhook from it.
   List<TeamsWebhook> get effectiveWebhooks {
@@ -155,6 +183,8 @@ class Settings {
 
   Settings copyWith({
     String? monitorUrl,
+    // Gene - Nov, 20, 2026: Allow updating secondaryMonitorUrl via copyWith.
+    String? secondaryMonitorUrl,
     int? pollIntervalSeconds,
     int? requestTimeoutSeconds,
     String? tableTitleFilter,
@@ -197,6 +227,8 @@ class Settings {
 
     return Settings(
       monitorUrl: monitorUrl ?? this.monitorUrl,
+      // Gene - Nov, 20, 2026: Preserve or replace secondaryMonitorUrl in copyWith.
+      secondaryMonitorUrl: secondaryMonitorUrl ?? this.secondaryMonitorUrl,
       pollIntervalSeconds: pollIntervalSeconds ?? this.pollIntervalSeconds,
       requestTimeoutSeconds:
           requestTimeoutSeconds ?? this.requestTimeoutSeconds,
@@ -228,6 +260,8 @@ class Settings {
 
   Map<String, Object> toMap() => {
         'monitorUrl': monitorUrl,
+        // Gene - Nov, 20, 2026: Persist secondaryMonitorUrl in Settings map.
+        'secondaryMonitorUrl': secondaryMonitorUrl,
         'pollIntervalSeconds': pollIntervalSeconds,
         'requestTimeoutSeconds': requestTimeoutSeconds,
         'tableTitleFilter': tableTitleFilter,
@@ -297,6 +331,10 @@ class Settings {
       */
       // Gene - Nov, 13, 2026: Upgrade empty or legacy default broker URL to the new default while preserving custom URLs.
       monitorUrl: _upgradeMonitorUrl(map['monitorUrl'] as String?),
+      // Gene - Nov, 20, 2026: Load secondaryMonitorUrl, defaulting to VPN-off URL on upgrade while preserving an explicit empty string.
+      secondaryMonitorUrl:
+          (map['secondaryMonitorUrl'] as String?)?.trim() ??
+              d.secondaryMonitorUrl,
       pollIntervalSeconds:
           map['pollIntervalSeconds'] as int? ?? d.pollIntervalSeconds,
       requestTimeoutSeconds:

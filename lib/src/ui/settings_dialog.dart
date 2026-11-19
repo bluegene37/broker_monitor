@@ -22,6 +22,9 @@ class SettingsDialog extends StatefulWidget {
 class _SettingsDialogState extends State<SettingsDialog> {
   late final Settings _initial = widget.controller.settings;
   late final _url = TextEditingController(text: _initial.monitorUrl);
+  // Gene - Nov, 20, 2026: Controller for the secondary (VPN off) Broker URL.
+  late final _secondaryUrl =
+      TextEditingController(text: _initial.secondaryMonitorUrl);
   late final _interval =
       TextEditingController(text: '${_initial.pollIntervalSeconds}');
   late final _timeout =
@@ -64,10 +67,19 @@ class _SettingsDialogState extends State<SettingsDialog> {
       c.dispose();
     }
     */
+    /*
     // Gene - Nov, 19, 2026: Dispose _teamsAlertDescription alongside existing controllers.
     for (final c in [
       _url, _interval, _timeout, _titleFilter, _indexes, _cooldown,
       _alarmEvery, _startTime, _endTime, _teamsAlertDescription,
+    ]) {
+      c.dispose();
+    }
+    */
+    // Gene - Nov, 20, 2026: Dispose _secondaryUrl controller alongside existing controllers.
+    for (final c in [
+      _url, _secondaryUrl, _interval, _timeout, _titleFilter, _indexes,
+      _cooldown, _alarmEvery, _startTime, _endTime, _teamsAlertDescription,
     ]) {
       c.dispose();
     }
@@ -76,6 +88,8 @@ class _SettingsDialogState extends State<SettingsDialog> {
 
   Settings _build() => _initial.copyWith(
         monitorUrl: _url.text.trim(),
+        // Gene - Nov, 20, 2026: Persist secondary (VPN off) Broker URL on Save.
+        secondaryMonitorUrl: _secondaryUrl.text.trim(),
         pollIntervalSeconds: _int(_interval, _initial.pollIntervalSeconds, min: 10),
         requestTimeoutSeconds:
             _int(_timeout, _initial.requestTimeoutSeconds, min: 5),
@@ -206,6 +220,8 @@ class _SettingsDialogState extends State<SettingsDialog> {
               */
               // Gene - Nov, 13, 2026: Renamed Monitor URL to Broker URL with inline HTTP/HTTPS validation and one-click reset to the default broker URL.
               _buildBrokerUrlField(),
+              // Gene - Nov, 20, 2026: Added secondary Broker URL (VPN Off) field for automatic dual-URL failover.
+              _buildSecondaryBrokerUrlField(),
               const Text(
                 'What counts as a failure is defined under Rules (list icon in the toolbar).',
                 style: TextStyle(fontSize: 12),
@@ -384,8 +400,18 @@ class _SettingsDialogState extends State<SettingsDialog> {
             if (context.mounted) Navigator.of(context).pop();
           },
           */
+          /*
           // Gene - Nov, 13, 2026: Disable Save while Broker URL validation fails so invalid URLs cannot be saved.
           onPressed: _validateBrokerUrl(_url.text) != null
+              ? null
+              : () async {
+                  await widget.controller.updateSettings(_build());
+                  if (context.mounted) Navigator.of(context).pop();
+                },
+          */
+          // Gene - Nov, 20, 2026: Disable Save when either primary or secondary Broker URL fails validation.
+          onPressed: _validateBrokerUrl(_url.text) != null ||
+                  _validateSecondaryBrokerUrl(_secondaryUrl.text) != null
               ? null
               : () async {
                   await widget.controller.updateSettings(_build());
@@ -427,7 +453,11 @@ class _SettingsDialogState extends State<SettingsDialog> {
         key: const ValueKey('broker_url_field'),
         controller: _url,
         decoration: InputDecoration(
+          /*
           labelText: 'Broker URL',
+          */
+          // Gene - Nov, 20, 2026: Clarify primary Broker URL as VPN On alongside the VPN Off fallback URL field.
+          labelText: 'Broker URL (VPN On)',
           hintText: Settings.defaultMonitorUrl,
           helperText: 'Default: ${Settings.defaultMonitorUrl}',
           errorText: error,
@@ -441,6 +471,55 @@ class _SettingsDialogState extends State<SettingsDialog> {
                   onPressed: () {
                     setState(() {
                       _url.text = Settings.defaultMonitorUrl;
+                    });
+                  },
+                ),
+        ),
+        onChanged: (_) => setState(() {}),
+      ),
+    );
+  }
+
+  // Gene - Nov, 20, 2026: Validates optional secondary Broker URL (blank disables fallback; non-blank must be http:// or https:// with host).
+  String? _validateSecondaryBrokerUrl(String value) {
+    final trimmed = value.trim();
+    if (trimmed.isEmpty) return null;
+    final uri = Uri.tryParse(trimmed);
+    if (uri == null ||
+        (uri.scheme != 'http' && uri.scheme != 'https') ||
+        uri.host.isEmpty) {
+      return 'Enter a valid http:// or https:// URL (e.g. ${Settings.defaultSecondaryMonitorUrl})';
+    }
+    return null;
+  }
+
+  // Gene - Nov, 20, 2026: Secondary Broker URL (VPN Off) field with validation, default hint, and reset-to-default action.
+  Widget _buildSecondaryBrokerUrlField() {
+    final error = _validateSecondaryBrokerUrl(_secondaryUrl.text);
+    final isDefault =
+        _secondaryUrl.text.trim() == Settings.defaultSecondaryMonitorUrl;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: TextField(
+        key: const ValueKey('secondary_broker_url_field'),
+        controller: _secondaryUrl,
+        decoration: InputDecoration(
+          labelText: 'Broker URL (VPN Off)',
+          hintText: Settings.defaultSecondaryMonitorUrl,
+          helperText:
+              'Default: ${Settings.defaultSecondaryMonitorUrl} (optional; used automatically if primary is unreachable)',
+          errorText: error,
+          isDense: true,
+          suffixIcon: isDefault
+              ? null
+              : IconButton(
+                  key: const ValueKey('reset_secondary_broker_url_button'),
+                  icon: const Icon(Icons.restore, size: 20),
+                  tooltip:
+                      'Reset to default (${Settings.defaultSecondaryMonitorUrl})',
+                  onPressed: () {
+                    setState(() {
+                      _secondaryUrl.text = Settings.defaultSecondaryMonitorUrl;
                     });
                   },
                 ),

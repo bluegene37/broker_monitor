@@ -570,6 +570,7 @@ class _EngineStatusBar extends StatelessWidget {
                         ? Icons.check_circle_outline
                         : Icons.error_outline;
 
+    /*
     final detailText = isPaused
         ? 'Broker background polling is disabled.'
         : isOffline
@@ -582,6 +583,23 @@ class _EngineStatusBar extends StatelessWidget {
                         ? 'No successful poll yet${c.lastError == null ? '' : ': ${c.lastError}'}'
                         : isOk
                             ? 'Last poll ${_ago(c.lastSuccess!)}, next in up to ${c.settings.pollIntervalSeconds}s'
+                                '${c.warning == null ? '' : ' • ${c.warning}'}'
+                            : 'Unreachable ${c.consecutiveFailures}x since ${_ago(c.lastSuccess!)}: ${c.lastError}';
+    */
+    // Gene - Nov, 20, 2026: Display the active working broker URL/host in the status banner during polling and after successful polls.
+    final activeHost = c.activeMonitorHost;
+    final detailText = isPaused
+        ? 'Broker background polling is disabled.'
+        : isOffline
+            ? 'Local internet disconnected. Unreachable Teams alerts are suppressed.'
+            : isOutsideSchedule
+                ? 'Outside scheduled run hours (${c.settings.scheduleStartTime} - ${c.settings.scheduleEndTime}). Automatic polling is paused.'
+                : c.polling
+                    ? 'Fetching live monitor page from ${c.effectiveMonitorUrl} ...'
+                    : c.lastSuccess == null
+                        ? 'No successful poll yet${c.lastError == null ? '' : ': ${c.lastError}'}'
+                        : isOk
+                            ? 'Last poll ${_ago(c.lastSuccess!)}${activeHost == null ? '' : ' via $activeHost'}, next in up to ${c.settings.pollIntervalSeconds}s'
                                 '${c.warning == null ? '' : ' • ${c.warning}'}'
                             : 'Unreachable ${c.consecutiveFailures}x since ${_ago(c.lastSuccess!)}: ${c.lastError}';
 

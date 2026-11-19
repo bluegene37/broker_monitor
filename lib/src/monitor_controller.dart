@@ -62,6 +62,7 @@ class MonitorController extends ChangeNotifier {
         );
   }
   */
+  /*
   // Gene - Nov, 12, 2026: Added shared InternetConnectivityChecker and persistent http.Client management across MonitorController and ClientMonitorController.
   MonitorController({
     required this.store,
@@ -74,6 +75,39 @@ class MonitorController extends ChangeNotifier {
     this.onAlert,
     ClientMonitorController? clientMonitor,
     InternetConnectivityChecker? connectivityChecker,
+  })  : alertStateStore = alertStateStore ?? AlertStateStore(),
+        connectivityChecker = connectivityChecker ?? InternetConnectivityChecker(),
+        _ownedHttpClient = fetcher == null ? http.Client() : null {
+    _fetch = fetcher ?? _clientFetcher;
+    this.clientMonitor = clientMonitor ??
+        ClientMonitorController(
+          store: ClientUrlStore(),
+          checker: ClientUrlChecker(),
+          settingsStore: store,
+          desktop: desktop,
+          teams: teams,
+          alarm: alarm,
+          connectivityChecker: this.connectivityChecker,
+          onAlertStateChanged: () {
+            onAlert?.call(failingRows, alarmActive);
+            notifyListeners();
+          },
+        );
+  }
+  */
+  // Gene - Nov, 20, 2026: Added optional fallbackHedgeDelay for staggered dual-URL (VPN on / VPN off) broker failover.
+  MonitorController({
+    required this.store,
+    required this.rulesStore,
+    required this.desktop,
+    required this.teams,
+    this.alarm,
+    AlertStateStore? alertStateStore,
+    PageFetcher? fetcher,
+    this.onAlert,
+    ClientMonitorController? clientMonitor,
+    InternetConnectivityChecker? connectivityChecker,
+    this.fallbackHedgeDelay = const Duration(seconds: 3),
   })  : alertStateStore = alertStateStore ?? AlertStateStore(),
         connectivityChecker = connectivityChecker ?? InternetConnectivityChecker(),
         _ownedHttpClient = fetcher == null ? http.Client() : null {
@@ -106,6 +140,24 @@ class MonitorController extends ChangeNotifier {
   final InternetConnectivityChecker connectivityChecker;
   final http.Client? _ownedHttpClient;
   late final PageFetcher _fetch;
+  // Gene - Nov, 20, 2026: Delay before hedging a slow/hanging primary broker URL with the secondary URL, plus active-URL tracking.
+  final Duration fallbackHedgeDelay;
+  String? activeMonitorUrl;
+  Timer? _activeHedgeTimer;
+  bool _disposed = false;
+
+  /// Currently working broker URL, falling back to the primary configured URL.
+  String get effectiveMonitorUrl => activeMonitorUrl ?? settings.monitorUrl;
+
+  /// Compact host:port label for [activeMonitorUrl], or null before first success.
+  String? get activeMonitorHost =>
+      activeMonitorUrl == null ? null : _shortUrlLabel(activeMonitorUrl!);
+
+  static String _shortUrlLabel(String url) {
+    final uri = Uri.tryParse(url);
+    if (uri == null || uri.host.isEmpty) return url;
+    return uri.hasPort ? '${uri.host}:${uri.port}' : uri.host;
+  }
 
   Future<String> _clientFetcher(Uri url, Duration timeout) async {
     final response = await _ownedHttpClient!.get(url).timeout(timeout);
@@ -216,8 +268,13 @@ class MonitorController extends ChangeNotifier {
   Future<void> updateSettings(Settings next) async {
     final intervalChanged = next.pollIntervalSeconds != settings.pollIntervalSeconds;
     final enabledChanged = next.brokerCheckEnabled != settings.brokerCheckEnabled;
+    /*
     // Gene - Nov, 13, 2026: Track monitorUrl changes so saving a new Broker URL immediately clears stale errors and re-polls.
     final urlChanged = next.monitorUrl != settings.monitorUrl;
+    */
+    // Gene - Nov, 20, 2026: Track changes to either primary or secondary Broker URL so saving resets active URL and re-polls immediately.
+    final urlChanged = next.monitorUrl != settings.monitorUrl ||
+        next.secondaryMonitorUrl != settings.secondaryMonitorUrl;
     final scheduleChanged = next.scheduleEnabled != settings.scheduleEnabled ||
         next.scheduleDays != settings.scheduleDays ||
         next.scheduleStartTime != settings.scheduleStartTime ||
@@ -225,9 +282,17 @@ class MonitorController extends ChangeNotifier {
     settings = next;
     _applyAlarmSettings();
     await store.save(next);
+    /*
     if (urlChanged) {
       lastError = null;
       _log('Broker URL updated to ${settings.monitorUrl}');
+    }
+    */
+    // Gene - Nov, 20, 2026: Clear activeMonitorUrl and log configured Broker URL(s) when either URL changes.
+    if (urlChanged) {
+      activeMonitorUrl = null;
+      lastError = null;
+      _log('Broker URL(s) updated: ${settings.configuredMonitorUrls.join(' | ')}');
     }
     /*
     notifyListeners();
@@ -356,6 +421,132 @@ class MonitorController extends ChangeNotifier {
     notifyListeners();
   }
 
+  // Gene - Nov, 20, 2026: Sticky-first + staggered hedge failover across primary (VPN on) and secondary (VPN off) broker URLs.
+  List<String> _orderedMonitorUrls() {
+    final configured = settings.configuredMonitorUrls;
+    final active = activeMonitorUrl;
+    if (active != null &&
+        configured.contains(active) &&
+        configured.first != active) {
+      return [active, ...configured.where((u) => u != active)];
+    }
+    return configured;
+  }
+
+  Future<({String url, ({List<BrokerRow> rows, bool hasMatchingTables}) parsed})>
+      _fetchSingleUrl(String url, Duration timeout) async {
+    final baseUri = Uri.parse(url);
+    final rawBody = await _fetch(baseUri, timeout);
+    var parsed = _parser.parseDetailed(rawBody);
+    if (parsed.rows.isEmpty &&
+        BrokerPageParser.looksLikeWebBrokerMonitorV2Shell(rawBody)) {
+      final apiUri = baseUri.resolve('/api/values/BrokerRequests/');
+      final jsonBody = await _fetch(apiUri, timeout);
+      parsed = _parser.parseDetailed(jsonBody);
+    }
+    return (url: url, parsed: parsed);
+  }
+
+  Future<({String url, ({List<BrokerRow> rows, bool hasMatchingTables}) parsed})>
+      _fetchFirstWorkingUrl(List<String> urls, Duration timeout) async {
+    if (urls.length == 1) {
+      return _fetchSingleUrl(urls.first, timeout);
+    }
+
+    final primary = urls[0];
+    final secondary = urls[1];
+    final completer = Completer<
+        ({
+          String url,
+          ({List<BrokerRow> rows, bool hasMatchingTables}) parsed,
+        })>();
+    final errors = <String, String>{};
+    var hasHttpStatusError = false;
+    var secondStarted = false;
+    var completedCount = 0;
+    Timer? hedgeTimer;
+
+    void cancelHedgeTimer() {
+      hedgeTimer?.cancel();
+      if (identical(_activeHedgeTimer, hedgeTimer)) {
+        _activeHedgeTimer = null;
+      }
+      hedgeTimer = null;
+    }
+
+    void recordFailure(String url, Object error) {
+      final msg = error.toString().replaceFirst('Exception: ', '');
+      errors[url] = msg;
+      if (msg.startsWith('HTTP ')) {
+        hasHttpStatusError = true;
+      }
+      completedCount++;
+    }
+
+    void completeIfAllFailed() {
+      if (!completer.isCompleted && completedCount >= 2) {
+        final orderedErrors = <String, String>{
+          for (final u in urls.take(2))
+            if (errors.containsKey(u)) u: errors[u]!,
+        };
+        completer.completeError(
+          _AllBrokerUrlsFailedException(
+            errors: orderedErrors,
+            hasHttpStatusError: hasHttpStatusError,
+          ),
+        );
+      }
+    }
+
+    void startSecond() {
+      if (secondStarted || completer.isCompleted || _disposed) return;
+      secondStarted = true;
+      cancelHedgeTimer();
+      _fetchSingleUrl(secondary, timeout).then((result) {
+        if (!completer.isCompleted) {
+          completer.complete(result);
+        }
+      }).catchError((Object e) {
+        recordFailure(secondary, e);
+        completeIfAllFailed();
+      });
+    }
+
+    final effectiveHedgeDelay =
+        fallbackHedgeDelay < timeout ? fallbackHedgeDelay : timeout;
+    if (effectiveHedgeDelay > Duration.zero) {
+      hedgeTimer = Timer(effectiveHedgeDelay, startSecond);
+      _activeHedgeTimer = hedgeTimer;
+    }
+
+    _fetchSingleUrl(primary, timeout).then((result) {
+      cancelHedgeTimer();
+      if (!completer.isCompleted) {
+        completer.complete(result);
+      }
+    }).catchError((Object e) {
+      cancelHedgeTimer();
+      recordFailure(primary, e);
+      if (!completer.isCompleted) {
+        if (!secondStarted) {
+          startSecond();
+        } else {
+          completeIfAllFailed();
+        }
+      }
+    });
+
+    if (effectiveHedgeDelay <= Duration.zero) {
+      startSecond();
+    }
+
+    try {
+      return await completer.future;
+    } finally {
+      cancelHedgeTimer();
+    }
+  }
+
   Future<void> pollNow({bool manual = false}) async {
     if (_pollInFlight) return;
     final now = DateTime.now();
@@ -386,6 +577,7 @@ class MonitorController extends ChangeNotifier {
       lastError = null;
       await _process(rows, now);
       */
+      /*
       // Gene - Nov, 13, 2026: Automatically follow up WebBrokerMonitorV2 HTML shells with /api/values/BrokerRequests/ JSON fetch while preserving compatibility with server-rendered HTML and direct JSON URLs.
       final baseUri = Uri.parse(settings.monitorUrl);
       final rawBody = await _fetch(baseUri, settings.requestTimeout);
@@ -396,6 +588,31 @@ class MonitorController extends ChangeNotifier {
         final jsonBody = await _fetch(apiUri, settings.requestTimeout);
         parsed = _parser.parseDetailed(jsonBody);
       }
+      final rows = parsed.rows;
+      final now = DateTime.now();
+      internetConnected = true;
+      allRows = rows;
+      lastSuccess = now;
+      lastError = null;
+      await _process(rows, now, hasMatchingTables: parsed.hasMatchingTables);
+      */
+      // Gene - Nov, 20, 2026: Poll configured broker URLs with sticky-first + staggered hedge failover and track the working URL.
+      final candidates = _orderedMonitorUrls();
+      final fetched =
+          await _fetchFirstWorkingUrl(candidates, settings.requestTimeout);
+      if (_disposed) return;
+
+      final previousActive = activeMonitorUrl;
+      activeMonitorUrl = fetched.url;
+      if (previousActive != null && previousActive != fetched.url) {
+        _log('Switched active Broker URL to ${fetched.url}');
+      } else if (previousActive == null &&
+          candidates.length > 1 &&
+          fetched.url != candidates.first) {
+        _log('Primary Broker URL unavailable; using ${fetched.url}');
+      }
+
+      final parsed = fetched.parsed;
       final rows = parsed.rows;
       final now = DateTime.now();
       internetConnected = true;
@@ -414,6 +631,7 @@ class MonitorController extends ChangeNotifier {
       _log('Fetch failed (${_state.consecutiveFetchFailures}x): $message');
       await _dispatch(result.events, now);
       */
+      /*
       // Gene - Nov, 12, 2026: Verify internet connectivity on transport fetch errors so local offline drops never mutate AlertState or send false unreachable/reachable Teams cards.
       final now = DateTime.now();
       final message = e.toString().replaceFirst('Exception: ', '');
@@ -435,11 +653,44 @@ class MonitorController extends ChangeNotifier {
       lastError = message;
       _log('Fetch failed (${_state.consecutiveFetchFailures}x): $message');
       await _dispatch(result.events, now);
+      */
+      // Gene - Nov, 20, 2026: Handle single or aggregated multi-URL fetch failures while preserving HTTP status error vs offline checks.
+      if (_disposed) return;
+      final now = DateTime.now();
+      final isAllFailed = e is _AllBrokerUrlsFailedException;
+      final message = e.toString().replaceFirst('Exception: ', '');
+      final isHttpStatusError =
+          isAllFailed ? e.hasHttpStatusError : message.startsWith('HTTP ');
+      if (!isHttpStatusError) {
+        final isOnline = await connectivityChecker.isInternetAlive();
+        if (_disposed) return;
+        if (!isOnline) {
+          if (internetConnected) {
+            _log('⚠️ Local internet disconnected; suppressing broker unreachable alert.');
+          }
+          internetConnected = false;
+          return;
+        }
+      }
+      internetConnected = true;
+      final result = _engine.onFetchFailure(_state, now, message);
+      _state = result.state;
+      await alertStateStore.save(_state);
+      lastError = message;
+      _log('Fetch failed (${_state.consecutiveFetchFailures}x): $message');
+      await _dispatch(result.events, now);
     } finally {
       polling = false;
       _pollInFlight = false;
+      /*
       onAlert?.call(failingRows, alarmActive);
       notifyListeners();
+      */
+      // Gene - Nov, 20, 2026: Guard post-poll notifications against controller disposal during async fetches.
+      if (!_disposed) {
+        onAlert?.call(failingRows, alarmActive);
+        notifyListeners();
+      }
     }
   }
 
@@ -547,12 +798,24 @@ class MonitorController extends ChangeNotifier {
               buildTeamsCard(event, monitorUrl: settings.monitorUrl, now: now),
             );
             */
+            /*
             // Gene - Nov, 19, 2026: Pass configured Teams alert description template when dispatching alerts.
             await teams.send(
               webhook.url.trim(),
               buildTeamsCard(
                 event,
                 monitorUrl: settings.monitorUrl,
+                now: now,
+                descriptionTemplate: settings.teamsAlertDescription,
+              ),
+            );
+            */
+            // Gene - Nov, 20, 2026: Link Teams alert Open monitor action to the active working broker URL.
+            await teams.send(
+              webhook.url.trim(),
+              buildTeamsCard(
+                event,
+                monitorUrl: effectiveMonitorUrl,
                 now: now,
                 descriptionTemplate: settings.teamsAlertDescription,
               ),
@@ -598,12 +861,25 @@ class MonitorController extends ChangeNotifier {
         buildTeamsCard(sample, monitorUrl: settings.monitorUrl, now: DateTime.now()),
       );
       */
+      /*
       // Gene - Nov, 19, 2026: Pass descriptionTemplate or saved setting into sample Teams test card.
       await teams.send(
         webhookUrl,
         buildTeamsCard(
           sample,
           monitorUrl: settings.monitorUrl,
+          now: DateTime.now(),
+          descriptionTemplate:
+              descriptionTemplate ?? settings.teamsAlertDescription,
+        ),
+      );
+      */
+      // Gene - Nov, 20, 2026: Link Teams sample test card Open monitor action to the active working broker URL.
+      await teams.send(
+        webhookUrl,
+        buildTeamsCard(
+          sample,
+          monitorUrl: effectiveMonitorUrl,
           now: DateTime.now(),
           descriptionTemplate:
               descriptionTemplate ?? settings.teamsAlertDescription,
@@ -748,6 +1024,7 @@ class MonitorController extends ChangeNotifier {
     if (log.length > 200) log.removeLast();
   }
 
+  /*
   @override
   void dispose() {
     _alarmTimer?.cancel();
@@ -757,5 +1034,38 @@ class MonitorController extends ChangeNotifier {
     connectivityChecker.dispose();
     clientMonitor.dispose();
     super.dispose();
+  }
+  */
+  // Gene - Nov, 20, 2026: Mark controller disposed and cancel any pending broker URL hedge timer on teardown.
+  @override
+  void dispose() {
+    _disposed = true;
+    _activeHedgeTimer?.cancel();
+    _activeHedgeTimer = null;
+    _alarmTimer?.cancel();
+    stop();
+    _ownedHttpClient?.close();
+    connectivityChecker.dispose();
+    clientMonitor.dispose();
+    super.dispose();
+  }
+}
+
+// Gene - Nov, 20, 2026: Aggregates failures when all configured broker URLs fail in a poll cycle.
+class _AllBrokerUrlsFailedException implements Exception {
+  const _AllBrokerUrlsFailedException({
+    required this.errors,
+    required this.hasHttpStatusError,
+  });
+
+  final Map<String, String> errors;
+  final bool hasHttpStatusError;
+
+  @override
+  String toString() {
+    final summary = errors.entries
+        .map((e) => '${MonitorController._shortUrlLabel(e.key)}: ${e.value}')
+        .join(' | ');
+    return 'All broker URLs failed ($summary)';
   }
 }
