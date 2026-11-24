@@ -43,6 +43,57 @@ class ClientEndpoint {
     return host;
   }
 
+  // Gene - Nov, 24, 2026: Added helpers and matchForApp to resolve a broker App name to its configured ClientEndpoint without false substring collisions.
+  static String _normalizeAppToken(String value) =>
+      value.toLowerCase().replaceAll(RegExp(r'[^a-z0-9]'), '');
+
+  static String _hostOf(String rawUrl) {
+    final trimmed = rawUrl.trim();
+    if (trimmed.isEmpty) return '';
+    var parsed = Uri.tryParse(trimmed);
+    if (parsed == null || !parsed.hasScheme) {
+      parsed = Uri.tryParse('https://$trimmed');
+    }
+    return parsed?.host.toLowerCase() ?? '';
+  }
+
+  static ClientEndpoint? matchForApp(
+    String appName,
+    Iterable<ClientEndpoint> endpoints,
+  ) {
+    final trimmed = appName.trim();
+    if (trimmed.isEmpty) return null;
+    final lower = trimmed.toLowerCase();
+    final compact = _normalizeAppToken(trimmed);
+    final ordered = [
+      ...endpoints.where((e) => e.isEnabled),
+      ...endpoints.where((e) => !e.isEnabled),
+    ];
+
+    for (final endpoint in ordered) {
+      final sub = endpoint.subdomain.trim().toLowerCase();
+      final extracted = extractSubdomain(endpoint.url).toLowerCase();
+      if (lower == sub ||
+          lower == extracted ||
+          (lower.contains('.') &&
+              (lower == _hostOf(endpoint.url) ||
+                  extractSubdomain(trimmed).toLowerCase() == sub))) {
+        return endpoint;
+      }
+    }
+
+    if (compact.isNotEmpty) {
+      for (final endpoint in ordered) {
+        final subCompact = _normalizeAppToken(endpoint.subdomain);
+        final extractedCompact = _normalizeAppToken(extractSubdomain(endpoint.url));
+        if (compact == subCompact || compact == extractedCompact) {
+          return endpoint;
+        }
+      }
+    }
+    return null;
+  }
+
   ClientEndpoint copyWith({
     String? url,
     String? subdomain,

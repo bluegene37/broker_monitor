@@ -1,4 +1,5 @@
 // Gene - Nov, 24, 2026: Widget tests for RuleEditorDialog hints, non-blocking warnings, quick-fix, live observed statuses, and RulesPage warnings.
+import 'package:broker_monitor/src/models/client_endpoint.dart';
 import 'package:broker_monitor/src/monitor_controller.dart';
 import 'package:broker_monitor/src/notify/desktop_notifier.dart';
 import 'package:broker_monitor/src/notify/teams_notifier.dart';
@@ -185,5 +186,179 @@ void main() {
 
     expect(find.textContaining('Warning: condition 1:'), findsOneWidget);
     expect(find.textContaining('Broker status is usually "FAIL" or "FAILED"'), findsOneWidget);
+  });
+
+  // Gene - Nov, 24, 2026: Verify RuleEditorDialog toggle, Client URL preview, Ignore kind reset, and RulesPage indicator for checkClientUrlDown.
+  testWidgets('RuleEditorDialog toggles checkClientUrlDown, previews matched Client URL, and saves', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final controller = MonitorController(
+      store: SettingsStore(),
+      rulesStore: RulesStore(),
+      desktop: _TestDesktopNotifier(),
+      teams: _TestTeamsNotifier(),
+      fetcher: (_, _) async => _sampleHtml,
+    );
+    addTearDown(controller.dispose);
+    controller.clientMonitor.endpoints = [
+      ClientEndpoint(url: 'https://waterbrothers.example.com/'),
+    ];
+    await controller.pollNow(manual: true);
+
+    const rule = Rule(
+      id: 'r-url',
+      name: 'Critical burst',
+      conditions: [
+        Condition(field: RuleField.table, op: ConditionOp.contains, value: 'failed'),
+        Condition(field: RuleField.status, op: ConditionOp.contains, value: 'fail'),
+      ],
+    );
+
+    Rule? saved;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                saved = await showDialog<Rule>(
+                  context: context,
+                  builder: (_) => RuleEditorDialog(rule: rule, controller: controller),
+                );
+              },
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    final toggleFinder = find.byKey(const ValueKey('rule_check_client_url_toggle'));
+    expect(toggleFinder, findsOneWidget);
+    await tester.ensureVisible(toggleFinder);
+    await tester.tap(toggleFinder);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('WaterBrothers -> https://waterbrothers.example.com/'),
+      findsOneWidget,
+    );
+
+    final saveBtn = find.widgetWithText(FilledButton, 'Save');
+    await tester.tap(saveBtn);
+    await tester.pumpAndSettle();
+
+    expect(saved, isNotNull);
+    expect(saved!.checkClientUrlDown, isTrue);
+  });
+
+  testWidgets('RuleEditorDialog hides checkClientUrlDown for Ignore rules and saves false', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final controller = MonitorController(
+      store: SettingsStore(),
+      rulesStore: RulesStore(),
+      desktop: _TestDesktopNotifier(),
+      teams: _TestTeamsNotifier(),
+      fetcher: (_, _) async => _sampleHtml,
+    );
+    addTearDown(controller.dispose);
+
+    const rule = Rule(
+      id: 'r-ignore-url',
+      name: 'Switch to ignore',
+      checkClientUrlDown: true,
+      conditions: [
+        Condition(field: RuleField.status, op: ConditionOp.contains, value: 'fail'),
+      ],
+    );
+
+    Rule? saved;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                saved = await showDialog<Rule>(
+                  context: context,
+                  builder: (_) => RuleEditorDialog(rule: rule, controller: controller),
+                );
+              },
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('rule_check_client_url_toggle')), findsOneWidget);
+
+    await tester.tap(find.text('Alert when matched'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Ignore matched rows').last);
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const ValueKey('rule_check_client_url_toggle')), findsNothing);
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+
+    expect(saved, isNotNull);
+    expect(saved!.kind, RuleKind.ignore);
+    expect(saved!.checkClientUrlDown, isFalse);
+  });
+
+  testWidgets('RulesPage shows Client URL summary and globe icon when checkClientUrlDown is true', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final controller = MonitorController(
+      store: SettingsStore(),
+      rulesStore: RulesStore(),
+      desktop: _TestDesktopNotifier(),
+      teams: _TestTeamsNotifier(),
+      fetcher: (_, _) async => _sampleHtml,
+    );
+    addTearDown(controller.dispose);
+
+    await controller.updateRules(const [
+      Rule(
+        id: 'r-gated',
+        name: 'Gated rule',
+        checkClientUrlDown: true,
+        conditions: [
+          Condition(field: RuleField.status, op: ConditionOp.contains, value: 'fail'),
+        ],
+      ),
+    ]);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RulesPage(controller: controller),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('AND Client URL is down'), findsOneWidget);
+    expect(find.byIcon(Icons.language_outlined), findsOneWidget);
   });
 }

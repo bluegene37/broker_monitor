@@ -146,6 +146,7 @@ class AppAlertSummary {
 }
 
 class AlertEvent {
+  /*
   const AlertEvent(
     this.kind,
     this.rows, {
@@ -163,6 +164,41 @@ class AlertEvent {
   final String detail;
   final List<Rule> groupedRules;
   final Map<String, String> ruleNameByAppKey;
+  */
+  // Gene - Nov, 24, 2026: Added optional clientUrlStatusByAppKey and copyWith so URL-gated rules include base URL verification status in notifications.
+  const AlertEvent(
+    this.kind,
+    this.rows, {
+    this.rule,
+    this.detail = '',
+    this.groupedRules = const [],
+    this.ruleNameByAppKey = const {},
+    this.clientUrlStatusByAppKey = const {},
+  });
+
+  final AlertKind kind;
+  final List<BrokerRow> rows;
+
+  /// Null for unreachable / reachable, which are not rule-driven.
+  final Rule? rule;
+  final String detail;
+  final List<Rule> groupedRules;
+  final Map<String, String> ruleNameByAppKey;
+  final Map<String, String> clientUrlStatusByAppKey;
+
+  AlertEvent copyWith({
+    Map<String, String>? clientUrlStatusByAppKey,
+  }) =>
+      AlertEvent(
+        kind,
+        rows,
+        rule: rule,
+        detail: detail,
+        groupedRules: groupedRules,
+        ruleNameByAppKey: ruleNameByAppKey,
+        clientUrlStatusByAppKey:
+            clientUrlStatusByAppKey ?? this.clientUrlStatusByAppKey,
+      );
 
   /// Groups rule-driven events that share the same [AlertKind] into a single
   /// combined event while preserving first-seen order and passing
@@ -220,8 +256,11 @@ class AlertEvent {
       final bestRuleByAppKey = <String, Rule>{};
       final details = <String>[];
       final seenDetails = <String>{};
+      // Gene - Nov, 24, 2026: Merge clientUrlStatusByAppKey across grouped events.
+      final mergedClientUrlStatus = <String, String>{};
 
       for (final item in group) {
+        mergedClientUrlStatus.addAll(item.clientUrlStatusByAppKey);
         if (item.detail.isNotEmpty && seenDetails.add(item.detail)) {
           details.add(item.detail);
         }
@@ -242,6 +281,7 @@ class AlertEvent {
       }
 
       final hasMultipleRules = distinctRules.length > 1;
+      /*
       out.add(
         AlertEvent(
           event.kind,
@@ -256,6 +296,27 @@ class AlertEvent {
                     entry.key: entry.value.name,
                 })
               : const {},
+        ),
+      );
+      */
+      // Gene - Nov, 24, 2026: Preserve merged clientUrlStatusByAppKey on combined AlertEvents.
+      out.add(
+        AlertEvent(
+          event.kind,
+          List.unmodifiable(combinedRows),
+          rule: primaryRule,
+          detail: details.join('; '),
+          groupedRules:
+              hasMultipleRules ? List.unmodifiable(distinctRules) : const [],
+          ruleNameByAppKey: hasMultipleRules
+              ? Map.unmodifiable({
+                  for (final entry in bestRuleByAppKey.entries)
+                    entry.key: entry.value.name,
+                })
+              : const {},
+          clientUrlStatusByAppKey: mergedClientUrlStatus.isEmpty
+              ? const {}
+              : Map.unmodifiable(mergedClientUrlStatus),
         ),
       );
     }

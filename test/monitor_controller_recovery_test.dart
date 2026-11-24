@@ -1,5 +1,12 @@
 // Gene - Nov, 24, 2026: Imported AlertEvent and TeamsWebhook to verify per-App and multi-App grouped notifications end to end.
+import 'dart:io';
+
 import 'package:broker_monitor/src/alerts/alert_engine.dart';
+import 'package:broker_monitor/src/client_monitor/client_monitor_controller.dart';
+import 'package:broker_monitor/src/client_monitor/client_url_checker.dart';
+import 'package:broker_monitor/src/client_monitor/client_url_store.dart';
+import 'package:broker_monitor/src/client_monitor/internet_connectivity_checker.dart';
+import 'package:broker_monitor/src/models/client_endpoint.dart';
 import 'package:broker_monitor/src/models/teams_webhook.dart';
 import 'package:broker_monitor/src/monitor_controller.dart';
 import 'package:broker_monitor/src/notify/desktop_notifier.dart';
@@ -8,6 +15,8 @@ import 'package:broker_monitor/src/rules/rule.dart';
 import 'package:broker_monitor/src/rules/rules_store.dart';
 import 'package:broker_monitor/src/settings/settings_store.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 /*
@@ -72,6 +81,19 @@ class _RecordingTeamsNotifier extends TeamsNotifier {
   Future<void> send(String webhookUrl, Map<String, Object?> payload) async {
     sent.add((webhookUrl, payload));
   }
+}
+
+// Gene - Nov, 24, 2026: Fake InternetConnectivityChecker for deterministic Client Base URL verification tests.
+class _FakeConnectivityChecker extends InternetConnectivityChecker {
+  _FakeConnectivityChecker({this.isAlive = true});
+
+  bool isAlive;
+
+  @override
+  Future<bool> isInternetAlive({
+    Duration timeout = const Duration(seconds: 3),
+  }) async =>
+      isAlive;
 }
 
 void main() {
@@ -472,5 +494,256 @@ void main() {
     expect(factSets2.length, 1);
     final facts2 = ((factSets2.single as Map)['facts'] as List).cast<Map>();
     expect(facts2.any((f) => f['title'] == 'App' && f['value'] == 'WaterBrothers'), isTrue);
+  });
+
+  // Gene - Nov, 24, 2026: Verify per-rule checkClientUrlDown suppresses alerts when base URL is OK (busy), alerts when DOWN, handles recovery, offline suppression, unlisted Apps, and mixed rules.
+  group('checkClientUrlDown base URL verification gate', () {
+    Future<
+        ({
+          MonitorController controller,
+          _RecordingDesktopNotifier desktop,
+          _RecordingTeamsNotifier teams,
+          _FakeConnectivityChecker connectivity,
+        })> makeHarness({
+      required String Function() getHtml,
+      required Future<http.Response> Function(http.Request) onHttp,
+      bool internetAlive = true,
+    }) async {
+      final desktop = _RecordingDesktopNotifier();
+      final teams = _RecordingTeamsNotifier();
+      final connectivity = _FakeConnectivityChecker(isAlive: internetAlive);
+      final settingsStore = SettingsStore();
+      final mockClient = MockClient(onHttp);
+
+      final clientMonitor = ClientMonitorController(
+        store: ClientUrlStore(),
+        checker: ClientUrlChecker(client: mockClient),
+        settingsStore: settingsStore,
+        desktop: desktop,
+        teams: teams,
+        connectivityChecker: connectivity,
+        retryDelay: Duration.zero,
+      );
+
+      final controller = MonitorController(
+        store: settingsStore,
+        rulesStore: RulesStore(),
+        desktop: desktop,
+        teams: teams,
+        fetcher: (_, _) async => getHtml(),
+        clientMonitor: clientMonitor,
+        connectivityChecker: connectivity,
+      );
+
+      await controller.updateSettings(
+        controller.settings.copyWith(
+          teamsEnabled: true,
+          teamsWebhooks: const [
+            TeamsWebhook(
+              id: 'ops',
+              name: 'Ops',
+              url: 'https://ops.teams.example/hook',
+              isEnabled: true,
+            ),
+          ],
+        ),
+      );
+      clientMonitor.endpoints = [
+        ClientEndpoint(url: 'https://propest.example.com/'),
+        ClientEndpoint(url: 'https://waterbrothers.example.com/'),
+      ];
+
+      return (
+        controller: controller,
+        desktop: desktop,
+        teams: teams,
+        connectivity: connectivity,
+      );
+    }
+
+    const gatedCriticalRule = Rule(
+      id: 'gated-crit',
+      name: 'Failed broker - restart needed',
+      severity: Severity.critical,
+      checkClientUrlDown: true,
+      conditions: [
+        Condition(field: RuleField.table, op: ConditionOp.contains, value: 'failed'),
+        Condition(field: RuleField.elapse, op: ConditionOp.equalTo, value: '0'),
+        Condition(field: RuleField.status, op: ConditionOp.contains, value: 'fail'),
+      ],
+    );
+
+    test('suppresses Desktop, Teams, failingRows, and alarm when base URL returns 200 OK (busy, not down)', () async {
+      final h = await makeHarness(
+        getHtml: () => failedPageHtml,
+        onHttp: (_) async => http.Response('OK', 200),
+      );
+      addTearDown(h.controller.dispose);
+
+      await h.controller.updateRules([gatedCriticalRule]);
+      await h.controller.pollNow(manual: true);
+
+      expect(h.controller.failingRows, isEmpty);
+      expect(h.controller.matches, isEmpty);
+      expect(h.controller.alarmActive, isFalse);
+      expect(h.desktop.events, isEmpty);
+      expect(h.teams.sent, isEmpty);
+      expect(
+        h.controller.log.any((line) => line.contains('Base URL check OK for propest')),
+        isTrue,
+      );
+    });
+
+    test('fires alert with Client URL DOWN fact when base URL returns 503, and emits Recovered when base URL comes back 200 OK', () async {
+      var propestStatus = 503;
+      final h = await makeHarness(
+        getHtml: () => failedPageHtml,
+        onHttp: (_) async => http.Response(
+          propestStatus == 200 ? 'OK' : 'Service Unavailable',
+          propestStatus,
+        ),
+      );
+      addTearDown(h.controller.dispose);
+
+      await h.controller.updateRules([gatedCriticalRule]);
+      await h.controller.pollNow(manual: true);
+
+      expect(h.controller.failingRows.length, 2);
+      expect(h.controller.alarmActive, isTrue);
+      expect(h.desktop.events.length, 1);
+      expect(h.teams.sent.length, 1);
+
+      final body =
+          (((h.teams.sent.single.$2['attachments'] as List).single as Map)['content']
+              as Map)['body'] as List;
+      final factSet = body.firstWhere((b) => (b as Map)['type'] == 'FactSet') as Map;
+      final facts = (factSet['facts'] as List).cast<Map>();
+      expect(
+        facts.any(
+          (f) =>
+              f['title'] == 'Client URL' &&
+              (f['value'] as String).contains('DOWN') &&
+              (f['value'] as String).contains('503'),
+        ),
+        isTrue,
+      );
+
+      // Base URL returns 200 OK on next poll while broker table still shows old failed rows.
+      propestStatus = 200;
+      await h.controller.pollNow(manual: true);
+
+      expect(h.controller.failingRows, isEmpty);
+      expect(h.controller.alarmActive, isFalse);
+      expect(h.desktop.events.length, 2);
+      expect(h.desktop.events.last.kind, AlertKind.recovered);
+      expect(h.teams.sent.length, 2);
+      final recBody =
+          (((h.teams.sent.last.$2['attachments'] as List).single as Map)['content']
+              as Map)['body'] as List;
+      final recFactSet =
+          recBody.firstWhere((b) => (b as Map)['type'] == 'FactSet') as Map;
+      final recFacts = (recFactSet['facts'] as List).cast<Map>();
+      expect(
+        recFacts.any(
+          (f) =>
+              f['title'] == 'Client URL' &&
+              (f['value'] as String).contains('OK — HTTP 200'),
+        ),
+        isTrue,
+      );
+    });
+
+    test('suppresses alert on transport error when local internet is offline', () async {
+      final h = await makeHarness(
+        getHtml: () => failedPageHtml,
+        onHttp: (_) async => throw const SocketException('Network unreachable'),
+        internetAlive: false,
+      );
+      addTearDown(h.controller.dispose);
+
+      await h.controller.updateRules([gatedCriticalRule]);
+      await h.controller.pollNow(manual: true);
+
+      expect(h.controller.internetConnected, isFalse);
+      expect(h.controller.failingRows, isEmpty);
+      expect(h.controller.alarmActive, isFalse);
+      expect(h.desktop.events, isEmpty);
+      expect(h.teams.sent, isEmpty);
+    });
+
+    test('proceeds with alert for an App not configured in Client URLs', () async {
+      const unlistedAppHtml = '''
+<html><body>
+<h3>Last hour Failed requests</h3>
+<table>
+  <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
+  <tbody>
+    <tr><td>UnlistedClient</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
+  </tbody>
+</table>
+</body></html>
+''';
+      final h = await makeHarness(
+        getHtml: () => unlistedAppHtml,
+        onHttp: (_) async => http.Response('OK', 200),
+      );
+      addTearDown(h.controller.dispose);
+
+      await h.controller.updateRules([gatedCriticalRule]);
+      await h.controller.pollNow(manual: true);
+
+      expect(h.controller.failingRows.length, 1);
+      expect(h.controller.alarmActive, isTrue);
+      expect(h.desktop.events.length, 1);
+      expect(h.teams.sent.length, 1);
+      final body =
+          (((h.teams.sent.single.$2['attachments'] as List).single as Map)['content']
+              as Map)['body'] as List;
+      final factSet = body.firstWhere((b) => (b as Map)['type'] == 'FactSet') as Map;
+      final facts = (factSet['facts'] as List).cast<Map>();
+      expect(
+        facts.any(
+          (f) =>
+              f['title'] == 'Client URL' &&
+              f['value'] == 'Not configured in Client URLs',
+        ),
+        isTrue,
+      );
+    });
+
+    test('mixed rules suppress gated rule when URL is OK while non-gated rule still alerts cleanly', () async {
+      const nonGatedWarning = Rule(
+        id: 'warn-nogate',
+        name: 'Non-gated warning',
+        severity: Severity.warning,
+        checkClientUrlDown: false,
+        conditions: [
+          Condition(field: RuleField.table, op: ConditionOp.contains, value: 'failed'),
+          Condition(field: RuleField.elapse, op: ConditionOp.equalTo, value: '0'),
+          Condition(field: RuleField.status, op: ConditionOp.contains, value: 'fail'),
+        ],
+      );
+      final h = await makeHarness(
+        getHtml: () => failedPageHtml,
+        onHttp: (_) async => http.Response('OK', 200),
+      );
+      addTearDown(h.controller.dispose);
+
+      await h.controller.updateRules([gatedCriticalRule, nonGatedWarning]);
+      await h.controller.pollNow(manual: true);
+
+      expect(h.controller.failingRows.length, 2);
+      expect(h.controller.matches.every((m) => m.rule.id == 'warn-nogate'), isTrue);
+      expect(h.controller.alarmActive, isFalse);
+      expect(h.desktop.events.length, 1);
+      expect(h.teams.sent.length, 1);
+
+      final body =
+          (((h.teams.sent.single.$2['attachments'] as List).single as Map)['content']
+              as Map)['body'] as List;
+      final factSet = body.firstWhere((b) => (b as Map)['type'] == 'FactSet') as Map;
+      final facts = (factSet['facts'] as List).cast<Map>();
+      expect(facts.any((f) => f['title'] == 'Client URL'), isFalse);
+    });
   });
 }

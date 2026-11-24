@@ -476,4 +476,75 @@ void main() {
     );
     expect(recoveredTitle, 'Recovered: Failed broker (+1 rule)');
   });
+
+  // Gene - Nov, 24, 2026: Verify Client URL verification status is preserved across AlertEvent.groupByKind and surfaced in Teams & Desktop alerts.
+  test('Client URL status renders in Teams card FactSet, Desktop summary, and survives AlertEvent.groupByKind', () {
+    const rule = Rule(
+      id: 'gated',
+      name: 'Critical gated',
+      severity: Severity.critical,
+      checkClientUrlDown: true,
+    );
+    final e1 = AlertEvent(
+      AlertKind.newFailure,
+      [sample],
+      rule: rule,
+      clientUrlStatusByAppKey: const {
+        'app:propest': 'DOWN — HTTP 503 (https://propest.example.com/)',
+      },
+    );
+    final e2 = AlertEvent(
+      AlertKind.newFailure,
+      [
+        const BrokerRow(
+          tableIndex: 0,
+          tableTitle: 'Last hour Failed requests',
+          app: 'WaterBrothers',
+          program: 'GetFormSummary',
+          server: 'WEB19',
+          time: '13:48:35',
+          elapse: 0,
+          status: 'FAIL',
+        ),
+      ],
+      rule: const Rule(id: 'other', name: 'Other', severity: Severity.warning),
+      clientUrlStatusByAppKey: const {
+        'app:waterbrothers': 'DOWN — Timed out (https://waterbrothers.example.com/)',
+      },
+    );
+
+    final grouped = AlertEvent.groupByKind([e1, e2]).single;
+    expect(grouped.clientUrlStatusByAppKey, {
+      'app:propest': 'DOWN — HTTP 503 (https://propest.example.com/)',
+      'app:waterbrothers': 'DOWN — Timed out (https://waterbrothers.example.com/)',
+    });
+
+    final card = buildTeamsCard(
+      grouped,
+      monitorUrl: 'http://monitor.example/',
+      now: now,
+    );
+    final body = bodyOf(card).cast<Map>().toList();
+    final factSets = body.where((b) => b['type'] == 'FactSet').toList();
+    expect(factSets.length, 2);
+    final propestFacts = (factSets[0]['facts'] as List).cast<Map>();
+    expect(
+      propestFacts.any(
+        (f) =>
+            f['title'] == 'Client URL' &&
+            f['value'] == 'DOWN — HTTP 503 (https://propest.example.com/)',
+      ),
+      isTrue,
+    );
+
+    final (_, desktopBody) = DesktopNotifier.describe(grouped);
+    expect(
+      desktopBody,
+      contains('[DOWN — HTTP 503 (https://propest.example.com/)]'),
+    );
+    expect(
+      desktopBody,
+      contains('[DOWN — Timed out (https://waterbrothers.example.com/)]'),
+    );
+  });
 }

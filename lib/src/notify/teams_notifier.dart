@@ -113,6 +113,8 @@ Map<String, Object?> buildTeamsCard(
     final ruleName = event.groupedRules.length > 1
         ? event.ruleNameByAppKey[group.key]
         : null;
+    // Gene - Nov, 24, 2026: Include Client URL verification status fact when present for an App.
+    final clientUrlStatus = event.clientUrlStatusByAppKey[group.key];
     body.add({
       'type': 'FactSet',
       'separator': true,
@@ -137,6 +139,8 @@ Map<String, Object?> buildTeamsCard(
         {'title': 'Table', 'value': group.tablesLabel},
         if (group.totalOccurrences > 1)
           {'title': 'Occurrences', 'value': '${group.totalOccurrences}'},
+        if (clientUrlStatus != null && clientUrlStatus.isNotEmpty)
+          {'title': 'Client URL', 'value': clientUrlStatus},
       ],
     });
   }

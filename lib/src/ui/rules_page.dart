@@ -246,6 +246,16 @@ class RulesPage extends StatelessWidget {
                                 label: Text(r.severity.name),
                                 visualDensity: VisualDensity.compact,
                               ),
+                              // Gene - Nov, 24, 2026: Show language icon indicator on RulesPage when a rule also verifies Client Base URL down status.
+                              if (r.checkClientUrlDown)
+                                Tooltip(
+                                  message: 'Checks Client URL is down before alerting',
+                                  child: Icon(
+                                    Icons.language_outlined,
+                                    size: 18,
+                                    color: scheme.primary,
+                                  ),
+                                ),
                               Icon(Icons.notifications_outlined,
                                   size: 18,
                                   color: r.desktop ? null : scheme.outlineVariant),

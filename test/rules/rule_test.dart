@@ -275,5 +275,32 @@ void main() {
       expect(warningRule.validationWarning, startsWith('condition 2:'));
       expect(rule.validationWarning, isNull);
     });
+
+    // Gene - Nov, 24, 2026: Verify checkClientUrlDown defaults, copyWith, JSON round-trip, legacy decode fallback, and summary formatting.
+    test('checkClientUrlDown defaults false, round-trips JSON, and updates summary for alert rules', () {
+      expect(rule.checkClientUrlDown, isFalse);
+
+      final gated = rule.copyWith(checkClientUrlDown: true);
+      expect(gated.checkClientUrlDown, isTrue);
+      expect(
+        gated.summary,
+        "Table contains 'failed' AND Elapse is at or below 1 AND Client URL is down",
+      );
+
+      final ignoreWithFlag = gated.copyWith(kind: RuleKind.ignore);
+      expect(
+        ignoreWithFlag.summary,
+        "Table contains 'failed' AND Elapse is at or below 1",
+      );
+
+      final decoded = Rule.fromJson(
+        jsonDecode(jsonEncode(gated.toJson())) as Map<String, Object?>,
+      );
+      expect(decoded.checkClientUrlDown, isTrue);
+
+      final legacyJson = Map<String, Object?>.from(rule.toJson())
+        ..remove('checkClientUrlDown');
+      expect(Rule.fromJson(legacyJson).checkClientUrlDown, isFalse);
+    });
   });
 }

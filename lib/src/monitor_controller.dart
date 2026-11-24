@@ -13,6 +13,8 @@ import 'client_monitor/client_url_store.dart';
 // Gene - Nov, 12, 2026: Imported InternetConnectivityChecker to suppress false broker unreachable/reachable Teams alerts when local internet is down.
 import 'client_monitor/internet_connectivity_checker.dart';
 import 'models/broker_row.dart';
+// Gene - Nov, 24, 2026: Imported ClientEndpoint for per-rule base URL verification against configured Client URLs.
+import 'models/client_endpoint.dart';
 import 'models/settings.dart';
 import 'notify/desktop_notifier.dart';
 import 'notify/teams_notifier.dart';
@@ -727,6 +729,7 @@ class MonitorController extends ChangeNotifier {
             : null;
   */
   // Gene - Nov, 13, 2026: Accept optional hasMatchingTables so empty WebBrokerMonitorV2 failed tables do not raise a false "No matching tables found" warning.
+  /*
   Future<void> _process(
     List<BrokerRow> rows,
     DateTime now, {
@@ -773,6 +776,242 @@ class MonitorController extends ChangeNotifier {
       _log('Rule skipped (${e.key}): ${e.value}');
     }
     await _dispatch(result.events, now);
+  }
+  */
+  // Gene - Nov, 24, 2026: Added per-rule live Client Base URL verification gate after broker conditions match: suppress when URL responds OK (busy), alert when URL is down.
+  Future<_BaseUrlVerification> _verifyClientUrlForApp(
+    String appKey,
+    String appName,
+  ) async {
+    final endpoint = ClientEndpoint.matchForApp(appName, clientMonitor.endpoints);
+    if (endpoint == null) {
+      _log(
+        'Base URL check skipped for ${appName.isEmpty ? appKey : appName}: '
+        'no matching URL in Client URLs — proceeding with broker alert',
+      );
+      return const _BaseUrlVerification(
+        decision: _UrlGateDecision.allow,
+        statusLabel: 'Not configured in Client URLs',
+      );
+    }
+
+    final timeout = Duration(seconds: settings.requestTimeoutSeconds.clamp(3, 15));
+    var result = await clientMonitor.checker.check(endpoint, timeout: timeout);
+    if (_disposed) {
+      return const _BaseUrlVerification(
+        decision: _UrlGateDecision.offlineIndeterminate,
+      );
+    }
+
+    if (result.isUp) {
+      _log(
+        'Base URL check OK for ${endpoint.subdomain} (${endpoint.url}, '
+        'HTTP ${result.statusCode ?? 200}, ${result.latencyMs}ms) '
+        '— suppressing alert (busy, not down)',
+      );
+      return _BaseUrlVerification(
+        decision: _UrlGateDecision.suppress,
+        statusLabel: 'OK — HTTP ${result.statusCode ?? 200} (${endpoint.url})',
+      );
+    }
+
+    if (result.isNetworkError) {
+      final isOnline = await connectivityChecker.isInternetAlive();
+      if (_disposed) {
+        return const _BaseUrlVerification(
+          decision: _UrlGateDecision.offlineIndeterminate,
+        );
+      }
+      if (!isOnline) {
+        internetConnected = false;
+        _log(
+          '⚠️ Local internet disconnected during base URL check for '
+          '${endpoint.subdomain}; suppressing alert.',
+        );
+        return const _BaseUrlVerification(
+          decision: _UrlGateDecision.offlineIndeterminate,
+        );
+      }
+    }
+
+    if (clientMonitor.retryDelay > Duration.zero) {
+      await Future<void>.delayed(clientMonitor.retryDelay);
+      if (_disposed) {
+        return const _BaseUrlVerification(
+          decision: _UrlGateDecision.offlineIndeterminate,
+        );
+      }
+    }
+
+    result = await clientMonitor.checker.check(
+      endpoint,
+      timeout: Duration(seconds: settings.requestTimeoutSeconds.clamp(3, 10)),
+    );
+    if (_disposed) {
+      return const _BaseUrlVerification(
+        decision: _UrlGateDecision.offlineIndeterminate,
+      );
+    }
+
+    if (result.isUp) {
+      _log(
+        'Base URL check OK on retry for ${endpoint.subdomain} (${endpoint.url}, '
+        'HTTP ${result.statusCode ?? 200}, ${result.latencyMs}ms) '
+        '— suppressing alert (busy, not down)',
+      );
+      return _BaseUrlVerification(
+        decision: _UrlGateDecision.suppress,
+        statusLabel: 'OK — HTTP ${result.statusCode ?? 200} (${endpoint.url})',
+      );
+    }
+
+    if (result.isNetworkError) {
+      final stillOnline = await connectivityChecker.isInternetAlive();
+      if (_disposed) {
+        return const _BaseUrlVerification(
+          decision: _UrlGateDecision.offlineIndeterminate,
+        );
+      }
+      if (!stillOnline) {
+        internetConnected = false;
+        _log(
+          '⚠️ Local internet disconnected during base URL retry for '
+          '${endpoint.subdomain}; suppressing alert.',
+        );
+        return const _BaseUrlVerification(
+          decision: _UrlGateDecision.offlineIndeterminate,
+        );
+      }
+    }
+
+    final reason = result.error ??
+        (result.statusCode != null ? 'HTTP ${result.statusCode}' : 'Unreachable');
+    _log(
+      'Base URL check DOWN for ${endpoint.subdomain} (${endpoint.url} — $reason) '
+      '— confirmed down, alerting',
+    );
+    return _BaseUrlVerification(
+      decision: _UrlGateDecision.allow,
+      statusLabel: 'DOWN — $reason (${endpoint.url})',
+    );
+  }
+
+  List<AlertEvent> _attachClientUrlStatus(
+    List<AlertEvent> events,
+    Map<String, _BaseUrlVerification> verifications,
+  ) {
+    if (verifications.isEmpty) return events;
+    return [
+      for (final event in events)
+        if (event.rule?.checkClientUrlDown != true || event.rows.isEmpty)
+          event
+        else
+          () {
+            final statusByApp = <String, String>{};
+            for (final row in event.rows) {
+              final appKey = AlertEngine.appKeyFor(row);
+              final status = verifications[appKey]?.statusLabel;
+              if (status != null && status.isNotEmpty) {
+                statusByApp[appKey] = status;
+              }
+            }
+            return statusByApp.isEmpty
+                ? event
+                : event.copyWith(
+                    clientUrlStatusByAppKey: Map.unmodifiable(statusByApp),
+                  );
+          }(),
+    ];
+  }
+
+  Future<void> _process(
+    List<BrokerRow> rows,
+    DateTime now, {
+    bool? hasMatchingTables,
+  }) async {
+    final rawMatches = _evaluator.evaluate(rows);
+    // Prune dismissed keys that are no longer present on the page
+    _dismissedIncidents.retainAll({for (final r in rows) '${r.key}|${r.time}'});
+
+    final appsToCheck = <String, String>{};
+    for (final m in rawMatches) {
+      if (m.rule.kind == RuleKind.alert &&
+          m.rule.checkClientUrlDown &&
+          !isIncidentDismissed(m.row)) {
+        final appKey = AlertEngine.appKeyFor(m.row);
+        appsToCheck.putIfAbsent(appKey, () => m.row.app.trim());
+      }
+    }
+
+    final verifications = <String, _BaseUrlVerification>{};
+    if (appsToCheck.isNotEmpty) {
+      await Future.wait([
+        for (final entry in appsToCheck.entries)
+          _verifyClientUrlForApp(entry.key, entry.value).then((v) {
+            verifications[entry.key] = v;
+          }),
+      ]);
+      if (_disposed) return;
+    }
+
+    var suppressedCount = 0;
+    final filteredMatches = <RuleMatch>[];
+    for (final m in rawMatches) {
+      if (m.rule.kind == RuleKind.alert &&
+          m.rule.checkClientUrlDown &&
+          !isIncidentDismissed(m.row)) {
+        final appKey = AlertEngine.appKeyFor(m.row);
+        final decision = verifications[appKey]?.decision;
+        if (decision == _UrlGateDecision.suppress) {
+          suppressedCount++;
+          continue;
+        }
+        if (decision == _UrlGateDecision.offlineIndeterminate &&
+            !_state.active.containsKey(appKey)) {
+          suppressedCount++;
+          continue;
+        }
+      }
+      filteredMatches.add(m);
+    }
+
+    matches = filteredMatches;
+    final seen = <String>{};
+    failingRows = [
+      for (final m in matches)
+        if (!isIncidentDismissed(m.row) && seen.add(m.row.key)) m.row
+    ];
+    final tablesMatched = hasMatchingTables ?? rows.isNotEmpty;
+    warning = (rows.isEmpty && !tablesMatched)
+        ? 'No matching tables found on the page'
+        : !_evaluator.hasAlertRules
+            ? 'No alert rules are enabled'
+            : null;
+    final activeMatches = [
+      for (final m in matches)
+        if (!isIncidentDismissed(m.row)) m
+    ];
+    final result = _engine.onPoll(_state, activeMatches, now);
+    _state = result.state;
+    await alertStateStore.save(_state);
+
+    // Gene - Nov, 24, 2026: Track critical alarm keys per App across polls.
+    final criticalKeys = {
+      for (final m in activeMatches)
+        if (m.rule.severity == Severity.critical && m.rule.sound)
+          AlertEngine.appKeyFor(m.row),
+    };
+    if (_alarm.update(criticalKeys, now)) await _playAlarm();
+    final suppressedNote = suppressedCount > 0
+        ? ' ($suppressedCount suppressed by base URL check)'
+        : '';
+    _log('Polled: ${rows.length} rows, ${matches.length} matches, '
+        '${failingRows.length} failing$suppressedNote');
+    for (final e in _evaluator.invalid.entries) {
+      _log('Rule skipped (${e.key}): ${e.value}');
+    }
+    final enrichedEvents = _attachClientUrlStatus(result.events, verifications);
+    await _dispatch(enrichedEvents, now);
   }
 
   /*
@@ -1175,4 +1414,17 @@ class _AllBrokerUrlsFailedException implements Exception {
         .join(' | ');
     return 'All broker URLs failed ($summary)';
   }
+}
+
+// Gene - Nov, 24, 2026: Internal decision and status payload for per-rule Client Base URL verification.
+enum _UrlGateDecision { allow, suppress, offlineIndeterminate }
+
+class _BaseUrlVerification {
+  const _BaseUrlVerification({
+    required this.decision,
+    this.statusLabel = '',
+  });
+
+  final _UrlGateDecision decision;
+  final String statusLabel;
 }

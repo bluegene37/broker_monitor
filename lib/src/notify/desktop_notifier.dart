@@ -55,6 +55,7 @@ class DesktopNotifier {
   /// Plain-text title and body for an event; also used by Teams.
   static (String, String) describe(AlertEvent event) {
     final groups = AlertEngine.groupRowsByApp(event.rows);
+    /*
     final lines = groups.map((g) {
       final prefix = g.app.isNotEmpty ? '${g.app}: ' : '';
       if (g.programs.length > 1) {
@@ -65,6 +66,22 @@ class DesktopNotifier {
       final program = g.programs.isNotEmpty ? g.programs.first : g.rows.first.program;
       final occPart = g.totalOccurrences > 1 ? '${g.totalOccurrences}x, ' : '';
       return '$prefix$program on ${g.serversLabel} (${occPart}elapse ${g.elapseLabel})';
+    }).join('\n');
+    */
+    // Gene - Nov, 24, 2026: Append per-App Client URL verification status in Desktop notification summary when present.
+    final lines = groups.map((g) {
+      final prefix = g.app.isNotEmpty ? '${g.app}: ' : '';
+      final urlStatus = event.clientUrlStatusByAppKey[g.key];
+      final urlSuffix =
+          urlStatus != null && urlStatus.isNotEmpty ? ' [$urlStatus]' : '';
+      if (g.programs.length > 1) {
+        final serverPart = g.servers.isEmpty ? '' : ' on ${g.serversLabel}';
+        return '$prefix${g.programs.length} programs$serverPart '
+            '(${g.totalOccurrences} failures, elapse ${g.elapseLabel})$urlSuffix';
+      }
+      final program = g.programs.isNotEmpty ? g.programs.first : g.rows.first.program;
+      final occPart = g.totalOccurrences > 1 ? '${g.totalOccurrences}x, ' : '';
+      return '$prefix$program on ${g.serversLabel} (${occPart}elapse ${g.elapseLabel})$urlSuffix';
     }).join('\n');
     return (
       titleFor(event),

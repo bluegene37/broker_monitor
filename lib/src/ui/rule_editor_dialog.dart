@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../models/broker_row.dart';
+// Gene - Nov, 24, 2026: Imported ClientEndpoint to preview matched App base URLs in RuleEditorDialog.
+import '../models/client_endpoint.dart';
 import '../monitor_controller.dart';
 import '../rules/rule.dart';
 // Gene - Nov, 24, 2026: Imported RuleEvaluator to detect live-poll 0-match status conditions.
@@ -46,6 +48,8 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
   late bool _desktop = widget.rule.desktop;
   late bool _sound = widget.rule.sound;
   late bool _teams = widget.rule.teams;
+  // Gene - Nov, 24, 2026: State for per-rule Client Base URL down verification toggle.
+  late bool _checkClientUrlDown = widget.rule.checkClientUrlDown;
   late final List<_ConditionDraft> _conditions = [
     for (final c in widget.rule.conditions) _ConditionDraft(c),
   ];
@@ -60,6 +64,7 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
     super.dispose();
   }
 
+  /*
   Rule _draft() => widget.rule.copyWith(
         name: _name.text.trim(),
         kind: _kind,
@@ -72,6 +77,23 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
           final v = int.tryParse(_cooldown.text.trim());
           return v == null || v < 1 ? null : v;
         },
+      );
+  */
+  // Gene - Nov, 24, 2026: Persist checkClientUrlDown in _draft() for alert rules (always false for ignore rules).
+  Rule _draft() => widget.rule.copyWith(
+        name: _name.text.trim(),
+        kind: _kind,
+        severity: _severity,
+        desktop: _desktop,
+        sound: _sound,
+        teams: _teams,
+        conditions: [for (final c in _conditions) c.build()],
+        cooldownMinutes: () {
+          final v = int.tryParse(_cooldown.text.trim());
+          return v == null || v < 1 ? null : v;
+        },
+        checkClientUrlDown:
+            _kind == RuleKind.alert ? _checkClientUrlDown : false,
       );
 
   void _addCondition() => setState(() {
@@ -189,6 +211,21 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
               ),
               const Divider(height: 24),
               if (isAlert) ...[
+                // Gene - Nov, 24, 2026: Added Final verification toggle for checking the matched App's Client Base URL before alerting.
+                Text('Final verification', style: titleStyle),
+                SwitchListTile(
+                  key: const ValueKey('rule_check_client_url_toggle'),
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  title: const Text('Check client base URL is down before alerting'),
+                  subtitle: const Text(
+                    "After broker conditions match, test the App's URL from Client URLs. "
+                    'Suppress alert if OK (busy); send alert only if down.',
+                  ),
+                  value: _checkClientUrlDown,
+                  onChanged: (v) => setState(() => _checkClientUrlDown = v),
+                ),
+                const Divider(height: 24),
                 Text('Actions', style: titleStyle),
                 Row(children: [
                   _check('Desktop notification', _desktop, (v) => _desktop = v),
@@ -223,6 +260,17 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
                     style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
                   ),
                 if (matched.length > 20) Text('  ... and ${matched.length - 20} more'),
+                // Gene - Nov, 24, 2026: Zero-network preview of Client URL mappings and last-known statuses when Final verification is enabled.
+                if (isAlert && _checkClientUrlDown && matched.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'Base URL verification targets (live check runs on poll):',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                  ),
+                  ..._buildBaseUrlPreviewLines(matched),
+                ],
               ],
             ],
           ),
@@ -239,6 +287,41 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
         ),
       ],
     );
+  }
+
+  // Gene - Nov, 24, 2026: Build deduplicated Client URL preview lines for matched Apps without performing network requests.
+  List<Widget> _buildBaseUrlPreviewLines(List<BrokerRow> matched) {
+    final endpoints = widget.controller.clientMonitor.endpoints;
+    final latestResults = widget.controller.clientMonitor.latestResults;
+    final seenApps = <String>{};
+    final lines = <Widget>[];
+    for (final row in matched) {
+      final appName = row.app.trim();
+      final key = appName.toLowerCase();
+      if (!seenApps.add(key)) continue;
+      final displayApp = appName.isEmpty ? '(blank App)' : appName;
+      final endpoint = ClientEndpoint.matchForApp(appName, endpoints);
+      final String line;
+      if (endpoint == null) {
+        line = '  $displayApp -> no matching URL in Client URLs (will alert on broker rule)';
+      } else {
+        final last = latestResults[endpoint.url];
+        final statusHint = last == null
+            ? 'will verify live on poll'
+            : last.isUp
+                ? 'last check: UP HTTP ${last.statusCode ?? 200} — would suppress'
+                : 'last check: DOWN (${last.error ?? 'error'}) — would alert';
+        line = '  $displayApp -> ${endpoint.url} ($statusHint)';
+      }
+      lines.add(
+        Text(
+          line,
+          style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+        ),
+      );
+      if (lines.length >= 10) break;
+    }
+    return lines;
   }
 
   Widget _check(String label, bool value, void Function(bool) set) => Expanded(
