@@ -18,6 +18,7 @@ class DesktopNotifier {
     await showNotification(title: title, body: body);
   }
 
+  /*
   /// Plain-text title and body for an event; also used by Teams.
   static (String, String) describe(AlertEvent event) {
     final lines = event.rows
@@ -44,6 +45,71 @@ class DesktopNotifier {
       AlertKind.recovered => 'Recovered: $name',
       */
       // Gene - Nov, 19, 2026: Omit "- restart needed" once a failed broker has already recovered.
+      AlertKind.recovered => 'Recovered: ${_recoveredRuleName(name)}',
+      AlertKind.unreachable => 'Broker monitor unreachable',
+      AlertKind.reachable => 'Broker monitor reachable again',
+    };
+  }
+  */
+  // Gene - Nov, 24, 2026: Summarize desktop notifications as 1 line per App and format combined titles when multiple rules are grouped.
+  /// Plain-text title and body for an event; also used by Teams.
+  static (String, String) describe(AlertEvent event) {
+    final groups = AlertEngine.groupRowsByApp(event.rows);
+    final lines = groups.map((g) {
+      final prefix = g.app.isNotEmpty ? '${g.app}: ' : '';
+      if (g.programs.length > 1) {
+        final serverPart = g.servers.isEmpty ? '' : ' on ${g.serversLabel}';
+        return '$prefix${g.programs.length} programs$serverPart '
+            '(${g.totalOccurrences} failures, elapse ${g.elapseLabel})';
+      }
+      final program = g.programs.isNotEmpty ? g.programs.first : g.rows.first.program;
+      final occPart = g.totalOccurrences > 1 ? '${g.totalOccurrences}x, ' : '';
+      return '$prefix$program on ${g.serversLabel} (${occPart}elapse ${g.elapseLabel})';
+    }).join('\n');
+    return (
+      titleFor(event),
+      switch (event.kind) {
+        AlertKind.unreachable =>
+          event.detail.isEmpty ? 'The monitor page is not responding.' : event.detail,
+        AlertKind.reachable => '',
+        _ => lines,
+      },
+    );
+  }
+
+  /// Title named after the rule (or primary rule + count when grouped) so the reader knows what fired.
+  static String titleFor(AlertEvent event) {
+    if (event.groupedRules.length > 1) {
+      final distinctNames = <String>[];
+      final seen = <String>{};
+      void addName(String? raw) {
+        final trimmed = raw?.trim() ?? '';
+        if (trimmed.isNotEmpty && seen.add(trimmed)) {
+          distinctNames.add(trimmed);
+        }
+      }
+
+      addName(event.rule?.name);
+      for (final r in event.groupedRules) {
+        addName(r.name);
+      }
+      if (distinctNames.length > 1) {
+        final extra = distinctNames.length - 1;
+        final suffix = ' (+$extra ${extra == 1 ? 'rule' : 'rules'})';
+        final primary = distinctNames.first;
+        return switch (event.kind) {
+          AlertKind.newFailure => '$primary$suffix',
+          AlertKind.stillFailing => '$primary$suffix (still failing)',
+          AlertKind.recovered => 'Recovered: ${_recoveredRuleName(primary)}$suffix',
+          AlertKind.unreachable => 'Broker monitor unreachable',
+          AlertKind.reachable => 'Broker monitor reachable again',
+        };
+      }
+    }
+    final name = event.rule?.name ?? 'Broker';
+    return switch (event.kind) {
+      AlertKind.newFailure => name,
+      AlertKind.stillFailing => '$name (still failing)',
       AlertKind.recovered => 'Recovered: ${_recoveredRuleName(name)}',
       AlertKind.unreachable => 'Broker monitor unreachable',
       AlertKind.reachable => 'Broker monitor reachable again',

@@ -16,6 +16,7 @@ class AlertStateStore {
   /// The page only lists the last hour, so anything older is stale.
   static const maxAge = Duration(hours: 2);
 
+  /*
   static String encode(AlertState state) => jsonEncode({
         'version': 1,
         'active': [
@@ -24,6 +25,19 @@ class AlertStateStore {
               'ruleId': m.rule.id,
               'row': m.row.toJson(),
               'alertedAt': state.lastAlertedAt[m.key]?.toIso8601String(),
+            },
+        ],
+      });
+  */
+  // Gene - Nov, 24, 2026: Look up lastAlertedAt by active map key (per-App key) rather than RuleMatch.key.
+  static String encode(AlertState state) => jsonEncode({
+        'version': 1,
+        'active': [
+          for (final entry in state.active.entries)
+            {
+              'ruleId': entry.value.rule.id,
+              'row': entry.value.row.toJson(),
+              'alertedAt': state.lastAlertedAt[entry.key]?.toIso8601String(),
             },
         ],
       });
@@ -47,8 +61,21 @@ class AlertStateStore {
       if (rule == null || row is! Map || at == null) continue;
       if (now.difference(at) > maxAge) continue;
       final match = RuleMatch(rule, BrokerRow.fromJson(row.cast<String, Object?>()));
+      /*
       active[match.key] = match;
       alerted[match.key] = at;
+      */
+      // Gene - Nov, 24, 2026: Key persisted active state by canonical per-App key and merge legacy multi-row entries per App.
+      final alertKey = AlertEngine.appKeyFor(match.row);
+      final existing = active[alertKey];
+      if (existing == null ||
+          match.rule.severity.index < existing.rule.severity.index) {
+        active[alertKey] = match;
+      }
+      final existingAt = alerted[alertKey];
+      if (existingAt == null || at.isAfter(existingAt)) {
+        alerted[alertKey] = at;
+      }
     }
     return AlertState(active: active, lastAlertedAt: alerted);
   }

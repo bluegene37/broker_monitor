@@ -402,9 +402,17 @@ class MonitorController extends ChangeNotifier {
     if (_state.active.isEmpty) return;
     _log('Restored ${_state.active.length} already-alerted failure(s); '
         'they will not alert again');
+    /*
     _alarm.update({
       for (final m in _state.active.values)
         if (m.rule.severity == Severity.critical && m.rule.sound) m.key,
+    }, now);
+    */
+    // Gene - Nov, 24, 2026: Key critical alarm tracking per App so new programs for an already-acknowledged App do not re-trigger the alarm.
+    _alarm.update({
+      for (final m in _state.active.values)
+        if (m.rule.severity == Severity.critical && m.rule.sound)
+          AlertEngine.appKeyFor(m.row),
     }, now);
     _alarm.acknowledge();
   }
@@ -746,9 +754,17 @@ class MonitorController extends ChangeNotifier {
     final result = _engine.onPoll(_state, activeMatches, now);
     _state = result.state;
     await alertStateStore.save(_state);
+    /*
     final criticalKeys = {
       for (final m in activeMatches)
         if (m.rule.severity == Severity.critical && m.rule.sound) m.key,
+    };
+    */
+    // Gene - Nov, 24, 2026: Track critical alarm keys per App across polls.
+    final criticalKeys = {
+      for (final m in activeMatches)
+        if (m.rule.severity == Severity.critical && m.rule.sound)
+          AlertEngine.appKeyFor(m.row),
     };
     if (_alarm.update(criticalKeys, now)) await _playAlarm();
     _log('Polled: ${rows.length} rows, ${matches.length} matches, '
@@ -759,6 +775,7 @@ class MonitorController extends ChangeNotifier {
     await _dispatch(result.events, now);
   }
 
+  /*
   Future<void> _dispatch(List<AlertEvent> events, DateTime now) async {
     for (final event in events) {
       _log('Alert: $event');
@@ -815,6 +832,76 @@ class MonitorController extends ChangeNotifier {
               webhook.url.trim(),
               buildTeamsCard(
                 event,
+                monitorUrl: effectiveMonitorUrl,
+                now: now,
+                descriptionTemplate: settings.teamsAlertDescription,
+              ),
+            );
+          } catch (e) {
+            final target = webhook.name.isNotEmpty ? webhook.name : webhook.url;
+            _log('Teams post failed ($target): $e');
+          }
+        }
+      }
+    }
+  }
+  */
+  // Gene - Nov, 24, 2026: Group same-kind events across rules/Apps per channel (Desktop & Teams) so multi-App failures send 1 combined message and non-critical chimes play at most once per poll.
+  Future<void> _dispatch(List<AlertEvent> events, DateTime now) async {
+    var playNonCriticalSound = false;
+    for (final event in events) {
+      _log('Alert: $event');
+      final rule = event.rule;
+      if (rule != null &&
+          rule.sound &&
+          rule.severity != Severity.critical &&
+          (event.kind == AlertKind.newFailure ||
+              event.kind == AlertKind.stillFailing)) {
+        playNonCriticalSound = true;
+      }
+    }
+    if (playNonCriticalSound) {
+      await _playAlarm();
+    }
+
+    final desktopEvents = [
+      for (final event in events)
+        if (event.rule?.desktop ?? settings.unreachableAlerts) event,
+    ];
+    if (settings.desktopNotifications && desktopEvents.isNotEmpty) {
+      for (final grouped in AlertEvent.groupByKind(desktopEvents)) {
+        try {
+          await desktop.show(grouped);
+        } catch (e) {
+          _log('Desktop notification failed: $e');
+        }
+      }
+    }
+
+    final teamsEvents = [
+      for (final event in events)
+        if (event.rule?.teams ?? settings.unreachableAlerts) event,
+    ];
+    if (settings.teamsEnabled && teamsEvents.isNotEmpty) {
+      final activeWebhooks = settings.effectiveWebhooks
+          .where((w) => w.isEnabled && w.url.trim().isNotEmpty)
+          .toList();
+      for (final grouped in AlertEvent.groupByKind(teamsEvents)) {
+        // Gene - Nov, 12, 2026: Pre-send internet canary gate for unreachable alerts so transient reconnect races never post false unreachable cards to Teams.
+        if (grouped.kind == AlertKind.unreachable) {
+          final onlineBeforeTeams = await connectivityChecker.isInternetAlive();
+          if (!onlineBeforeTeams) {
+            internetConnected = false;
+            _log('⚠️ Internet offline right before Teams unreachable alert; suppressed.');
+            continue;
+          }
+        }
+        for (final webhook in activeWebhooks) {
+          try {
+            await teams.send(
+              webhook.url.trim(),
+              buildTeamsCard(
+                grouped,
                 monitorUrl: effectiveMonitorUrl,
                 now: now,
                 descriptionTemplate: settings.teamsAlertDescription,
@@ -912,12 +999,22 @@ class MonitorController extends ChangeNotifier {
       for (final m in matches)
         if (!isIncidentDismissed(m.row) && seen.add(m.row.key)) m.row
     ];
+    /*
     final criticalKeys = {
       for (final m in matches)
         if (!isIncidentDismissed(m.row) &&
             m.rule.severity == Severity.critical &&
             m.rule.sound)
           m.key,
+    };
+    */
+    // Gene - Nov, 24, 2026: Track critical alarm keys per App when dismissing an incident.
+    final criticalKeys = {
+      for (final m in matches)
+        if (!isIncidentDismissed(m.row) &&
+            m.rule.severity == Severity.critical &&
+            m.rule.sound)
+          AlertEngine.appKeyFor(m.row),
     };
     _alarm.update(criticalKeys, DateTime.now());
     _log('Alert disabled for ${row.app} (${row.program} on ${row.server})');
@@ -985,12 +1082,22 @@ class MonitorController extends ChangeNotifier {
       for (final m in matches)
         if (!isIncidentDismissed(m.row) && seen.add(m.row.key)) m.row
     ];
+    /*
     final criticalKeys = {
       for (final m in matches)
         if (!isIncidentDismissed(m.row) &&
             m.rule.severity == Severity.critical &&
             m.rule.sound)
           m.key,
+    };
+    */
+    // Gene - Nov, 24, 2026: Track critical alarm keys per App when marking an incident recovered.
+    final criticalKeys = {
+      for (final m in matches)
+        if (!isIncidentDismissed(m.row) &&
+            m.rule.severity == Severity.critical &&
+            m.rule.sound)
+          AlertEngine.appKeyFor(m.row),
     };
     _alarm.update(criticalKeys, DateTime.now());
     _log('Broker marked as recovered: ${row.app} (${row.program} on ${row.server})');

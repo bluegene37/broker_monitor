@@ -172,7 +172,12 @@ class RulesPage extends StatelessWidget {
                   itemBuilder: (context, i) {
                     final r = rules[i];
                     final error = r.validationError ?? invalid[r.id];
+                    // Gene - Nov, 24, 2026: Surface non-blocking condition warnings on rule cards in RulesPage.
+                    final warning = error == null ? r.validationWarning : null;
                     final scheme = Theme.of(context).colorScheme;
+                    final isDark = Theme.of(context).brightness == Brightness.dark;
+                    final warningColor =
+                        isDark ? const Color(0xFFF59E0B) : const Color(0xFFD97706);
                     final ledColor = !r.enabled
                         ? const Color(0xFF64748B)
                         : r.kind == RuleKind.ignore
@@ -201,12 +206,37 @@ class RulesPage extends StatelessWidget {
                           r.name.isEmpty ? '(unnamed)' : r.name,
                           style: const TextStyle(fontWeight: FontWeight.w700),
                         ),
+                        /*
                         subtitle: Text(
                           '${r.kind == RuleKind.ignore ? 'IGNORE when ' : ''}${r.summary}'
                           '${error == null ? '' : '\nInvalid: $error'}',
                           style: error == null ? null : TextStyle(color: scheme.error),
                         ),
                         isThreeLine: error != null,
+                        */
+                        // Gene - Nov, 24, 2026: Render rule summary plus non-blocking warning in amber when present.
+                        subtitle: error != null
+                            ? Text(
+                                '${r.kind == RuleKind.ignore ? 'IGNORE when ' : ''}${r.summary}\nInvalid: $error',
+                                style: TextStyle(color: scheme.error),
+                              )
+                            : warning != null
+                                ? Text.rich(
+                                    TextSpan(
+                                      text:
+                                          '${r.kind == RuleKind.ignore ? 'IGNORE when ' : ''}${r.summary}',
+                                      children: [
+                                        TextSpan(
+                                          text: '\nWarning: $warning',
+                                          style: TextStyle(color: warningColor),
+                                        ),
+                                      ],
+                                    ),
+                                  )
+                                : Text(
+                                    '${r.kind == RuleKind.ignore ? 'IGNORE when ' : ''}${r.summary}',
+                                  ),
+                        isThreeLine: error != null || warning != null,
                         trailing: Wrap(
                           spacing: 6,
                           crossAxisAlignment: WrapCrossAlignment.center,

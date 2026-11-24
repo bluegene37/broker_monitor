@@ -221,8 +221,13 @@ void main() {
         .where((b) => b['type'] == 'TextBlock')
         .map((b) => b['text'])
         .toList();
+    /*
     expect(textBlocks, contains('Please verify ProPest on WEB2'));
     expect(textBlocks, contains('Please verify ProPest on WEB3'));
+    expect(textBlocks, contains('Please verify ClientTwo on WEB4'));
+    */
+    // Gene - Nov, 24, 2026: Verify grouped ProPest rows render 1 combined copy-paste description per App.
+    expect(textBlocks, contains('Please verify ProPest on WEB2, WEB3'));
     expect(textBlocks, contains('Please verify ClientTwo on WEB4'));
 
     final sameTemplateCard = buildTeamsCard(
@@ -277,5 +282,198 @@ void main() {
       repeatedFacts.last,
       {'title': 'Occurrences', 'value': '6'},
     );
+  });
+
+  // Gene - Nov, 24, 2026: Verify single-App multi-program burst renders 1 FactSet with capped program list, elapse range, summed occurrences, and 1 copy line.
+  test('buildTeamsCard groups many failing programs for one App into 1 FactSet and 1 copy line', () {
+    final rows = [
+      for (var i = 1; i <= 9; i++)
+        BrokerRow(
+          tableIndex: 0,
+          tableTitle: 'Last hour Failed requests',
+          app: 'WaterBrothers',
+          program: 'Prog$i',
+          server: 'myfloweb19',
+          time: '13:48:0$i',
+          elapse: i <= 5 ? 10 : 11,
+          status: 'FAILED',
+          occurrences: i == 1 ? 20 : 10,
+        ),
+    ];
+    final card = buildTeamsCard(
+      AlertEvent(AlertKind.newFailure, rows, rule: failedRule),
+      monitorUrl: 'http://monitor.example/',
+      now: now,
+    );
+    final body = bodyOf(card).cast<Map>().toList();
+    final factSets = body.where((b) => b['type'] == 'FactSet').toList();
+    expect(factSets.length, 1);
+
+    final facts = (factSets.single['facts'] as List).cast<Map>();
+    expect(facts, [
+      {'title': 'Programs', 'value': 'Prog1, Prog2, Prog3, Prog4, Prog5 (+4 more)'},
+      {'title': 'Server', 'value': 'myfloweb19'},
+      {'title': 'App', 'value': 'WaterBrothers'},
+      {'title': 'Elapse', 'value': '10-11'},
+      {'title': 'Status', 'value': 'FAILED'},
+      {'title': 'Table', 'value': 'Last hour Failed requests'},
+      {'title': 'Occurrences', 'value': '100'},
+    ]);
+
+    final copyLines = body
+        .where((b) =>
+            b['type'] == 'TextBlock' &&
+            (b['text'] as String).contains('Can anyone check'))
+        .toList();
+    expect(copyLines.length, 1);
+    expect(copyLines.single['text'], 'Can anyone check WaterBrothers if down?');
+  });
+
+  // Gene - Nov, 24, 2026: Verify multiple failing Apps and grouped multi-rule events produce 1 FactSet per App with Rule fact and combined title.
+  test('buildTeamsCard renders 1 FactSet per App and includes Rule + combined title for grouped multi-rule events', () {
+    const critRule = Rule(
+      id: 'crit',
+      name: 'Critical (Multiple Program)',
+      severity: Severity.critical,
+    );
+    const warnRule = Rule(
+      id: 'warn',
+      name: 'Warning (Single Program)',
+      severity: Severity.warning,
+    );
+    final grouped = AlertEvent.groupByKind([
+      AlertEvent(
+        AlertKind.newFailure,
+        [
+          const BrokerRow(
+            tableIndex: 0,
+            tableTitle: 'Last hour Failed requests',
+            app: 'WaterBrothers',
+            program: 'GetFormSummary',
+            server: 'myfloweb19',
+            time: '13:48:35',
+            elapse: 10,
+            status: 'FAILED',
+            occurrences: 5,
+          ),
+          const BrokerRow(
+            tableIndex: 0,
+            tableTitle: 'Last hour Failed requests',
+            app: 'WaterBrothers',
+            program: 'DisplayJobImage',
+            server: 'myfloweb19',
+            time: '13:48:21',
+            elapse: 11,
+            status: 'FAILED',
+            occurrences: 7,
+          ),
+        ],
+        rule: critRule,
+      ),
+      AlertEvent(
+        AlertKind.newFailure,
+        [sample],
+        rule: warnRule,
+      ),
+    ]).single;
+
+    final card = buildTeamsCard(
+      grouped,
+      monitorUrl: 'http://monitor.example/',
+      now: now,
+    );
+    final body = bodyOf(card).cast<Map>().toList();
+    expect(body[0]['text'], 'Critical (Multiple Program) (+1 rule)');
+    expect(body[0]['color'], 'Attention');
+
+    final factSets = body.where((b) => b['type'] == 'FactSet').toList();
+    expect(factSets.length, 2);
+
+    final waterFacts = (factSets[0]['facts'] as List).cast<Map>();
+    expect(waterFacts.first, {'title': 'Rule', 'value': 'Critical (Multiple Program)'});
+    expect(waterFacts.any((f) => f['title'] == 'App' && f['value'] == 'WaterBrothers'), isTrue);
+    expect(waterFacts.any((f) => f['title'] == 'Occurrences' && f['value'] == '12'), isTrue);
+
+    final proPestFacts = (factSets[1]['facts'] as List).cast<Map>();
+    expect(proPestFacts.first, {'title': 'Rule', 'value': 'Warning (Single Program)'});
+    expect(proPestFacts.any((f) => f['title'] == 'App' && f['value'] == 'ProPest'), isTrue);
+
+    final copyTexts = body
+        .where((b) =>
+            b['type'] == 'TextBlock' &&
+            (b['text'] as String).contains('Can anyone check'))
+        .map((b) => b['text'])
+        .toList();
+    expect(copyTexts, [
+      'Can anyone check WaterBrothers if down?',
+      'Can anyone check ProPest if down?',
+    ]);
+  });
+
+  // Gene - Nov, 24, 2026: Verify DesktopNotifier.describe formats 1 concise line per App and handles multi-rule grouped titles.
+  test('DesktopNotifier.describe produces 1 line per App and formats grouped rule titles', () {
+    const critRule = Rule(
+      id: 'crit',
+      name: 'Failed broker - restart needed',
+      severity: Severity.critical,
+    );
+    const warnRule = Rule(
+      id: 'warn',
+      name: 'Slow requests',
+      severity: Severity.warning,
+    );
+    final grouped = AlertEvent.groupByKind([
+      AlertEvent(
+        AlertKind.newFailure,
+        [
+          const BrokerRow(
+            tableIndex: 0,
+            tableTitle: 'Last hour Failed requests',
+            app: 'WaterBrothers',
+            program: 'GetFormSummary',
+            server: 'myfloweb19',
+            time: '13:48:35',
+            elapse: 10,
+            status: 'FAILED',
+            occurrences: 4,
+          ),
+          const BrokerRow(
+            tableIndex: 0,
+            tableTitle: 'Last hour Failed requests',
+            app: 'WaterBrothers',
+            program: 'DisplayJobImage',
+            server: 'myfloweb19',
+            time: '13:48:21',
+            elapse: 11,
+            status: 'FAILED',
+            occurrences: 6,
+          ),
+        ],
+        rule: critRule,
+      ),
+      AlertEvent(
+        AlertKind.newFailure,
+        [sample.copyWith(occurrences: 3)],
+        rule: warnRule,
+      ),
+    ]).single;
+
+    final (title, body) = DesktopNotifier.describe(grouped);
+    expect(title, 'Failed broker - restart needed (+1 rule)');
+    expect(
+      body,
+      'WaterBrothers: 2 programs on myfloweb19 (10 failures, elapse 10-11)\n'
+      'ProPest: SaveJobPortal on WEB2 (3x, elapse 0)',
+    );
+
+    final recoveredTitle = DesktopNotifier.titleFor(
+      AlertEvent(
+        AlertKind.recovered,
+        grouped.rows,
+        rule: critRule,
+        groupedRules: const [critRule, warnRule],
+      ),
+    );
+    expect(recoveredTitle, 'Recovered: Failed broker (+1 rule)');
   });
 }

@@ -208,5 +208,72 @@ void main() {
       expect(roundTrip.conditions.single.op, ConditionOp.greater);
       expect(roundTrip.conditions.single.value, '5');
     });
+
+    // Gene - Nov, 24, 2026: Verify non-blocking validationWarning and suggestedFix on Condition and Rule.
+    test('validationWarning and suggestedFix flag typos without invalidating the rule', () {
+      const statusFails = Condition(
+        field: RuleField.status,
+        op: ConditionOp.contains,
+        value: 'fails',
+      );
+      expect(statusFails.validationError, isNull);
+      expect(statusFails.validationWarning, contains('"FAIL" or "FAILED"'));
+      expect(statusFails.suggestedFix?.field, RuleField.status);
+      expect(statusFails.suggestedFix?.op, ConditionOp.contains);
+      expect(statusFails.suggestedFix?.value, 'fail');
+
+      const statusFail = Condition(
+        field: RuleField.status,
+        op: ConditionOp.contains,
+        value: 'fail',
+      );
+      expect(statusFail.validationWarning, isNull);
+      expect(statusFail.suggestedFix, isNull);
+
+      const statusEqFail = Condition(
+        field: RuleField.status,
+        op: ConditionOp.equals,
+        value: 'FAIL',
+      );
+      expect(statusEqFail.validationWarning, contains('contains fail'));
+      expect(statusEqFail.suggestedFix?.op, ConditionOp.contains);
+      expect(statusEqFail.suggestedFix?.value, 'fail');
+
+      const statusEqFailed = Condition(
+        field: RuleField.status,
+        op: ConditionOp.equals,
+        value: 'FAILED',
+      );
+      expect(statusEqFailed.validationWarning, contains('contains fail'));
+      expect(statusEqFailed.suggestedFix?.op, ConditionOp.contains);
+      expect(statusEqFailed.suggestedFix?.value, 'fail');
+
+      const tableFails = Condition(
+        field: RuleField.table,
+        op: ConditionOp.contains,
+        value: 'fails',
+      );
+      expect(tableFails.validationWarning, contains('"failed"'));
+      expect(tableFails.suggestedFix?.field, RuleField.table);
+      expect(tableFails.suggestedFix?.value, 'failed');
+
+      const emptyContains = Condition(
+        field: RuleField.app,
+        op: ConditionOp.contains,
+        value: '  ',
+      );
+      expect(emptyContains.validationWarning, 'Empty value matches every row.');
+      expect(emptyContains.suggestedFix, isNull);
+
+      final warningRule = Rule(
+        id: 'warn-rule',
+        name: 'Burst check',
+        conditions: const [failedTable, statusFails],
+      );
+      expect(warningRule.isValid, isTrue);
+      expect(warningRule.validationError, isNull);
+      expect(warningRule.validationWarning, startsWith('condition 2:'));
+      expect(rule.validationWarning, isNull);
+    });
   });
 }

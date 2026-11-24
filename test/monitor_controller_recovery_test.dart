@@ -1,3 +1,6 @@
+// Gene - Nov, 24, 2026: Imported AlertEvent and TeamsWebhook to verify per-App and multi-App grouped notifications end to end.
+import 'package:broker_monitor/src/alerts/alert_engine.dart';
+import 'package:broker_monitor/src/models/teams_webhook.dart';
 import 'package:broker_monitor/src/monitor_controller.dart';
 import 'package:broker_monitor/src/notify/desktop_notifier.dart';
 import 'package:broker_monitor/src/notify/teams_notifier.dart';
@@ -51,6 +54,25 @@ const recoveredPageHtml = '''
 class MockDesktopNotifier extends DesktopNotifier {}
 
 class MockTeamsNotifier extends TeamsNotifier {}
+
+// Gene - Nov, 24, 2026: Recording notifiers for end-to-end per-App and grouped multi-App dispatch tests.
+class _RecordingDesktopNotifier extends DesktopNotifier {
+  final List<AlertEvent> events = [];
+
+  @override
+  Future<void> show(AlertEvent event) async {
+    events.add(event);
+  }
+}
+
+class _RecordingTeamsNotifier extends TeamsNotifier {
+  final List<(String, Map<String, Object?>)> sent = [];
+
+  @override
+  Future<void> send(String webhookUrl, Map<String, Object?> payload) async {
+    sent.add((webhookUrl, payload));
+  }
+}
 
 void main() {
   setUp(() {
@@ -258,5 +280,197 @@ void main() {
       isTrue,
     );
     expect(controller.alarmActive, isTrue);
+  });
+
+  // Gene - Nov, 24, 2026: Verify single App with many programs alerts once (1 Teams card, 1 Desktop) and new programs on next poll do not re-alert or re-trigger an acknowledged alarm.
+  test('single App with many failing programs alerts once and ignores additional programs on subsequent polls', () async {
+    var html = '''
+<html><body>
+<h3>Last hour Failed requests</h3>
+<table>
+  <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
+  <tbody>
+    <tr><td>WaterBrothers</td><td>GetFormSummary</td><td>myfloweb19</td><td>13:48:35</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>WaterBrothers</td><td>DisplayJobImage</td><td>myfloweb19</td><td>13:48:21</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>WaterBrothers</td><td>DisplayJobImage</td><td>myfloweb19</td><td>13:48:20</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>WaterBrothers</td><td>DisplayJobImage</td><td>myfloweb19</td><td>13:48:19</td><td>11</td><td>FAILED</td></tr>
+    <tr><td>WaterBrothers</td><td>SYSListJobReportImages</td><td>myfloweb19</td><td>13:48:20</td><td>11</td><td>FAILED</td></tr>
+  </tbody>
+</table>
+</body></html>
+''';
+
+    final desktop = _RecordingDesktopNotifier();
+    final teams = _RecordingTeamsNotifier();
+    final controller = MonitorController(
+      store: SettingsStore(),
+      rulesStore: RulesStore(),
+      desktop: desktop,
+      teams: teams,
+      fetcher: (_, _) async => html,
+    );
+    addTearDown(controller.dispose);
+
+    await controller.updateRules(await RulesStore().load());
+    await controller.updateSettings(
+      controller.settings.copyWith(
+        teamsEnabled: true,
+        teamsWebhooks: const [
+          TeamsWebhook(
+            id: 'ops',
+            name: 'Ops',
+            url: 'https://ops.teams/hook',
+            isEnabled: true,
+          ),
+        ],
+      ),
+    );
+
+    await controller.pollNow(manual: true);
+
+    expect(desktop.events.length, 1);
+    expect(teams.sent.length, 1);
+    final cardBody =
+        (((teams.sent.single.$2['attachments'] as List).single as Map)['content']
+            as Map)['body'] as List;
+    final factSets = cardBody.where((b) => (b as Map)['type'] == 'FactSet').toList();
+    expect(factSets.length, 1);
+    expect(controller.alarmActive, isTrue);
+
+    controller.acknowledgeAlarm();
+    expect(controller.alarmActive, isFalse);
+
+    // Poll 2 adds more failing programs for WaterBrothers.
+    html = '''
+<html><body>
+<h3>Last hour Failed requests</h3>
+<table>
+  <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
+  <tbody>
+    <tr><td>WaterBrothers</td><td>GetFormSummary</td><td>myfloweb19</td><td>13:48:35</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>WaterBrothers</td><td>DisplayJobImage</td><td>myfloweb19</td><td>13:48:21</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>WaterBrothers</td><td>DisplayJobImage</td><td>myfloweb19</td><td>13:48:20</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>WaterBrothers</td><td>DisplayJobImage</td><td>myfloweb19</td><td>13:48:19</td><td>11</td><td>FAILED</td></tr>
+    <tr><td>WaterBrothers</td><td>SYSListJobReportImages</td><td>myfloweb19</td><td>13:48:20</td><td>11</td><td>FAILED</td></tr>
+    <tr><td>WaterBrothers</td><td>GetNotes</td><td>myfloweb19</td><td>13:48:40</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>WaterBrothers</td><td>WebTimeOnSite</td><td>myfloweb19</td><td>13:48:41</td><td>10</td><td>FAILED</td></tr>
+  </tbody>
+</table>
+</body></html>
+''';
+    await controller.pollNow(manual: true);
+
+    expect(desktop.events.length, 1);
+    expect(teams.sent.length, 1);
+    expect(controller.alarmActive, isFalse);
+  });
+
+  // Gene - Nov, 24, 2026: Verify multiple Apps matching different rules send 1 grouped Teams card and 1 grouped Desktop alert while honoring per-rule channel flags.
+  test('multiple Apps across different rules send 1 grouped Teams card and 1 Desktop alert while honoring teams flag', () async {
+    const multiAppHtml = '''
+<html><body>
+<h3>Last hour Failed requests</h3>
+<table>
+  <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
+  <tbody>
+    <tr><td>WaterBrothers</td><td>GetFormSummary</td><td>myfloweb19</td><td>13:48:35</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>WaterBrothers</td><td>DisplayJobImage</td><td>myfloweb19</td><td>13:48:21</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>WaterBrothers</td><td>DisplayJobImage</td><td>myfloweb19</td><td>13:48:20</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>WaterBrothers</td><td>DisplayJobImage</td><td>myfloweb19</td><td>13:48:19</td><td>11</td><td>FAILED</td></tr>
+    <tr><td>WaterBrothers</td><td>SYSListJobReportImages</td><td>myfloweb19</td><td>13:48:20</td><td>11</td><td>FAILED</td></tr>
+    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
+    <tr><td>ProPest</td><td>GetJobs</td><td>WEB3</td><td>09:05:30</td><td>0</td><td>FAIL</td></tr>
+  </tbody>
+</table>
+</body></html>
+''';
+
+    final desktop = _RecordingDesktopNotifier();
+    final teams = _RecordingTeamsNotifier();
+    final controller = MonitorController(
+      store: SettingsStore(),
+      rulesStore: RulesStore(),
+      desktop: desktop,
+      teams: teams,
+      fetcher: (_, _) async => multiAppHtml,
+    );
+    addTearDown(controller.dispose);
+
+    await controller.updateRules(await RulesStore().load());
+    await controller.updateSettings(
+      controller.settings.copyWith(
+        teamsEnabled: true,
+        teamsWebhooks: const [
+          TeamsWebhook(
+            id: 'ops',
+            name: 'Ops',
+            url: 'https://ops.teams/hook',
+            isEnabled: true,
+          ),
+        ],
+      ),
+    );
+
+    await controller.pollNow(manual: true);
+
+    expect(desktop.events.length, 1);
+    expect(
+      AlertEngine.groupRowsByApp(desktop.events.single.rows).map((g) => g.app),
+      ['WaterBrothers', 'ProPest'],
+    );
+    expect(teams.sent.length, 1);
+    final cardBody =
+        (((teams.sent.single.$2['attachments'] as List).single as Map)['content']
+            as Map)['body'] as List;
+    final factSets = cardBody.where((b) => (b as Map)['type'] == 'FactSet').toList();
+    expect(factSets.length, 2);
+
+    // Verify per-rule teams=false excludes that rule's App from Teams while keeping both in Desktop.
+    SharedPreferences.setMockInitialValues({});
+    final desktop2 = _RecordingDesktopNotifier();
+    final teams2 = _RecordingTeamsNotifier();
+    final controller2 = MonitorController(
+      store: SettingsStore(),
+      rulesStore: RulesStore(),
+      desktop: desktop2,
+      teams: teams2,
+      fetcher: (_, _) async => multiAppHtml,
+    );
+    addTearDown(controller2.dispose);
+
+    final customizedRules = [
+      for (final r in await RulesStore().load())
+        r.id == 'default-failed' ? r.copyWith(teams: false) : r,
+    ];
+    await controller2.updateRules(customizedRules);
+    await controller2.updateSettings(
+      controller2.settings.copyWith(
+        teamsEnabled: true,
+        teamsWebhooks: const [
+          TeamsWebhook(
+            id: 'ops',
+            name: 'Ops',
+            url: 'https://ops.teams/hook',
+            isEnabled: true,
+          ),
+        ],
+      ),
+    );
+
+    await controller2.pollNow(manual: true);
+
+    expect(desktop2.events.length, 1);
+    expect(
+      AlertEngine.groupRowsByApp(desktop2.events.single.rows).map((g) => g.app),
+      ['WaterBrothers', 'ProPest'],
+    );
+    expect(teams2.sent.length, 1);
+    final body2 =
+        (((teams2.sent.single.$2['attachments'] as List).single as Map)['content']
+            as Map)['body'] as List;
+    final factSets2 = body2.where((b) => (b as Map)['type'] == 'FactSet').toList();
+    expect(factSets2.length, 1);
+    final facts2 = ((factSets2.single as Map)['facts'] as List).cast<Map>();
+    expect(facts2.any((f) => f['title'] == 'App' && f['value'] == 'WaterBrothers'), isTrue);
   });
 }

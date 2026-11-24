@@ -114,6 +114,60 @@ class Condition {
     return null;
   }
 
+  // Gene - Nov, 24, 2026: Non-blocking validation warning and suggested fix for common silent rule-matching typos (e.g. "fails" vs "fail").
+  /// Non-blocking hint when a valid condition is likely to miss broker rows.
+  String? get validationWarning {
+    if (validationError != null || op == ConditionOp.isEmpty || field.isNumeric) {
+      return null;
+    }
+    final trimmed = value.trim();
+    final lower = trimmed.toLowerCase();
+    if (trimmed.isEmpty &&
+        (op == ConditionOp.contains || op == ConditionOp.startsWith)) {
+      return 'Empty value matches every row.';
+    }
+    if (field == RuleField.status && op != ConditionOp.regex && lower.isNotEmpty) {
+      if (lower.startsWith('fail') && lower != 'fail' && lower != 'failed') {
+        return 'Broker status is usually "FAIL" or "FAILED" — "$trimmed" will not match. Use "fail".';
+      }
+      if (op == ConditionOp.equals && lower == 'fail') {
+        return 'WebBrokerMonitorV2 uses "FAILED", not "FAIL". Use "contains fail" to match both.';
+      }
+      if (op == ConditionOp.equals && lower == 'failed') {
+        return 'Older broker pages use "FAIL", not "FAILED". Use "contains fail" to match both.';
+      }
+    }
+    if (field == RuleField.table && op != ConditionOp.regex && lower == 'fails') {
+      return 'Table titles contain "failed" (e.g. "Last hour Failed requests"), not "fails".';
+    }
+    return null;
+  }
+
+  /// Suggested replacement when [validationWarning] has an obvious fix.
+  Condition? get suggestedFix {
+    if (validationWarning == null) return null;
+    final lower = value.trim().toLowerCase();
+    if (field == RuleField.status && op != ConditionOp.regex) {
+      if (lower.startsWith('fail') && lower != 'fail' && lower != 'failed') {
+        final nextOp = (op == ConditionOp.notContains || op == ConditionOp.notEquals)
+            ? ConditionOp.notContains
+            : ConditionOp.contains;
+        return Condition(field: RuleField.status, op: nextOp, value: 'fail');
+      }
+      if (op == ConditionOp.equals && (lower == 'fail' || lower == 'failed')) {
+        return const Condition(
+          field: RuleField.status,
+          op: ConditionOp.contains,
+          value: 'fail',
+        );
+      }
+    }
+    if (field == RuleField.table && op != ConditionOp.regex && lower == 'fails') {
+      return copyWith(value: 'failed');
+    }
+    return null;
+  }
+
   Map<String, Object?> toJson() => {'field': field.name, 'op': op.name, 'value': value};
 
   static Condition fromJson(Map<String, Object?> json) => Condition(
@@ -161,6 +215,15 @@ class Rule {
     for (var i = 0; i < conditions.length; i++) {
       final e = conditions[i].validationError;
       if (e != null) return 'condition ${i + 1}: $e';
+    }
+    return null;
+  }
+
+  // Gene - Nov, 24, 2026: Non-blocking rule-level warning surfacing the first condition warning without invalidating the rule.
+  String? get validationWarning {
+    for (var i = 0; i < conditions.length; i++) {
+      final w = conditions[i].validationWarning;
+      if (w != null) return 'condition ${i + 1}: $w';
     }
     return null;
   }

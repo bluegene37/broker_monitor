@@ -69,6 +69,7 @@ Map<String, Object?> buildTeamsCard(
     },
   ];
 
+  /*
   for (final row in event.rows) {
     body.add({
       'type': 'FactSet',
@@ -93,6 +94,58 @@ Map<String, Object?> buildTeamsCard(
     final copyMessages = <String>{
       for (final row in event.rows)
         formatTeamsAlertDescription(descriptionTemplate, row),
+    }..removeWhere((m) => m.isEmpty);
+    var first = true;
+    for (final message in copyMessages) {
+      body.add({
+        'type': 'TextBlock',
+        'text': message,
+        'wrap': true,
+        if (first) 'separator': true else 'spacing': 'Small',
+      });
+      first = false;
+    }
+  }
+  */
+  // Gene - Nov, 24, 2026: Group Teams Adaptive Card FactSets and copy-paste description lines to 1 entry per App.
+  final groups = AlertEngine.groupRowsByApp(event.rows);
+  for (final group in groups) {
+    final ruleName = event.groupedRules.length > 1
+        ? event.ruleNameByAppKey[group.key]
+        : null;
+    body.add({
+      'type': 'FactSet',
+      'separator': true,
+      'facts': [
+        if (ruleName != null && ruleName.isNotEmpty)
+          {'title': 'Rule', 'value': ruleName},
+        {
+          'title': group.programs.length > 1 ? 'Programs' : 'Program',
+          'value': group.programs.length > 1
+              ? group.programsLabel()
+              : (group.programs.isNotEmpty
+                  ? group.programs.first
+                  : group.rows.first.program),
+        },
+        {
+          'title': group.servers.length > 1 ? 'Servers' : 'Server',
+          'value': group.serversLabel,
+        },
+        {'title': 'App', 'value': group.app},
+        {'title': 'Elapse', 'value': group.elapseLabel},
+        {'title': 'Status', 'value': group.statusesLabel},
+        {'title': 'Table', 'value': group.tablesLabel},
+        if (group.totalOccurrences > 1)
+          {'title': 'Occurrences', 'value': '${group.totalOccurrences}'},
+      ],
+    });
+  }
+  final isFailure =
+      event.kind == AlertKind.newFailure || event.kind == AlertKind.stillFailing;
+  if (isFailure && descriptionTemplate.trim().isNotEmpty && groups.isNotEmpty) {
+    final copyMessages = <String>{
+      for (final group in groups)
+        formatTeamsAlertDescription(descriptionTemplate, group.summaryRow),
     }..removeWhere((m) => m.isEmpty);
     var first = true;
     for (final message in copyMessages) {

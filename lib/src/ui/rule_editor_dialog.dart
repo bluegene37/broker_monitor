@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import '../models/broker_row.dart';
 import '../monitor_controller.dart';
 import '../rules/rule.dart';
+// Gene - Nov, 24, 2026: Imported RuleEvaluator to detect live-poll 0-match status conditions.
+import '../rules/rule_evaluator.dart';
 
 /// Edits one rule. Pops the edited [Rule] on Save, null on Cancel.
 class RuleEditorDialog extends StatefulWidget {
@@ -108,6 +110,7 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
                 onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: 12),
+              /*
               Row(children: [
                 Expanded(
                   child: DropdownButtonFormField<RuleKind>(
@@ -135,6 +138,37 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
                   ),
                 ),
               ]),
+              */
+              // Gene - Nov, 24, 2026: Enable isExpanded on Kind and Severity dropdowns to avoid RenderFlex horizontal overflow in narrow/default themes.
+              Row(children: [
+                Expanded(
+                  child: DropdownButtonFormField<RuleKind>(
+                    initialValue: _kind,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Kind', isDense: true),
+                    items: const [
+                      DropdownMenuItem(value: RuleKind.alert, child: Text('Alert when matched')),
+                      DropdownMenuItem(value: RuleKind.ignore, child: Text('Ignore matched rows')),
+                    ],
+                    onChanged: (v) => setState(() => _kind = v ?? _kind),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: DropdownButtonFormField<Severity>(
+                    initialValue: _severity,
+                    isExpanded: true,
+                    decoration: const InputDecoration(labelText: 'Severity', isDense: true),
+                    items: [
+                      for (final s in Severity.values)
+                        DropdownMenuItem(value: s, child: Text(s.name)),
+                    ],
+                    onChanged: isAlert
+                        ? (v) => setState(() => _severity = v ?? _severity)
+                        : null,
+                  ),
+                ),
+              ]),
               const SizedBox(height: 16),
               Text('Conditions (all must match)', style: titleStyle),
               const SizedBox(height: 4),
@@ -143,7 +177,11 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
                   padding: EdgeInsets.symmetric(vertical: 8),
                   child: Text('No conditions: this rule matches every row.'),
                 ),
+              /*
               for (var i = 0; i < _conditions.length; i++) _conditionRow(i),
+              */
+              // Gene - Nov, 24, 2026: Pass live sample rows to _conditionRow for inline warnings and observed status hints.
+              for (var i = 0; i < _conditions.length; i++) _conditionRow(i, sample),
               TextButton.icon(
                 onPressed: _addCondition,
                 icon: const Icon(Icons.add),
@@ -214,6 +252,7 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
         ),
       );
 
+  /*
   Widget _conditionRow(int i) {
     final c = _conditions[i];
     final needsValue = c.op != ConditionOp.isEmpty;
@@ -285,6 +324,161 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
           onPressed: () => setState(() => _conditions.removeAt(i).value.dispose()),
         ),
       ]),
+    );
+  }
+  */
+  // Gene - Nov, 24, 2026: Field-specific value hints, non-blocking inline warnings, one-click quick-fix, and live-poll status hints.
+  static String _hintForField(RuleField field) => switch (field) {
+        RuleField.table => 'e.g. failed',
+        RuleField.app => 'e.g. WaterBrothers',
+        RuleField.program => 'e.g. DisplayJobImage',
+        RuleField.server => 'e.g. WEB2',
+        RuleField.time => 'e.g. 13:45',
+        RuleField.status => 'e.g. fail (matches FAIL / FAILED)',
+        RuleField.elapse => 'seconds (e.g. 0)',
+        RuleField.distinctPrograms => 'count (e.g. 2)',
+        RuleField.distinctApps => 'count (e.g. 2)',
+        RuleField.appCount => 'count (e.g. 5)',
+      };
+
+  static String? _liveConditionWarning(Condition cond, List<BrokerRow> sample) {
+    final staticWarning = cond.validationWarning;
+    if (staticWarning != null) return staticWarning;
+    if (cond.field == RuleField.status &&
+        cond.validationError == null &&
+        cond.value.trim().isNotEmpty &&
+        sample.isNotEmpty) {
+      final matches = RuleEvaluator.rowsMatching(
+        Rule(id: '_probe', name: '_probe', conditions: [cond]),
+        sample,
+      );
+      if (matches.isEmpty) {
+        final observed = <String>[];
+        final seen = <String>{};
+        for (final r in sample) {
+          final status = r.status.trim();
+          if (status.isNotEmpty && seen.add(status)) {
+            observed.add(status);
+            if (observed.length >= 4) break;
+          }
+        }
+        if (observed.isNotEmpty) {
+          return 'Matches 0 rows in the last poll. Observed statuses: ${observed.join(', ')}';
+        }
+      }
+    }
+    return null;
+  }
+
+  Widget _conditionRow(int i, List<BrokerRow> sample) {
+    final c = _conditions[i];
+    final needsValue = c.op != ConditionOp.isEmpty;
+    final cond = c.build();
+    final warning = _liveConditionWarning(cond, sample);
+    final fix = cond.suggestedFix;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final warningColor =
+        isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309);
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            SizedBox(
+              width: 185,
+              child: DropdownButtonFormField<RuleField>(
+                initialValue: c.field,
+                isExpanded: true,
+                decoration: const InputDecoration(isDense: true),
+                items: [
+                  for (final f in RuleField.values)
+                    DropdownMenuItem(
+                      value: f,
+                      child: Text(f.label, overflow: TextOverflow.ellipsis),
+                    ),
+                ],
+                onChanged: (f) => setState(() {
+                  if (f == null) return;
+                  c.field = f;
+                  if (c.op.numeric != f.isNumeric) {
+                    c.op = ConditionOp.forField(f).first;
+                  }
+                }),
+              ),
+            ),
+            const SizedBox(width: 8),
+            SizedBox(
+              width: 200,
+              child: DropdownButtonFormField<ConditionOp>(
+                key: ValueKey('$i-${c.field.name}-${c.op.name}'),
+                initialValue: c.op,
+                isExpanded: true,
+                decoration: const InputDecoration(isDense: true),
+                items: [
+                  for (final o in ConditionOp.forField(c.field))
+                    DropdownMenuItem(
+                      value: o,
+                      child: Text(o.label, overflow: TextOverflow.ellipsis),
+                    ),
+                ],
+                onChanged: (o) => setState(() => c.op = o ?? c.op),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: needsValue
+                  ? TextField(
+                      controller: c.value,
+                      decoration: InputDecoration(
+                        isDense: true,
+                        hintText: _hintForField(c.field),
+                      ),
+                      onChanged: (_) => setState(() {}),
+                    )
+                  : const SizedBox.shrink(),
+            ),
+            IconButton(
+              tooltip: 'Remove condition',
+              icon: const Icon(Icons.close),
+              onPressed: () => setState(() => _conditions.removeAt(i).value.dispose()),
+            ),
+          ]),
+          if (warning != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 4, left: 4),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Icon(Icons.warning_amber_rounded, size: 16, color: warningColor),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      warning,
+                      style: Theme.of(context)
+                          .textTheme
+                          .bodySmall
+                          ?.copyWith(color: warningColor),
+                    ),
+                  ),
+                  if (fix != null)
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                      ),
+                      onPressed: () => setState(() {
+                        c.op = fix.op;
+                        c.value.text = fix.value;
+                      }),
+                      child: Text('Use "${fix.value}"'),
+                    ),
+                ],
+              ),
+            ),
+        ],
+      ),
     );
   }
 }
