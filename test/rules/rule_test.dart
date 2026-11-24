@@ -276,6 +276,7 @@ void main() {
       expect(rule.validationWarning, isNull);
     });
 
+    /*
     // Gene - Nov, 24, 2026: Verify checkClientUrlDown defaults, copyWith, JSON round-trip, legacy decode fallback, and summary formatting.
     test('checkClientUrlDown defaults false, round-trips JSON, and updates summary for alert rules', () {
       expect(rule.checkClientUrlDown, isFalse);
@@ -301,6 +302,70 @@ void main() {
       final legacyJson = Map<String, Object?>.from(rule.toJson())
         ..remove('checkClientUrlDown');
       expect(Rule.fromJson(legacyJson).checkClientUrlDown, isFalse);
+    });
+    */
+    // Gene - Nov, 24, 2026: Verify checkClientUrlDown defaults (5x every 60s), summary formatting, validation errors, JSON round-trip, and legacy decode fallback.
+    test('checkClientUrlDown defaults 5x every 60s, validates count/interval, round-trips JSON, and formats summary', () {
+      expect(rule.checkClientUrlDown, isFalse);
+      expect(rule.clientUrlCheckCount, 5);
+      expect(rule.clientUrlCheckIntervalSeconds, 60);
+      expect(rule.clientUrlCheckInterval, const Duration(seconds: 60));
+
+      final gated = rule.copyWith(checkClientUrlDown: true);
+      expect(gated.checkClientUrlDown, isTrue);
+      expect(
+        gated.summary,
+        "Table contains 'failed' AND Elapse is at or below 1 AND Client URL is down (5x every 1m)",
+      );
+
+      expect(
+        gated.copyWith(clientUrlCheckCount: 1).summary,
+        "Table contains 'failed' AND Elapse is at or below 1 AND Client URL is down",
+      );
+      expect(
+        gated
+            .copyWith(clientUrlCheckCount: 3, clientUrlCheckIntervalSeconds: 30)
+            .summary,
+        "Table contains 'failed' AND Elapse is at or below 1 AND Client URL is down (3x every 30s)",
+      );
+
+      final ignoreWithFlag = gated.copyWith(kind: RuleKind.ignore);
+      expect(
+        ignoreWithFlag.summary,
+        "Table contains 'failed' AND Elapse is at or below 1",
+      );
+
+      // Validation boundaries
+      expect(gated.copyWith(clientUrlCheckCount: 0).validationError, isNotNull);
+      expect(gated.copyWith(clientUrlCheckCount: 21).validationError, isNotNull);
+      expect(
+        gated.copyWith(clientUrlCheckCount: 3, clientUrlCheckIntervalSeconds: 0).validationError,
+        isNotNull,
+      );
+      expect(
+        gated.copyWith(clientUrlCheckCount: 1, clientUrlCheckIntervalSeconds: 0).validationError,
+        isNull,
+      );
+
+      final custom = gated.copyWith(
+        clientUrlCheckCount: 4,
+        clientUrlCheckIntervalSeconds: 45,
+      );
+      final decoded = Rule.fromJson(
+        jsonDecode(jsonEncode(custom.toJson())) as Map<String, Object?>,
+      );
+      expect(decoded.checkClientUrlDown, isTrue);
+      expect(decoded.clientUrlCheckCount, 4);
+      expect(decoded.clientUrlCheckIntervalSeconds, 45);
+
+      final legacyJson = Map<String, Object?>.from(rule.toJson())
+        ..remove('checkClientUrlDown')
+        ..remove('clientUrlCheckCount')
+        ..remove('clientUrlCheckIntervalSeconds');
+      final fromLegacy = Rule.fromJson(legacyJson);
+      expect(fromLegacy.checkClientUrlDown, isFalse);
+      expect(fromLegacy.clientUrlCheckCount, 5);
+      expect(fromLegacy.clientUrlCheckIntervalSeconds, 60);
     });
   });
 }

@@ -97,6 +97,7 @@ class MonitorController extends ChangeNotifier {
         );
   }
   */
+  /*
   // Gene - Nov, 20, 2026: Added optional fallbackHedgeDelay for staggered dual-URL (VPN on / VPN off) broker failover.
   MonitorController({
     required this.store,
@@ -110,6 +111,24 @@ class MonitorController extends ChangeNotifier {
     ClientMonitorController? clientMonitor,
     InternetConnectivityChecker? connectivityChecker,
     this.fallbackHedgeDelay = const Duration(seconds: 3),
+  })  : alertStateStore = alertStateStore ?? AlertStateStore(),
+        connectivityChecker = connectivityChecker ?? InternetConnectivityChecker(),
+        _ownedHttpClient = fetcher == null ? http.Client() : null {
+  */
+  // Gene - Nov, 24, 2026: Added optional clientUrlWatchIntervalOverride for fast deterministic multi-check base URL watch tests.
+  MonitorController({
+    required this.store,
+    required this.rulesStore,
+    required this.desktop,
+    required this.teams,
+    this.alarm,
+    AlertStateStore? alertStateStore,
+    PageFetcher? fetcher,
+    this.onAlert,
+    ClientMonitorController? clientMonitor,
+    InternetConnectivityChecker? connectivityChecker,
+    this.fallbackHedgeDelay = const Duration(seconds: 3),
+    this.clientUrlWatchIntervalOverride,
   })  : alertStateStore = alertStateStore ?? AlertStateStore(),
         connectivityChecker = connectivityChecker ?? InternetConnectivityChecker(),
         _ownedHttpClient = fetcher == null ? http.Client() : null {
@@ -144,6 +163,12 @@ class MonitorController extends ChangeNotifier {
   late final PageFetcher _fetch;
   // Gene - Nov, 20, 2026: Delay before hedging a slow/hanging primary broker URL with the secondary URL, plus active-URL tracking.
   final Duration fallbackHedgeDelay;
+  // Gene - Nov, 24, 2026: Optional override for follow-up Base URL watch interval (used in tests) and active watch state.
+  final Duration? clientUrlWatchIntervalOverride;
+  final Map<String, _BaseUrlWatch> _activeUrlWatches = {};
+  final Map<String, String> _clearedWatchSignatures = {};
+  final Map<String, _BaseUrlVerification> _confirmedDownFromWatch = {};
+  int get pendingBaseUrlWatchCount => _activeUrlWatches.length;
   String? activeMonitorUrl;
   Timer? _activeHedgeTimer;
   bool _disposed = false;
@@ -244,9 +269,17 @@ class MonitorController extends ChangeNotifier {
     unawaited(pollNow());
   }
 
+  /*
   void stop() {
     _timer?.cancel();
     _timer = null;
+  }
+  */
+  // Gene - Nov, 24, 2026: Also cancel active follow-up Base URL watches when polling stops.
+  void stop() {
+    _timer?.cancel();
+    _timer = null;
+    _cancelAllUrlWatches();
   }
 
   bool _wasOutsideSchedule = false;
@@ -330,6 +363,8 @@ class MonitorController extends ChangeNotifier {
       } else {
         _log('Broker checking turned off');
         stop();
+        // Gene - Nov, 24, 2026: Clear cached Base URL watch signatures when broker checking is turned off.
+        _cancelAllUrlWatches(clearSignatures: true);
         failingRows = const [];
         matches = const [];
         lastError = null;
@@ -367,9 +402,24 @@ class MonitorController extends ChangeNotifier {
 
   /// Saves the rule set and re-evaluates the rows already on screen so a
   /// new rule takes effect without waiting for the next poll.
+  /*
   Future<void> updateRules(List<Rule> next) async {
     rules = List.unmodifiable(next);
     _evaluator = RuleEvaluator(rules);
+    await rulesStore.save(rules);
+    _log('Rules saved: ${rules.length} (${rules.where((r) => r.enabled).length} enabled)');
+    if (allRows.isNotEmpty) {
+      await _process(allRows, DateTime.now());
+    }
+    onAlert?.call(failingRows, alarmActive);
+    notifyListeners();
+  }
+  */
+  // Gene - Nov, 24, 2026: Reset follow-up Base URL watches and signatures when rules are updated so changed check counts/toggles apply immediately.
+  Future<void> updateRules(List<Rule> next) async {
+    rules = List.unmodifiable(next);
+    _evaluator = RuleEvaluator(rules);
+    _cancelAllUrlWatches(clearSignatures: true);
     await rulesStore.save(rules);
     _log('Rules saved: ${rules.length} (${rules.where((r) => r.enabled).length} enabled)');
     if (allRows.isNotEmpty) {
@@ -604,7 +654,16 @@ class MonitorController extends ChangeNotifier {
       allRows = rows;
       lastSuccess = now;
       lastError = null;
+      /*
       await _process(rows, now, hasMatchingTables: parsed.hasMatchingTables);
+      */
+      // Gene - Nov, 24, 2026: Forward manual flag so explicit Refresh runs a fresh Check 1 even for previously cleared Base URL watch signatures.
+      await _process(
+        rows,
+        now,
+        hasMatchingTables: parsed.hasMatchingTables,
+        manual: manual,
+      );
       */
       // Gene - Nov, 20, 2026: Poll configured broker URLs with sticky-first + staggered hedge failover and track the working URL.
       final candidates = _orderedMonitorUrls();
@@ -629,7 +688,16 @@ class MonitorController extends ChangeNotifier {
       allRows = rows;
       lastSuccess = now;
       lastError = null;
+      /*
       await _process(rows, now, hasMatchingTables: parsed.hasMatchingTables);
+      */
+      // Gene - Nov, 24, 2026: Forward manual flag so explicit Refresh runs a fresh Check 1 even for previously cleared Base URL watch signatures.
+      await _process(
+        rows,
+        now,
+        hasMatchingTables: parsed.hasMatchingTables,
+        manual: manual,
+      );
     } catch (e) {
       /*
       final now = DateTime.now();
@@ -778,6 +846,7 @@ class MonitorController extends ChangeNotifier {
     await _dispatch(result.events, now);
   }
   */
+  /*
   // Gene - Nov, 24, 2026: Added per-rule live Client Base URL verification gate after broker conditions match: suppress when URL responds OK (busy), alert when URL is down.
   Future<_BaseUrlVerification> _verifyClientUrlForApp(
     String appKey,
@@ -1013,6 +1082,572 @@ class MonitorController extends ChangeNotifier {
     final enrichedEvents = _attachClientUrlStatus(result.events, verifications);
     await _dispatch(enrichedEvents, now);
   }
+  */
+  // Gene - Nov, 24, 2026: Upgraded Client Base URL verification gate with non-blocking multi-check follow-up watches (default 5x every 60s) so gradual failures alert as soon as the URL goes down.
+  static String _watchKey(String ruleId, String appKey) => '$ruleId|$appKey';
+
+  static String _failureSignature(List<BrokerRow> rows) {
+    final parts = [
+      for (final r in rows) '${r.key}|${r.time}|${r.occurrences}',
+    ]..sort();
+    return parts.join(';');
+  }
+
+  static String _formatWatchInterval(Duration interval) {
+    if (interval.inSeconds >= 60 && interval.inSeconds % 60 == 0) {
+      return '${interval.inMinutes}m';
+    }
+    if (interval.inMilliseconds < 1000) {
+      return '${interval.inMilliseconds}ms';
+    }
+    return '${interval.inSeconds}s';
+  }
+
+  void _cancelAllUrlWatches({bool clearSignatures = false}) {
+    for (final watch in _activeUrlWatches.values) {
+      watch.timer?.cancel();
+      watch.timer = null;
+    }
+    _activeUrlWatches.clear();
+    _confirmedDownFromWatch.clear();
+    if (clearSignatures) {
+      _clearedWatchSignatures.clear();
+    }
+  }
+
+  void _cancelWatchesForDismissedApp(String appKey) {
+    final toRemove = <String>[];
+    for (final entry in _activeUrlWatches.entries) {
+      if (entry.value.appKey != appKey) continue;
+      final hasRemaining = entry.value.matches.any(
+        (m) => !isIncidentDismissed(m.row),
+      );
+      if (!hasRemaining) {
+        entry.value.timer?.cancel();
+        entry.value.timer = null;
+        toRemove.add(entry.key);
+      }
+    }
+    for (final key in toRemove) {
+      _activeUrlWatches.remove(key);
+    }
+  }
+
+  Future<_BaseUrlVerification> _verifyClientUrlForApp(
+    String appKey,
+    String appName, {
+    int attempt = 1,
+    int maxAttempts = 1,
+  }) async {
+    final checkTag = maxAttempts > 1 ? ' $attempt/$maxAttempts' : '';
+    final endpoint = ClientEndpoint.matchForApp(appName, clientMonitor.endpoints);
+    if (endpoint == null) {
+      _log(
+        'Base URL check$checkTag skipped for ${appName.isEmpty ? appKey : appName}: '
+        'no matching URL in Client URLs — proceeding with broker alert',
+      );
+      return const _BaseUrlVerification(
+        decision: _UrlGateDecision.allow,
+        statusLabel: 'Not configured in Client URLs',
+      );
+    }
+
+    final timeout = Duration(seconds: settings.requestTimeoutSeconds.clamp(3, 15));
+    var result = await clientMonitor.checker.check(endpoint, timeout: timeout);
+    if (_disposed) {
+      return const _BaseUrlVerification(
+        decision: _UrlGateDecision.offlineIndeterminate,
+      );
+    }
+
+    if (result.isUp) {
+      _log(
+        'Base URL check$checkTag OK for ${endpoint.subdomain} (${endpoint.url}, '
+        'HTTP ${result.statusCode ?? 200}, ${result.latencyMs}ms) '
+        '— suppressing alert (busy, not down)',
+      );
+      return _BaseUrlVerification(
+        decision: _UrlGateDecision.suppress,
+        statusLabel: 'OK — HTTP ${result.statusCode ?? 200} (${endpoint.url})',
+      );
+    }
+
+    if (result.isNetworkError) {
+      final isOnline = await connectivityChecker.isInternetAlive();
+      if (_disposed) {
+        return const _BaseUrlVerification(
+          decision: _UrlGateDecision.offlineIndeterminate,
+        );
+      }
+      if (!isOnline) {
+        internetConnected = false;
+        _log(
+          '⚠️ Local internet disconnected during base URL check$checkTag for '
+          '${endpoint.subdomain}; suppressing alert.',
+        );
+        return const _BaseUrlVerification(
+          decision: _UrlGateDecision.offlineIndeterminate,
+        );
+      }
+    }
+
+    if (clientMonitor.retryDelay > Duration.zero) {
+      await Future<void>.delayed(clientMonitor.retryDelay);
+      if (_disposed) {
+        return const _BaseUrlVerification(
+          decision: _UrlGateDecision.offlineIndeterminate,
+        );
+      }
+    }
+
+    result = await clientMonitor.checker.check(
+      endpoint,
+      timeout: Duration(seconds: settings.requestTimeoutSeconds.clamp(3, 10)),
+    );
+    if (_disposed) {
+      return const _BaseUrlVerification(
+        decision: _UrlGateDecision.offlineIndeterminate,
+      );
+    }
+
+    if (result.isUp) {
+      _log(
+        'Base URL check$checkTag OK on retry for ${endpoint.subdomain} (${endpoint.url}, '
+        'HTTP ${result.statusCode ?? 200}, ${result.latencyMs}ms) '
+        '— suppressing alert (busy, not down)',
+      );
+      return _BaseUrlVerification(
+        decision: _UrlGateDecision.suppress,
+        statusLabel: 'OK — HTTP ${result.statusCode ?? 200} (${endpoint.url})',
+      );
+    }
+
+    if (result.isNetworkError) {
+      final stillOnline = await connectivityChecker.isInternetAlive();
+      if (_disposed) {
+        return const _BaseUrlVerification(
+          decision: _UrlGateDecision.offlineIndeterminate,
+        );
+      }
+      if (!stillOnline) {
+        internetConnected = false;
+        _log(
+          '⚠️ Local internet disconnected during base URL retry$checkTag for '
+          '${endpoint.subdomain}; suppressing alert.',
+        );
+        return const _BaseUrlVerification(
+          decision: _UrlGateDecision.offlineIndeterminate,
+        );
+      }
+    }
+
+    final reason = result.error ??
+        (result.statusCode != null ? 'HTTP ${result.statusCode}' : 'Unreachable');
+    final attemptSuffix = maxAttempts > 1 ? ' (check $attempt/$maxAttempts)' : '';
+    _log(
+      'Base URL check$checkTag DOWN for ${endpoint.subdomain} (${endpoint.url} — $reason) '
+      '— confirmed down, alerting',
+    );
+    return _BaseUrlVerification(
+      decision: _UrlGateDecision.allow,
+      statusLabel: 'DOWN$attemptSuffix — $reason (${endpoint.url})',
+    );
+  }
+
+  void _startBaseUrlWatch(
+    String watchKey,
+    _GatedGroup group, {
+    int attemptsDone = 1,
+  }) {
+    final existing = _activeUrlWatches.remove(watchKey);
+    existing?.timer?.cancel();
+    final interval = clientUrlWatchIntervalOverride ?? group.rule.clientUrlCheckInterval;
+    final watch = _BaseUrlWatch(
+      watchKey: watchKey,
+      rule: group.rule,
+      appKey: group.appKey,
+      appName: group.appName,
+      matches: group.matches,
+      signature: group.signature,
+      attemptsDone: attemptsDone,
+      maxAttempts: group.rule.clientUrlCheckCount,
+      interval: interval,
+    );
+    _activeUrlWatches[watchKey] = watch;
+    _scheduleNextWatchTick(watch);
+  }
+
+  void _scheduleNextWatchTick(_BaseUrlWatch watch) {
+    if (_disposed) return;
+    watch.timer?.cancel();
+    watch.timer = Timer(watch.interval, () => unawaited(_runWatchTick(watch)));
+  }
+
+  Future<void> _runWatchTick(_BaseUrlWatch watch) async {
+    if (_disposed || _activeUrlWatches[watch.watchKey] != watch || watch.inFlight) {
+      return;
+    }
+    watch.inFlight = true;
+    watch.attemptsDone++;
+    final attempt = watch.attemptsDone;
+    try {
+      final verification = await _verifyClientUrlForApp(
+        watch.appKey,
+        watch.appName,
+        attempt: attempt,
+        maxAttempts: watch.maxAttempts,
+      );
+      if (_disposed || _activeUrlWatches[watch.watchKey] != watch) return;
+
+      if (verification.decision == _UrlGateDecision.allow) {
+        _activeUrlWatches.remove(watch.watchKey);
+        watch.timer?.cancel();
+        watch.timer = null;
+        if (_pollInFlight) {
+          _confirmedDownFromWatch[watch.watchKey] = verification;
+        } else {
+          await _applyConfirmedWatchDown(watch, verification);
+        }
+        return;
+      }
+
+      final displayApp = watch.appName.isEmpty ? watch.appKey : watch.appName;
+      if (attempt >= watch.maxAttempts) {
+        _activeUrlWatches.remove(watch.watchKey);
+        watch.timer?.cancel();
+        watch.timer = null;
+        if (verification.decision == _UrlGateDecision.suppress) {
+          _clearedWatchSignatures[watch.watchKey] = watch.signature;
+          _log(
+            'Base URL check $attempt/${watch.maxAttempts} OK for $displayApp '
+            '— all ${watch.maxAttempts} checks passed; alert suppressed',
+          );
+        } else {
+          _log(
+            'Base URL check $attempt/${watch.maxAttempts} inconclusive for '
+            '$displayApp — watch finished without alerting',
+          );
+        }
+        if (!_disposed) notifyListeners();
+      } else {
+        final stateText =
+            verification.decision == _UrlGateDecision.suppress ? 'OK' : 'inconclusive';
+        _log(
+          'Base URL check $attempt/${watch.maxAttempts} $stateText for $displayApp '
+          '— ${watch.maxAttempts - attempt} check(s) remaining',
+        );
+        _scheduleNextWatchTick(watch);
+      }
+    } finally {
+      watch.inFlight = false;
+    }
+  }
+
+  Future<void> _applyConfirmedWatchDown(
+    _BaseUrlWatch watch,
+    _BaseUrlVerification verification,
+  ) async {
+    if (_disposed) return;
+    final validWatchMatches = [
+      for (final m in watch.matches)
+        if (!isIncidentDismissed(m.row)) m,
+    ];
+    if (validWatchMatches.isEmpty) return;
+
+    final mergedByKey = <String, RuleMatch>{
+      for (final m in matches) m.key: m,
+      for (final m in validWatchMatches) m.key: m,
+    };
+    matches = mergedByKey.values.toList();
+    final seen = <String>{};
+    failingRows = [
+      for (final m in matches)
+        if (!isIncidentDismissed(m.row) && seen.add(m.row.key)) m.row,
+    ];
+    final activeMatches = [
+      for (final m in matches)
+        if (!isIncidentDismissed(m.row)) m,
+    ];
+    final now = DateTime.now();
+    final result = _engine.onPoll(_state, activeMatches, now);
+    _state = result.state;
+    await alertStateStore.save(_state);
+    if (_disposed) return;
+
+    final criticalKeys = {
+      for (final m in activeMatches)
+        if (m.rule.severity == Severity.critical && m.rule.sound)
+          AlertEngine.appKeyFor(m.row),
+    };
+    if (_alarm.update(criticalKeys, now)) await _playAlarm();
+
+    final displayApp = watch.appName.isEmpty ? watch.appKey : watch.appName;
+    _log(
+      'Base URL watch confirmed DOWN (${watch.attemptsDone}/${watch.maxAttempts}) '
+      'for $displayApp — triggering alert',
+    );
+    final enrichedEvents = _attachClientUrlStatus(
+      result.events,
+      {watch.watchKey: verification},
+      byAppFallback: {watch.appKey: verification},
+    );
+    await _dispatch(enrichedEvents, now);
+    if (!_disposed) {
+      onAlert?.call(failingRows, alarmActive);
+      notifyListeners();
+    }
+  }
+
+  List<AlertEvent> _attachClientUrlStatus(
+    List<AlertEvent> events,
+    Map<String, _BaseUrlVerification> byWatchKey, {
+    Map<String, _BaseUrlVerification> byAppFallback = const {},
+  }) {
+    if (byWatchKey.isEmpty && byAppFallback.isEmpty) return events;
+    return [
+      for (final event in events)
+        if (event.rule?.checkClientUrlDown != true || event.rows.isEmpty)
+          event
+        else
+          () {
+            final statusByApp = <String, String>{};
+            final ruleId = event.rule!.id;
+            for (final row in event.rows) {
+              final appKey = AlertEngine.appKeyFor(row);
+              final status =
+                  (byWatchKey[_watchKey(ruleId, appKey)] ?? byAppFallback[appKey])
+                      ?.statusLabel;
+              if (status != null && status.isNotEmpty) {
+                statusByApp[appKey] = status;
+              }
+            }
+            return statusByApp.isEmpty
+                ? event
+                : event.copyWith(
+                    clientUrlStatusByAppKey: Map.unmodifiable(statusByApp),
+                  );
+          }(),
+    ];
+  }
+
+  Future<void> _process(
+    List<BrokerRow> rows,
+    DateTime now, {
+    bool? hasMatchingTables,
+    bool manual = false,
+  }) async {
+    final rawMatches = _evaluator.evaluate(rows);
+    // Prune dismissed keys that are no longer present on the page
+    _dismissedIncidents.retainAll({for (final r in rows) '${r.key}|${r.time}'});
+
+    if (manual) {
+      _clearedWatchSignatures.clear();
+      _cancelAllUrlWatches();
+    }
+
+    final groupedBuckets = <String, List<RuleMatch>>{};
+    for (final m in rawMatches) {
+      if (m.rule.kind == RuleKind.alert &&
+          m.rule.checkClientUrlDown &&
+          !isIncidentDismissed(m.row)) {
+        final appKey = AlertEngine.appKeyFor(m.row);
+        final wk = _watchKey(m.rule.id, appKey);
+        groupedBuckets.putIfAbsent(wk, () => []).add(m);
+      }
+    }
+
+    final gatedGroups = <String, _GatedGroup>{};
+    for (final entry in groupedBuckets.entries) {
+      final list = entry.value;
+      final rule = list.first.rule;
+      final appKey = AlertEngine.appKeyFor(list.first.row);
+      var appName = '';
+      for (final m in list) {
+        final trimmed = m.row.app.trim();
+        if (trimmed.isNotEmpty) {
+          appName = trimmed;
+          break;
+        }
+      }
+      gatedGroups[entry.key] = _GatedGroup(
+        rule: rule,
+        appKey: appKey,
+        appName: appName,
+        matches: List.unmodifiable(list),
+        signature: _failureSignature([for (final m in list) m.row]),
+      );
+    }
+
+    // Prune watches and cleared signatures whose matches disappeared from the poll.
+    final staleWatchKeys = [
+      for (final key in _activeUrlWatches.keys)
+        if (!gatedGroups.containsKey(key)) key,
+    ];
+    for (final key in staleWatchKeys) {
+      final removed = _activeUrlWatches.remove(key);
+      removed?.timer?.cancel();
+      removed?.timer = null;
+    }
+    _clearedWatchSignatures.removeWhere((key, _) => !gatedGroups.containsKey(key));
+    _confirmedDownFromWatch.removeWhere((key, _) => !gatedGroups.containsKey(key));
+
+    // Decide which apps need a live Check 1 right now.
+    final appsToCheck = <String, ({String appName, int maxAttempts})>{};
+    for (final entry in gatedGroups.entries) {
+      final wk = entry.key;
+      final group = entry.value;
+      if (_confirmedDownFromWatch.containsKey(wk)) continue;
+      if (_activeUrlWatches.containsKey(wk)) {
+        final watch = _activeUrlWatches[wk]!;
+        watch.matches = group.matches;
+        watch.signature = group.signature;
+        continue;
+      }
+      final isActiveApp = _state.active.containsKey(group.appKey);
+      if (!isActiveApp && _clearedWatchSignatures[wk] == group.signature) {
+        continue;
+      }
+      _clearedWatchSignatures.remove(wk);
+      final targetAttempts = isActiveApp ? 1 : group.rule.clientUrlCheckCount;
+      final prev = appsToCheck[group.appKey];
+      if (prev == null) {
+        appsToCheck[group.appKey] = (
+          appName: group.appName,
+          maxAttempts: targetAttempts,
+        );
+      } else {
+        appsToCheck[group.appKey] = (
+          appName: prev.appName.isNotEmpty ? prev.appName : group.appName,
+          maxAttempts:
+              prev.maxAttempts > targetAttempts ? prev.maxAttempts : targetAttempts,
+        );
+      }
+    }
+
+    final check1Verifications = <String, _BaseUrlVerification>{};
+    if (appsToCheck.isNotEmpty) {
+      await Future.wait([
+        for (final entry in appsToCheck.entries)
+          _verifyClientUrlForApp(
+            entry.key,
+            entry.value.appName,
+            attempt: 1,
+            maxAttempts: entry.value.maxAttempts,
+          ).then((v) {
+            check1Verifications[entry.key] = v;
+          }),
+      ]);
+      if (_disposed) return;
+    }
+
+    final verificationsByWatchKey = <String, _BaseUrlVerification>{};
+    final allowedWatchKeys = <String>{};
+    for (final entry in gatedGroups.entries) {
+      final wk = entry.key;
+      final group = entry.value;
+
+      final watchConfirmed = _confirmedDownFromWatch.remove(wk);
+      if (watchConfirmed != null) {
+        verificationsByWatchKey[wk] = watchConfirmed;
+        allowedWatchKeys.add(wk);
+        continue;
+      }
+      if (_activeUrlWatches.containsKey(wk)) {
+        continue;
+      }
+      final isActiveApp = _state.active.containsKey(group.appKey);
+      if (!isActiveApp && _clearedWatchSignatures[wk] == group.signature) {
+        continue;
+      }
+
+      final verification = check1Verifications[group.appKey];
+      if (verification == null) continue;
+      verificationsByWatchKey[wk] = verification;
+
+      if (verification.decision == _UrlGateDecision.allow) {
+        allowedWatchKeys.add(wk);
+      } else if (verification.decision == _UrlGateDecision.suppress) {
+        if (isActiveApp) {
+          _clearedWatchSignatures[wk] = group.signature;
+        } else if (group.rule.clientUrlCheckCount > 1) {
+          _startBaseUrlWatch(wk, group, attemptsDone: 1);
+          final intervalLabel = _formatWatchInterval(
+            clientUrlWatchIntervalOverride ?? group.rule.clientUrlCheckInterval,
+          );
+          final displayApp = group.appName.isEmpty ? group.appKey : group.appName;
+          _log(
+            'Base URL check 1/${group.rule.clientUrlCheckCount} OK for $displayApp '
+            '— scheduling ${group.rule.clientUrlCheckCount - 1} follow-up '
+            'check(s) every $intervalLabel',
+          );
+        }
+      } else {
+        // offlineIndeterminate
+        if (isActiveApp) {
+          allowedWatchKeys.add(wk);
+        } else if (group.rule.clientUrlCheckCount > 1) {
+          _startBaseUrlWatch(wk, group, attemptsDone: 1);
+        }
+      }
+    }
+
+    var suppressedCount = 0;
+    final filteredMatches = <RuleMatch>[];
+    for (final m in rawMatches) {
+      if (m.rule.kind == RuleKind.alert &&
+          m.rule.checkClientUrlDown &&
+          !isIncidentDismissed(m.row)) {
+        final wk = _watchKey(m.rule.id, AlertEngine.appKeyFor(m.row));
+        if (!allowedWatchKeys.contains(wk)) {
+          suppressedCount++;
+          continue;
+        }
+      }
+      filteredMatches.add(m);
+    }
+
+    matches = filteredMatches;
+    final seen = <String>{};
+    failingRows = [
+      for (final m in matches)
+        if (!isIncidentDismissed(m.row) && seen.add(m.row.key)) m.row
+    ];
+    final tablesMatched = hasMatchingTables ?? rows.isNotEmpty;
+    warning = (rows.isEmpty && !tablesMatched)
+        ? 'No matching tables found on the page'
+        : !_evaluator.hasAlertRules
+            ? 'No alert rules are enabled'
+            : null;
+    final activeMatches = [
+      for (final m in matches)
+        if (!isIncidentDismissed(m.row)) m
+    ];
+    final result = _engine.onPoll(_state, activeMatches, now);
+    _state = result.state;
+    await alertStateStore.save(_state);
+
+    // Gene - Nov, 24, 2026: Track critical alarm keys per App across polls.
+    final criticalKeys = {
+      for (final m in activeMatches)
+        if (m.rule.severity == Severity.critical && m.rule.sound)
+          AlertEngine.appKeyFor(m.row),
+    };
+    if (_alarm.update(criticalKeys, now)) await _playAlarm();
+    final suppressedNote = suppressedCount > 0
+        ? ' ($suppressedCount suppressed by base URL check)'
+        : '';
+    _log('Polled: ${rows.length} rows, ${matches.length} matches, '
+        '${failingRows.length} failing$suppressedNote');
+    for (final e in _evaluator.invalid.entries) {
+      _log('Rule skipped (${e.key}): ${e.value}');
+    }
+    final enrichedEvents = _attachClientUrlStatus(
+      result.events,
+      verificationsByWatchKey,
+      byAppFallback: check1Verifications,
+    );
+    await _dispatch(enrichedEvents, now);
+  }
 
   /*
   Future<void> _dispatch(List<AlertEvent> events, DateTime now) async {
@@ -1233,6 +1868,8 @@ class MonitorController extends ChangeNotifier {
   /// Dismisses an active alert for a specific failure incident.
   void dismissAlert(BrokerRow row) {
     _dismissedIncidents.add('${row.key}|${row.time}');
+    // Gene - Nov, 24, 2026: Cancel pending follow-up Base URL watches if all matching rows for this App were dismissed.
+    _cancelWatchesForDismissedApp(AlertEngine.appKeyFor(row));
     final seen = <String>{};
     failingRows = [
       for (final m in matches)
@@ -1316,6 +1953,8 @@ class MonitorController extends ChangeNotifier {
   /// the alert and dispatching a recovery event.
   Future<void> markRecovered(BrokerRow row) async {
     _dismissedIncidents.add('${row.key}|${row.time}');
+    // Gene - Nov, 24, 2026: Cancel pending follow-up Base URL watches if all matching rows for this App were marked recovered.
+    _cancelWatchesForDismissedApp(AlertEngine.appKeyFor(row));
     final seen = <String>{};
     failingRows = [
       for (final m in matches)
@@ -1386,6 +2025,8 @@ class MonitorController extends ChangeNotifier {
   @override
   void dispose() {
     _disposed = true;
+    // Gene - Nov, 24, 2026: Cancel active follow-up Base URL watch timers on dispose.
+    _cancelAllUrlWatches(clearSignatures: true);
     _activeHedgeTimer?.cancel();
     _activeHedgeTimer = null;
     _alarmTimer?.cancel();
@@ -1427,4 +2068,47 @@ class _BaseUrlVerification {
 
   final _UrlGateDecision decision;
   final String statusLabel;
+}
+
+// Gene - Nov, 24, 2026: Internal tracking structures for per-rule multi-check Client Base URL watches.
+class _GatedGroup {
+  const _GatedGroup({
+    required this.rule,
+    required this.appKey,
+    required this.appName,
+    required this.matches,
+    required this.signature,
+  });
+
+  final Rule rule;
+  final String appKey;
+  final String appName;
+  final List<RuleMatch> matches;
+  final String signature;
+}
+
+class _BaseUrlWatch {
+  _BaseUrlWatch({
+    required this.watchKey,
+    required this.rule,
+    required this.appKey,
+    required this.appName,
+    required this.matches,
+    required this.signature,
+    required this.attemptsDone,
+    required this.maxAttempts,
+    required this.interval,
+  });
+
+  final String watchKey;
+  final Rule rule;
+  final String appKey;
+  final String appName;
+  List<RuleMatch> matches;
+  String signature;
+  int attemptsDone;
+  final int maxAttempts;
+  final Duration interval;
+  Timer? timer;
+  bool inFlight = false;
 }

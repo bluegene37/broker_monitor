@@ -246,6 +246,19 @@ void main() {
     await tester.tap(toggleFinder);
     await tester.pumpAndSettle();
 
+    // Gene - Nov, 24, 2026: Verify check count (default 5) and interval (default 60) fields appear and save edited values.
+    final countFinder = find.byKey(const ValueKey('rule_client_url_check_count'));
+    final intervalFinder = find.byKey(const ValueKey('rule_client_url_check_interval'));
+    expect(countFinder, findsOneWidget);
+    expect(intervalFinder, findsOneWidget);
+    expect(tester.widget<TextField>(countFinder).controller?.text, '5');
+    expect(tester.widget<TextField>(intervalFinder).controller?.text, '60');
+
+    await tester.ensureVisible(countFinder);
+    await tester.enterText(countFinder, '4');
+    await tester.enterText(intervalFinder, '45');
+    await tester.pumpAndSettle();
+
     expect(
       find.textContaining('WaterBrothers -> https://waterbrothers.example.com/'),
       findsOneWidget,
@@ -257,6 +270,52 @@ void main() {
 
     expect(saved, isNotNull);
     expect(saved!.checkClientUrlDown, isTrue);
+    expect(saved!.clientUrlCheckCount, 4);
+    expect(saved!.clientUrlCheckIntervalSeconds, 45);
+  });
+
+  // Gene - Nov, 24, 2026: Verify invalid Client URL check count disables Save in RuleEditorDialog.
+  testWidgets('RuleEditorDialog disables Save when Client URL check count is invalid', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final controller = MonitorController(
+      store: SettingsStore(),
+      rulesStore: RulesStore(),
+      desktop: _TestDesktopNotifier(),
+      teams: _TestTeamsNotifier(),
+      fetcher: (_, _) async => _sampleHtml,
+    );
+    addTearDown(controller.dispose);
+
+    const rule = Rule(
+      id: 'r-invalid-count',
+      name: 'Invalid check count',
+      checkClientUrlDown: true,
+      conditions: [
+        Condition(field: RuleField.status, op: ConditionOp.contains, value: 'fail'),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RuleEditorDialog(rule: rule, controller: controller),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final countFinder = find.byKey(const ValueKey('rule_client_url_check_count'));
+    await tester.ensureVisible(countFinder);
+    await tester.enterText(countFinder, '0');
+    await tester.pumpAndSettle();
+
+    expect(find.text('Client URL check count must be at least 1'), findsOneWidget);
+    final saveBtn = find.widgetWithText(FilledButton, 'Save');
+    expect(tester.widget<FilledButton>(saveBtn).onPressed, isNull);
   });
 
   testWidgets('RuleEditorDialog hides checkClientUrlDown for Ignore rules and saves false', (tester) async {
@@ -358,7 +417,7 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('AND Client URL is down'), findsOneWidget);
+    expect(find.textContaining('AND Client URL is down (5x every 1m)'), findsOneWidget);
     expect(find.byIcon(Icons.language_outlined), findsOneWidget);
   });
 }

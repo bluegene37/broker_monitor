@@ -23,6 +23,24 @@ String formatTeamsAlertDescription(String template, BrokerRow row) {
       .replaceAll(RegExp(r'\{status\}', caseSensitive: false), row.status.trim());
 }
 
+// Gene - Nov, 24, 2026: Shared Adaptive Card Action.ShowCard expanding a pre-filled selectable text box so Teams users can copy alert descriptions to paste into other groups/emails.
+Map<String, Object?> buildTeamsCopyMessageAction(String text) => {
+      'type': 'Action.ShowCard',
+      'title': 'Copy message',
+      'card': {
+        'type': 'AdaptiveCard',
+        'body': [
+          {
+            'type': 'Input.Text',
+            'id': 'copyAlertMessage',
+            'label': 'Select all & copy (Ctrl/Cmd+A, Ctrl/Cmd+C):',
+            'value': text,
+            'isMultiline': true,
+          },
+        ],
+      },
+    };
+
 /// Builds the JSON body a Teams Workflows webhook expects: a message with a
 /// single Adaptive Card attachment. Title is the rule name; colour follows
 /// the rule's severity.
@@ -144,6 +162,7 @@ Map<String, Object?> buildTeamsCard(
       ],
     });
   }
+  /*
   final isFailure =
       event.kind == AlertKind.newFailure || event.kind == AlertKind.stillFailing;
   if (isFailure && descriptionTemplate.trim().isNotEmpty && groups.isNotEmpty) {
@@ -181,6 +200,55 @@ Map<String, Object?> buildTeamsCard(
           'actions': [
             {'type': 'Action.OpenUrl', 'title': 'Open monitor', 'url': monitorUrl},
           ],
+        },
+      },
+    ],
+  };
+  */
+  // Gene - Nov, 24, 2026: Append a "Copy message" Action.ShowCard button on failure cards so Teams users can select and copy the alert description for other groups/emails.
+  final isFailure =
+      event.kind == AlertKind.newFailure || event.kind == AlertKind.stillFailing;
+  final copyMessages = <String>{
+    if (isFailure && descriptionTemplate.trim().isNotEmpty && groups.isNotEmpty)
+      for (final group in groups)
+        formatTeamsAlertDescription(descriptionTemplate, group.summaryRow),
+  }..removeWhere((m) => m.isEmpty);
+
+  if (copyMessages.isNotEmpty) {
+    var first = true;
+    for (final message in copyMessages) {
+      body.add({
+        'type': 'TextBlock',
+        'text': message,
+        'wrap': true,
+        if (first) 'separator': true else 'spacing': 'Small',
+      });
+      first = false;
+    }
+  }
+  if (event.detail.isNotEmpty) {
+    body.add({'type': 'TextBlock', 'text': event.detail, 'wrap': true});
+  }
+
+  final actions = <Map<String, Object?>>[
+    {'type': 'Action.OpenUrl', 'title': 'Open monitor', 'url': monitorUrl},
+    if (copyMessages.isNotEmpty)
+      buildTeamsCopyMessageAction(copyMessages.join('\n')),
+  ];
+
+  return {
+    'type': 'message',
+    'attachments': [
+      {
+        'contentType': 'application/vnd.microsoft.card.adaptive',
+        'contentUrl': null,
+        'content': {
+          r'$schema': 'http://adaptivecards.io/schemas/adaptive-card.json',
+          'type': 'AdaptiveCard',
+          'version': '1.4',
+          'msteams': {'width': 'Full'},
+          'body': body,
+          'actions': actions,
         },
       },
     ],

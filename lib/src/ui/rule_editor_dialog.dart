@@ -48,8 +48,14 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
   late bool _desktop = widget.rule.desktop;
   late bool _sound = widget.rule.sound;
   late bool _teams = widget.rule.teams;
-  // Gene - Nov, 24, 2026: State for per-rule Client Base URL down verification toggle.
+  // Gene - Nov, 24, 2026: State for per-rule Client Base URL down verification toggle and multi-check interval inputs.
   late bool _checkClientUrlDown = widget.rule.checkClientUrlDown;
+  late final _clientUrlCheckCount = TextEditingController(
+    text: '${widget.rule.clientUrlCheckCount}',
+  );
+  late final _clientUrlCheckInterval = TextEditingController(
+    text: '${widget.rule.clientUrlCheckIntervalSeconds}',
+  );
   late final List<_ConditionDraft> _conditions = [
     for (final c in widget.rule.conditions) _ConditionDraft(c),
   ];
@@ -58,6 +64,8 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
   void dispose() {
     _name.dispose();
     _cooldown.dispose();
+    _clientUrlCheckCount.dispose();
+    _clientUrlCheckInterval.dispose();
     for (final c in _conditions) {
       c.value.dispose();
     }
@@ -79,6 +87,7 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
         },
       );
   */
+  /*
   // Gene - Nov, 24, 2026: Persist checkClientUrlDown in _draft() for alert rules (always false for ignore rules).
   Rule _draft() => widget.rule.copyWith(
         name: _name.text.trim(),
@@ -95,6 +104,34 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
         checkClientUrlDown:
             _kind == RuleKind.alert ? _checkClientUrlDown : false,
       );
+  */
+  // Gene - Nov, 24, 2026: Persist clientUrlCheckCount and clientUrlCheckIntervalSeconds alongside checkClientUrlDown in _draft().
+  Rule _draft() {
+    final isGatedAlert = _kind == RuleKind.alert && _checkClientUrlDown;
+    final rawCount = int.tryParse(_clientUrlCheckCount.text.trim());
+    final rawInterval = int.tryParse(_clientUrlCheckInterval.text.trim());
+    return widget.rule.copyWith(
+      name: _name.text.trim(),
+      kind: _kind,
+      severity: _severity,
+      desktop: _desktop,
+      sound: _sound,
+      teams: _teams,
+      conditions: [for (final c in _conditions) c.build()],
+      cooldownMinutes: () {
+        final v = int.tryParse(_cooldown.text.trim());
+        return v == null || v < 1 ? null : v;
+      },
+      checkClientUrlDown: isGatedAlert,
+      clientUrlCheckCount:
+          isGatedAlert ? (rawCount ?? 0) : widget.rule.clientUrlCheckCount,
+      clientUrlCheckIntervalSeconds: isGatedAlert && (rawCount ?? 0) > 1
+          ? (rawInterval ?? 0)
+          : (rawInterval != null && rawInterval >= 1
+              ? rawInterval
+              : widget.rule.clientUrlCheckIntervalSeconds),
+    );
+  }
 
   void _addCondition() => setState(() {
         _conditions.add(_ConditionDraft(
@@ -225,6 +262,48 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
                   value: _checkClientUrlDown,
                   onChanged: (v) => setState(() => _checkClientUrlDown = v),
                 ),
+                // Gene - Nov, 24, 2026: Added configurable check count and interval fields for follow-up Client Base URL checks.
+                if (_checkClientUrlDown) ...[
+                  const SizedBox(height: 8),
+                  Row(children: [
+                    Expanded(
+                      child: TextField(
+                        key: const ValueKey('rule_client_url_check_count'),
+                        controller: _clientUrlCheckCount,
+                        decoration: const InputDecoration(
+                          labelText: 'Checks (1-20)',
+                          hintText: 'e.g. 5',
+                          isDense: true,
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextField(
+                        key: const ValueKey('rule_client_url_check_interval'),
+                        controller: _clientUrlCheckInterval,
+                        enabled: (int.tryParse(_clientUrlCheckCount.text.trim()) ?? 0) > 1,
+                        decoration: const InputDecoration(
+                          labelText: 'Interval (seconds)',
+                          hintText: 'e.g. 60',
+                          isDense: true,
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                    ),
+                  ]),
+                  const SizedBox(height: 6),
+                  Text(
+                    _clientUrlWatchHint(
+                      draft.clientUrlCheckCount,
+                      draft.clientUrlCheckIntervalSeconds,
+                    ),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                  ),
+                ],
                 const Divider(height: 24),
                 Text('Actions', style: titleStyle),
                 Row(children: [
@@ -287,6 +366,22 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
         ),
       ],
     );
+  }
+
+  // Gene - Nov, 24, 2026: Explanatory window summary for multi-check Client Base URL verification.
+  static String _clientUrlWatchHint(int count, int intervalSeconds) {
+    if (count == 1) {
+      return 'Checks once immediately after broker conditions match.';
+    }
+    if (count < 1 || count > 20 || intervalSeconds < 1) {
+      return 'Enter 1-20 checks and an interval of at least 1 second.';
+    }
+    final totalSeconds = (count - 1) * intervalSeconds;
+    final windowLabel = totalSeconds >= 60 && totalSeconds % 60 == 0
+        ? '${totalSeconds ~/ 60}m'
+        : '${totalSeconds}s';
+    return 'Checks immediately (1/$count), then re-checks every ${intervalSeconds}s '
+        'up to $count times (~$windowLabel window). Alerts as soon as URL fails.';
   }
 
   // Gene - Nov, 24, 2026: Build deduplicated Client URL preview lines for matched Apps without performing network requests.

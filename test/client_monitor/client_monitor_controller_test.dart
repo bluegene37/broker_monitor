@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:broker_monitor/src/client_monitor/client_monitor_controller.dart';
@@ -402,6 +403,70 @@ void main() {
       expect(controller.failingUrls.contains(ep1.url), isFalse);
       expect(controller.historyFor(ep1.url).length, 2);
       expect(controller.uptimePercentFor(ep1.url), closeTo(50.0, 0.01));
+
+      controller.dispose();
+    });
+
+    // Gene - Nov, 24, 2026: Verify ClientMonitorController dispatches Teams down cards with configured teamsAlertDescription and "Copy message" Action.ShowCard.
+    test('dispatches configured teamsAlertDescription and Copy message action in Client URL down Teams cards', () async {
+      final sentBodies = <Map<String, Object?>>[];
+      final mock = MockClient((req) async {
+        if (req.url.host.contains('teams.example')) {
+          sentBodies.add((jsonDecode(req.body) as Map).cast<String, Object?>());
+          return http.Response('1', 200);
+        }
+        return http.Response('Bad Gateway', 502);
+      });
+
+      final settingsStore = SettingsStore();
+      await settingsStore.save(
+        const Settings(
+          teamsEnabled: true,
+          teamsAlertDescription: 'Please check {appname} ({url})!',
+          teamsWebhooks: [
+            TeamsWebhook(
+              id: 'ops',
+              name: 'Ops',
+              url: 'https://teams.example/hook',
+              isEnabled: true,
+            ),
+          ],
+        ),
+      );
+
+      final controller = ClientMonitorController(
+        store: ClientUrlStore(),
+        checker: ClientUrlChecker(client: mock),
+        settingsStore: settingsStore,
+        desktop: FakeDesktopNotifier(),
+        teams: TeamsNotifier(client: mock),
+        connectivityChecker: FakeConnectivityChecker(isAlive: true),
+        retryDelay: Duration.zero,
+      );
+
+      await controller.updateEndpoints([
+        ClientEndpoint(url: 'https://exampleclient.example.com/'),
+      ]);
+      await Future<void>.delayed(const Duration(milliseconds: 25));
+
+      expect(sentBodies.length, 1);
+      final content =
+          ((sentBodies.single['attachments'] as List).single as Map)['content'] as Map;
+      final body = content['body'] as List;
+      final actions = content['actions'] as List;
+      expect(
+        (body.last as Map)['text'],
+        'Please check exampleclient (https://exampleclient.example.com/)!',
+      );
+      expect(actions.length, 2);
+      expect((actions[1] as Map)['type'], 'Action.ShowCard');
+      expect((actions[1] as Map)['title'], 'Copy message');
+      final copyInput =
+          (((actions[1] as Map)['card'] as Map)['body'] as List).single as Map;
+      expect(
+        copyInput['value'],
+        'Please check exampleclient (https://exampleclient.example.com/)!',
+      );
 
       controller.dispose();
     });

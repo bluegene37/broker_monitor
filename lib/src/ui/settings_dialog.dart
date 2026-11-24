@@ -561,8 +561,13 @@ class _SettingsDialogState extends State<SettingsDialog> {
             decoration: InputDecoration(
               labelText: 'Teams alert description',
               hintText: Settings.defaultTeamsAlertDescription,
+              /*
               helperText:
                   'Placeholders: {appname}, {program}, {server} (leave blank to omit)',
+              */
+              // Gene - Nov, 24, 2026: Clarify that alert description template applies to both Broker & URL Monitor alerts and supports {url}.
+              helperText:
+                  'Placeholders: {appname}, {program}, {server}, {url} (Broker & URL Monitor alerts; leave blank to omit)',
               isDense: true,
               suffixIcon: isDefault
                   ? null

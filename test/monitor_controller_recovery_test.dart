@@ -533,6 +533,8 @@ void main() {
         fetcher: (_, _) async => getHtml(),
         clientMonitor: clientMonitor,
         connectivityChecker: connectivity,
+        // Gene - Nov, 24, 2026: Fast interval override for deterministic multi-check Base URL watch tests.
+        clientUrlWatchIntervalOverride: const Duration(milliseconds: 10),
       );
 
       await controller.updateSettings(
@@ -563,6 +565,19 @@ void main() {
 
     const gatedCriticalRule = Rule(
       id: 'gated-crit',
+      name: 'Failed broker - restart needed',
+      severity: Severity.critical,
+      checkClientUrlDown: true,
+      clientUrlCheckCount: 1,
+      conditions: [
+        Condition(field: RuleField.table, op: ConditionOp.contains, value: 'failed'),
+        Condition(field: RuleField.elapse, op: ConditionOp.equalTo, value: '0'),
+        Condition(field: RuleField.status, op: ConditionOp.contains, value: 'fail'),
+      ],
+    );
+
+    const gatedMultiCheckRule = Rule(
+      id: 'gated-crit-5x',
       name: 'Failed broker - restart needed',
       severity: Severity.critical,
       checkClientUrlDown: true,
@@ -744,6 +759,158 @@ void main() {
       final factSet = body.firstWhere((b) => (b as Map)['type'] == 'FactSet') as Map;
       final facts = (factSet['facts'] as List).cast<Map>();
       expect(facts.any((f) => f['title'] == 'Client URL'), isFalse);
+    });
+
+    // Gene - Nov, 24, 2026: Verify multi-check (5x) follow-up watches catch delayed URL failures, avoid re-looping after 5/5 OK, and isolate independent Apps.
+    test('multi-check watch (5x): Check 1 & 2 OK then Check 3/5 DOWN triggers alert automatically', () async {
+      var checkCalls = 0;
+      final h = await makeHarness(
+        getHtml: () => failedPageHtml,
+        onHttp: (_) async {
+          checkCalls++;
+          // Checks 1 & 2 return 200 OK; Check 3 returns 503 Service Unavailable (confirmed on retry).
+          return checkCalls <= 2
+              ? http.Response('OK', 200)
+              : http.Response('Service Unavailable', 503);
+        },
+      );
+      addTearDown(h.controller.dispose);
+
+      await h.controller.updateRules([gatedMultiCheckRule]);
+      await h.controller.pollNow(manual: true);
+
+      // Initially OK -> suppressed and 5x watch scheduled.
+      expect(checkCalls, 1);
+      expect(h.controller.pendingBaseUrlWatchCount, 1);
+      expect(h.controller.failingRows, isEmpty);
+      expect(h.controller.alarmActive, isFalse);
+      expect(h.desktop.events, isEmpty);
+      expect(h.teams.sent, isEmpty);
+
+      // Wait for follow-up ticks (Check 2 OK, Check 3 + retry 503).
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+
+      expect(h.controller.pendingBaseUrlWatchCount, 0);
+      expect(h.controller.failingRows.length, 2);
+      expect(h.controller.alarmActive, isTrue);
+      expect(h.desktop.events.length, 1);
+      expect(h.teams.sent.length, 1);
+
+      final body =
+          (((h.teams.sent.single.$2['attachments'] as List).single as Map)['content']
+              as Map)['body'] as List;
+      final factSet = body.firstWhere((b) => (b as Map)['type'] == 'FactSet') as Map;
+      final facts = (factSet['facts'] as List).cast<Map>();
+      expect(
+        facts.any(
+          (f) =>
+              f['title'] == 'Client URL' &&
+              (f['value'] as String).contains('DOWN (check 3/5)') &&
+              (f['value'] as String).contains('503'),
+        ),
+        isTrue,
+      );
+    });
+
+    test('multi-check watch (5x): all 5/5 OK suppresses permanently for identical rows, restarts only on new failure', () async {
+      var html = failedPageHtml;
+      var checkCalls = 0;
+      final h = await makeHarness(
+        getHtml: () => html,
+        onHttp: (_) async {
+          checkCalls++;
+          return http.Response('OK', 200);
+        },
+      );
+      addTearDown(h.controller.dispose);
+
+      await h.controller.updateRules([gatedMultiCheckRule]);
+      await h.controller.pollNow(manual: false);
+      expect(h.controller.pendingBaseUrlWatchCount, 1);
+
+      await Future<void>.delayed(const Duration(milliseconds: 120));
+
+      expect(checkCalls, 5);
+      expect(h.controller.pendingBaseUrlWatchCount, 0);
+      expect(h.desktop.events, isEmpty);
+      expect(h.teams.sent, isEmpty);
+      expect(
+        h.controller.log.any((l) => l.contains('all 5 checks passed; alert suppressed')),
+        isTrue,
+      );
+
+      // Subsequent non-manual poll with identical old rows does NOT restart a 5x watch.
+      await h.controller.pollNow(manual: false);
+      expect(checkCalls, 5);
+      expect(h.controller.pendingBaseUrlWatchCount, 0);
+
+      // New failure row (changed signature) starts a fresh check & watch.
+      html = '''
+<html><body>
+<h3>Last hour Failed requests</h3>
+<table>
+  <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
+  <tbody>
+    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
+    <tr><td>ProPest</td><td>GetJobs</td><td>WEB3</td><td>09:05:30</td><td>0</td><td>FAIL</td></tr>
+    <tr><td>ProPest</td><td>SyncInvoices</td><td>WEB3</td><td>09:06:10</td><td>0</td><td>FAIL</td></tr>
+  </tbody>
+</table>
+</body></html>
+''';
+      await h.controller.pollNow(manual: false);
+      expect(checkCalls, 6);
+      expect(h.controller.pendingBaseUrlWatchCount, 1);
+    });
+
+    test('multi-check watch isolates concurrent Apps without suppressing immediate outages or emitting false recoveries', () async {
+      const twoAppsHtml = '''
+<html><body>
+<h3>Last hour Failed requests</h3>
+<table>
+  <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
+  <tbody>
+    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
+    <tr><td>WaterBrothers</td><td>GetFormSummary</td><td>WEB19</td><td>09:05:30</td><td>0</td><td>FAIL</td></tr>
+  </tbody>
+</table>
+</body></html>
+''';
+      var waterChecks = 0;
+      final h = await makeHarness(
+        getHtml: () => twoAppsHtml,
+        onHttp: (req) async {
+          if (req.url.host.contains('propest')) {
+            return http.Response('Bad Gateway', 502);
+          }
+          waterChecks++;
+          return waterChecks == 1
+              ? http.Response('OK', 200)
+              : http.Response('Service Unavailable', 503);
+        },
+      );
+      addTearDown(h.controller.dispose);
+
+      await h.controller.updateRules([gatedMultiCheckRule]);
+      await h.controller.pollNow(manual: true);
+
+      // Poll 1: ProPest alerts immediately; WaterBrothers starts 5x watch.
+      expect(h.controller.failingRows.map((r) => r.app), ['ProPest']);
+      expect(h.controller.pendingBaseUrlWatchCount, 1);
+      expect(h.teams.sent.length, 1);
+
+      // Wait for WaterBrothers Check 2/5 to fail with 503.
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+
+      expect(h.controller.pendingBaseUrlWatchCount, 0);
+      expect(
+        h.controller.failingRows.map((r) => r.app),
+        unorderedEquals(['ProPest', 'WaterBrothers']),
+      );
+      // Teams got 2 failure cards total (ProPest on Poll 1, WaterBrothers on Check 2/5), 0 Recovered cards!
+      expect(h.desktop.events.length, 2);
+      expect(h.desktop.events.every((e) => e.kind == AlertKind.newFailure), isTrue);
+      expect(h.teams.sent.length, 2);
     });
   });
 }

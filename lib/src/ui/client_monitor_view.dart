@@ -5,7 +5,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../client_monitor/client_monitor_controller.dart';
+// Gene - Nov, 24, 2026: Imported client_teams_card and settings for 1-click Copy alert message formatting in ClientMonitorView.
+import '../client_monitor/client_teams_card.dart';
 import '../models/client_endpoint.dart';
+import '../models/settings.dart';
 import 'edit_urls_dialog.dart';
 import 'skeuomorphic_widgets.dart';
 import 'ui_components.dart';
@@ -39,6 +42,31 @@ class ClientMonitorView extends StatelessWidget {
 
   final ClientMonitorController controller;
   final UrlLauncherCallback? onOpenUrl;
+
+  // Gene - Nov, 24, 2026: Shared helper copying the formatted check-app alert description for a ClientCheckResult to clipboard.
+  static Future<void> _copyClientAlertMessage(
+    BuildContext context,
+    ClientMonitorController controller,
+    ClientCheckResult result,
+  ) async {
+    var template = Settings.defaultTeamsAlertDescription;
+    try {
+      final loaded = await controller.settingsStore.load();
+      final trimmed = loaded.teamsAlertDescription.trim();
+      if (trimmed.isNotEmpty) template = trimmed;
+    } catch (_) {}
+    final message = formatClientTeamsAlertDescription(template, result);
+    await Clipboard.setData(ClipboardData(text: message));
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Copied: $message'),
+          duration: const Duration(seconds: 2),
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -348,6 +376,17 @@ class _FailingClientsSection extends StatelessWidget {
             onPressed: isRetesting
                 ? null
                 : () => controller.checkSingleEndpoint(item.endpoint),
+          ),
+          const SizedBox(width: 6),
+          // Gene - Nov, 24, 2026: Added 1-click Copy alert message button on failing client URL rows for quick pasting into Teams/groups/email.
+          SkeuoButton(
+            key: ValueKey('copy_client_alert_${item.subdomain}'),
+            compact: true,
+            tooltip: 'Copy alert message',
+            icon: const Icon(Icons.copy_outlined),
+            label: 'Copy',
+            onPressed: () =>
+                ClientMonitorView._copyClientAlertMessage(context, controller, item),
           ),
           const SizedBox(width: 6),
           SkeuoButton(
@@ -857,6 +896,25 @@ class _AllClientsSectionState extends State<_AllClientsSection> {
             tooltip: 'Copy URL (${endpoint.subdomain})',
             icon: const Icon(Icons.copy_rounded),
             onPressed: () => _copyUrl(context, endpoint.url),
+          ),
+          const SizedBox(width: 4),
+          // Gene - Nov, 24, 2026: Added 1-click Copy alert message button on endpoint rows in ClientMonitorView.
+          SkeuoButton(
+            key: ValueKey('copy_endpoint_alert_${endpoint.subdomain}'),
+            compact: true,
+            tooltip: 'Copy alert message (${endpoint.subdomain})',
+            icon: const Icon(Icons.chat_bubble_outline_rounded),
+            onPressed: () => ClientMonitorView._copyClientAlertMessage(
+              context,
+              c,
+              result ??
+                  ClientCheckResult(
+                    endpoint: endpoint,
+                    isUp: true,
+                    latencyMs: 0,
+                    checkedAt: DateTime.now(),
+                  ),
+            ),
           ),
           const SizedBox(width: 4),
           SkeuoButton(

@@ -1,6 +1,11 @@
 // Gene - Nov, 19, 2026: Imported dart:convert, Settings, HomePage, and services for description editing, recovery card, and clipboard copy tests.
 import 'dart:convert';
 
+import 'package:broker_monitor/src/client_monitor/client_monitor_controller.dart';
+import 'package:broker_monitor/src/client_monitor/client_url_checker.dart';
+import 'package:broker_monitor/src/client_monitor/client_url_store.dart';
+import 'package:broker_monitor/src/client_monitor/internet_connectivity_checker.dart';
+import 'package:broker_monitor/src/models/client_endpoint.dart';
 import 'package:broker_monitor/src/models/settings.dart';
 import 'package:broker_monitor/src/models/teams_webhook.dart';
 import 'package:broker_monitor/src/monitor_controller.dart';
@@ -8,11 +13,14 @@ import 'package:broker_monitor/src/notify/desktop_notifier.dart';
 import 'package:broker_monitor/src/notify/teams_notifier.dart';
 import 'package:broker_monitor/src/rules/rules_store.dart';
 import 'package:broker_monitor/src/settings/settings_store.dart';
+import 'package:broker_monitor/src/ui/client_monitor_view.dart';
 import 'package:broker_monitor/src/ui/home_page.dart';
 import 'package:broker_monitor/src/ui/settings_dialog.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class RecordingTeamsNotifier extends TeamsNotifier {
@@ -27,6 +35,15 @@ class RecordingTeamsNotifier extends TeamsNotifier {
 class TestDesktopNotifier extends DesktopNotifier {
   @override
   Future<void> show(dynamic event) async {}
+}
+
+// Gene - Nov, 24, 2026: Fake InternetConnectivityChecker for ClientMonitorView clipboard copy widget test.
+class _FakeConnectivity extends InternetConnectivityChecker {
+  @override
+  Future<bool> isInternetAlive({
+    Duration timeout = const Duration(seconds: 3),
+  }) async =>
+      true;
 }
 
 void main() {
@@ -573,6 +590,87 @@ void main() {
       find.text('Copied: Can anyone check ProPest if down?'),
       findsOneWidget,
     );
+  });
+
+  // Gene - Nov, 24, 2026: Verify ClientMonitorView failing row and endpoint row Copy buttons copy formatted check-app alert message using saved Settings template.
+  testWidgets('ClientMonitorView Copy buttons copy formatted alert message to clipboard', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    String? copiedText;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copiedText = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(() {
+      tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+
+    final settingsStore = SettingsStore();
+    await settingsStore.save(
+      const Settings(teamsAlertDescription: 'Check {appname} ({url}) if down?'),
+    );
+
+    final mock = MockClient((_) async => http.Response('Bad Gateway', 502));
+    final clientController = ClientMonitorController(
+      store: ClientUrlStore(),
+      checker: ClientUrlChecker(client: mock),
+      settingsStore: settingsStore,
+      desktop: TestDesktopNotifier(),
+      teams: TeamsNotifier(client: mock),
+      connectivityChecker: _FakeConnectivity(),
+      retryDelay: Duration.zero,
+    );
+    addTearDown(clientController.dispose);
+
+    await clientController.updateEndpoints([
+      ClientEndpoint(url: 'https://exampleclient.example.com/'),
+    ]);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ClientMonitorView(
+            controller: clientController,
+            onOpenUrl: (_) async {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final failingCopyBtn = find.byKey(const ValueKey('copy_client_alert_exampleclient'));
+    expect(failingCopyBtn, findsOneWidget);
+    await tester.ensureVisible(failingCopyBtn);
+    await tester.tap(failingCopyBtn);
+    await tester.pumpAndSettle();
+
+    expect(copiedText, 'Check exampleclient (https://exampleclient.example.com/) if down?');
+    expect(
+      find.text('Copied: Check exampleclient (https://exampleclient.example.com/) if down?'),
+      findsOneWidget,
+    );
+
+    // Also verify endpoint row copy-alert button works with default template when saved template is reset.
+    await settingsStore.save(const Settings());
+    copiedText = null;
+    final endpointCopyBtn = find.byKey(const ValueKey('copy_endpoint_alert_exampleclient'));
+    expect(endpointCopyBtn, findsOneWidget);
+    await tester.ensureVisible(endpointCopyBtn);
+    await tester.tap(endpointCopyBtn);
+    await tester.pumpAndSettle();
+
+    expect(copiedText, 'Can anyone check exampleclient if down?');
   });
 }
 

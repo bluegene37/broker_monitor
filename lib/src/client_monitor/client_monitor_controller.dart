@@ -325,10 +325,19 @@ class ClientMonitorController extends ChangeNotifier {
           .where((w) => w.isEnabled && w.url.trim().isNotEmpty)
           .toList();
       if (activeWebhooks.isNotEmpty) {
+        /*
         final card = buildClientTeamsCard(
           result: result,
           isRecovery: isRecovery,
           timestamp: timestamp,
+        );
+        */
+        // Gene - Nov, 24, 2026: Pass configured Teams alert description template when building URL Monitor Teams cards.
+        final card = buildClientTeamsCard(
+          result: result,
+          isRecovery: isRecovery,
+          timestamp: timestamp,
+          descriptionTemplate: settings.teamsAlertDescription,
         );
         for (final webhook in activeWebhooks) {
           unawaited(

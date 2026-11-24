@@ -547,4 +547,87 @@ void main() {
       contains('[DOWN — Timed out (https://waterbrothers.example.com/)]'),
     );
   });
+
+  // Gene - Nov, 24, 2026: Verify buildTeamsCard includes Action.ShowCard "Copy message" with pre-filled Input.Text on failures and omits it on recovery, unreachable, and blank template.
+  test('buildTeamsCard adds Copy message Action.ShowCard on failures and omits it on non-failure or blank template', () {
+    List<Map> actionsOf(Map<String, Object?> card) =>
+        ((((card['attachments'] as List).single as Map)['content'] as Map)['actions']
+                as List)
+            .cast<Map>();
+
+    final newFailCard = buildTeamsCard(
+      const AlertEvent(AlertKind.newFailure, [sample], rule: failedRule),
+      monitorUrl: 'http://monitor.example/',
+      now: now,
+    );
+    final newActions = actionsOf(newFailCard);
+    expect(newActions.length, 2);
+    expect(newActions[0]['type'], 'Action.OpenUrl');
+    expect(newActions[0]['title'], 'Open monitor');
+    expect(newActions[1]['type'], 'Action.ShowCard');
+    expect(newActions[1]['title'], 'Copy message');
+    final copyCardBody = ((newActions[1]['card'] as Map)['body'] as List).cast<Map>();
+    expect(copyCardBody.single['type'], 'Input.Text');
+    expect(copyCardBody.single['value'], 'Can anyone check ProPest if down?');
+    expect(copyCardBody.single['isMultiline'], isTrue);
+
+    final stillCard = buildTeamsCard(
+      const AlertEvent(AlertKind.stillFailing, [sample], rule: failedRule),
+      monitorUrl: 'http://monitor.example/',
+      now: now,
+    );
+    expect(actionsOf(stillCard).length, 2);
+
+    // Multi-App failure joins lines cleanly inside Copy message Input.Text.
+    final multiCard = buildTeamsCard(
+      AlertEvent(
+        AlertKind.newFailure,
+        [
+          sample,
+          const BrokerRow(
+            tableIndex: 0,
+            tableTitle: 'Last hour Failed requests',
+            app: 'WaterBrothers',
+            program: 'GetFormSummary',
+            server: 'WEB19',
+            time: '13:48:35',
+            elapse: 0,
+            status: 'FAIL',
+          ),
+        ],
+        rule: failedRule,
+      ),
+      monitorUrl: 'http://monitor.example/',
+      now: now,
+    );
+    final multiCopyBody =
+        ((actionsOf(multiCard)[1]['card'] as Map)['body'] as List).cast<Map>();
+    expect(
+      multiCopyBody.single['value'],
+      'Can anyone check ProPest if down?\nCan anyone check WaterBrothers if down?',
+    );
+
+    // Omitted on recovery, unreachable, and blank descriptionTemplate.
+    final recoveredCard = buildTeamsCard(
+      const AlertEvent(AlertKind.recovered, [sample], rule: failedRule),
+      monitorUrl: 'http://monitor.example/',
+      now: now,
+    );
+    expect(actionsOf(recoveredCard).length, 1);
+
+    final unreachableCard = buildTeamsCard(
+      const AlertEvent(AlertKind.unreachable, [], detail: 'timeout'),
+      monitorUrl: 'http://monitor.example/',
+      now: now,
+    );
+    expect(actionsOf(unreachableCard).length, 1);
+
+    final blankDescCard = buildTeamsCard(
+      const AlertEvent(AlertKind.newFailure, [sample], rule: failedRule),
+      monitorUrl: 'http://monitor.example/',
+      now: now,
+      descriptionTemplate: '   ',
+    );
+    expect(actionsOf(blankDescCard).length, 1);
+  });
 }
