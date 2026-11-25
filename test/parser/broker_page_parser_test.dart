@@ -183,5 +183,128 @@ void main() {
       expect(rows.single.app, 'Somerville');
       expect(rows.single.elapse, 10);
     });
+
+    // Gene - Nov, 25, 2026: Verify Long Requests (>10 secs) is read by default across HTML, V2 JSON, shell detection, and max-elapse duplicate merging.
+    test('reads Long Requests (>10 secs) by default in V2 HTML while still ignoring In Progress and Auto Batch', () {
+      const htmlWithLong = '''
+<html><head><title>Home Page - WebBrokerMonitorV2</title></head><body>
+<div class="dash-panel">
+  <button type="button" class="btn dropright"><h5>LAST HOUR FAILED REQUESTS</h5></button>
+  <h6>Count: <span>1</span></h6>
+  <table id="MainTableFailed">
+    <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>ELA</th><th>Status</th></tr></thead>
+    <tbody><tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB2</td><td>13:08:54</td><td>0</td><td>FAILED</td></tr></tbody>
+  </table>
+  <button type="button" class="btn dropright"><h5>LONG REQUESTS (&gt;10 SECS)</h5></button>
+  <h6>Count: <span>2</span></h6>
+  <table id="MainTableLong">
+    <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>ELA</th><th>Status</th></tr></thead>
+    <tbody>
+      <tr><td>WaterBrothers</td><td>master</td><td>myfloweb19</td><td>16:40:38</td><td>17</td><td>IN_PROGRESS</td></tr>
+      <tr><td>Chips</td><td>DisplayJobImage</td><td>myfloweb18</td><td>15:52:06</td><td>2924</td><td>IN_PROGRESS</td></tr>
+    </tbody>
+  </table>
+  <button type="button" class="btn dropright"><h5>IN PROGRESS REQUESTS</h5></button>
+  <h6>Count: <span>1</span></h6>
+  <table>
+    <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>ELA</th><th>Status</th></tr></thead>
+    <tbody><tr><td>AllState</td><td>GetClientJobs</td><td>WEB15</td><td>13:13:26</td><td>1</td><td>IN_PROGRESS</td></tr></tbody>
+  </table>
+  <button type="button" class="btn dropright"><h5>AUTO BATCH REQUESTS</h5></button>
+  <table>
+    <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th></tr></thead>
+    <tbody><tr><td>LPS</td><td>AutoBatchRequesterControl</td><td>BATCH1</td><td>13:10:00</td></tr></tbody>
+  </table>
+</div>
+</body></html>
+''';
+      final rows = const BrokerPageParser().parse(htmlWithLong);
+      expect(rows.length, 3);
+      expect(rows.map((r) => r.tableTitle).toSet(), {
+        'LAST HOUR FAILED REQUESTS',
+        'LONG REQUESTS (>10 SECS)',
+      });
+      expect(rows.any((r) => r.program == 'GetClientJobs'), isFalse);
+      expect(rows.any((r) => r.program == 'AutoBatchRequesterControl'), isFalse);
+
+      final chips = rows.firstWhere((r) => r.app == 'Chips');
+      expect(chips.program, 'DisplayJobImage');
+      expect(chips.server, 'myfloweb18');
+      expect(chips.time, '15:52:06');
+      expect(chips.elapse, 2924);
+      expect(chips.status, 'IN_PROGRESS');
+
+      final waterBrothers = rows.firstWhere((r) => r.app == 'WaterBrothers');
+      expect(waterBrothers.elapse, 17);
+      expect(waterBrothers.status, 'IN_PROGRESS');
+    });
+
+    test('reads WebBrokerMonitorV2 JSON "long" table by default and detects MainTableLong shell', () {
+      expect(
+        BrokerPageParser.looksLikeWebBrokerMonitorV2Shell('<table id="MainTableLong"></table>'),
+        isTrue,
+      );
+
+      const jsonWithLong = '''
+{
+  "inUse": [],
+  "failed": [],
+  "inProgress": [
+    {"rqsSubmitted":"2026-11-25T16:40:00","rqsAppName":"IgnoredApp","rqsProgName":"QuickProg","rqsServer":"WEB1","rqsStatus":"IN_PROGRESS","rqsElapsedTime":1,"rqsResponseText":""}
+  ],
+  "long": [
+    {"rqsSubmitted":"2026-11-25T16:40:38","rqsAppName":"WaterBrothers","rqsProgName":"master","rqsServer":"myfloweb19","rqsStatus":"IN_PROGRESS","rqsElapsedTime":17,"rqsResponseText":""},
+    {"rqsSubmitted":"2026-11-25T15:52:06","rqsAppName":"Chips","rqsProgName":"DisplayJobImage","rqsServer":"myfloweb18","rqsStatus":"IN_PROGRESS","rqsElapsedTime":2924,"rqsResponseText":""}
+  ],
+  "autoBatch": [],
+  "latest": []
+}
+''';
+      final detailed = const BrokerPageParser().parseDetailed(jsonWithLong);
+      expect(detailed.hasMatchingTables, isTrue);
+      expect(detailed.rows.length, 2);
+      expect(detailed.rows.any((r) => r.app == 'IgnoredApp'), isFalse);
+
+      final chips = detailed.rows.firstWhere((r) => r.app == 'Chips');
+      expect(chips.tableIndex, 3);
+      expect(chips.tableTitle, 'Long Requests (>10 secs)');
+      expect(chips.elapse, 2924);
+      expect(chips.status, 'IN_PROGRESS');
+    });
+
+    test('keeps the highest elapse when merging duplicate Long Request rows', () {
+      const htmlDupes = '''
+<html><body>
+<h3>LONG REQUESTS (>10 SECS)</h3>
+<table>
+  <tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>ELA</th><th>Status</th></tr>
+  <tr><td>Chips</td><td>DisplayJobImage</td><td>myfloweb18</td><td>16:40:00</td><td>17</td><td>IN_PROGRESS</td></tr>
+  <tr><td>Chips</td><td>DisplayJobImage</td><td>myfloweb18</td><td>15:52:06</td><td>2924</td><td>IN_PROGRESS</td></tr>
+  <tr><td>Chips</td><td>DisplayJobImage</td><td>myfloweb18</td><td>16:39:00</td><td>45</td><td>IN_PROGRESS</td></tr>
+</table>
+</body></html>
+''';
+      final htmlRows = const BrokerPageParser().parse(htmlDupes);
+      expect(htmlRows.length, 1);
+      expect(htmlRows.single.elapse, 2924);
+      expect(htmlRows.single.time, '15:52:06');
+      expect(htmlRows.single.occurrences, 3);
+
+      const jsonDupes = '''
+{
+  "inUse": [],
+  "failed": [],
+  "long": [
+    {"rqsSubmitted":"2026-11-25T16:40:00","rqsAppName":"Chips","rqsProgName":"DisplayJobImage","rqsServer":"myfloweb18","rqsStatus":"IN_PROGRESS","rqsElapsedTime":17},
+    {"rqsSubmitted":"2026-11-25T15:52:06","rqsAppName":"Chips","rqsProgName":"DisplayJobImage","rqsServer":"myfloweb18","rqsStatus":"IN_PROGRESS","rqsElapsedTime":2924}
+  ]
+}
+''';
+      final jsonRows = const BrokerPageParser().parse(jsonDupes);
+      expect(jsonRows.length, 1);
+      expect(jsonRows.single.elapse, 2924);
+      expect(jsonRows.single.time, '15:52:06');
+      expect(jsonRows.single.occurrences, 2);
+    });
   });
 }

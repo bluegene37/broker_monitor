@@ -26,9 +26,26 @@ void main() {
 
   test('table filter defaults to the two Failed tables and upgrades the old value', () {
     expect(const Settings().tableTitleFilter, BrokerPageParser.defaultTableTitleFilter);
+    expect(BrokerPageParser.defaultTableTitleFilter, contains('Long Requests'));
     expect(Settings.fromMap({'tableTitleFilter': 'failed'}).tableTitleFilter,
         BrokerPageParser.defaultTableTitleFilter);
+    // Gene - Nov, 25, 2026: Verify legacy two-table default upgrades automatically to include Long Requests while preserving custom and blank filters.
+    expect(
+      Settings.fromMap({
+        'tableTitleFilter':
+            'Last hour Failed requests, Last hour Failed App In Use requests',
+      }).tableTitleFilter,
+      BrokerPageParser.defaultTableTitleFilter,
+    );
+    expect(
+      Settings.fromMap({
+        'tableTitleFilter':
+            '  last hour failed requests , LAST HOUR FAILED APP IN USE REQUESTS ',
+      }).tableTitleFilter,
+      BrokerPageParser.defaultTableTitleFilter,
+    );
     expect(Settings.fromMap({'tableTitleFilter': 'Custom'}).tableTitleFilter, 'Custom');
+    expect(Settings.fromMap({'tableTitleFilter': ''}).tableTitleFilter, '');
     expect(Settings.fromMap({}).tableTitleFilter, BrokerPageParser.defaultTableTitleFilter);
   });
 

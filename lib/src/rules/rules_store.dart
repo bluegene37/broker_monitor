@@ -102,6 +102,26 @@ Rule defaultRepeatedAppRule() => const Rule(
       ],
     );
 
+// Gene - Nov, 25, 2026: Warning rule for stuck IN_PROGRESS requests in the Long Requests (>10 secs) table (10+ minutes).
+Rule defaultLongRequestRule() => const Rule(
+      id: 'default-long-request',
+      name: 'Long request stuck (10m+)',
+      severity: Severity.warning,
+      conditions: [
+        Condition(field: RuleField.table, op: ConditionOp.contains, value: 'long'),
+        Condition(
+          field: RuleField.status,
+          op: ConditionOp.contains,
+          value: 'IN_PROGRESS',
+        ),
+        Condition(
+          field: RuleField.elapse,
+          op: ConditionOp.greaterOrEqual,
+          value: '600',
+        ),
+      ],
+    );
+
 /*
 // Gene - Nov, 19, 2026: Default 2-rule set distinguishing multi-program Critical broker failures from single-program Warnings.
 List<Rule> defaultRules({int threshold = 0}) => [
@@ -109,11 +129,20 @@ List<Rule> defaultRules({int threshold = 0}) => [
       defaultSameProgramRule(threshold),
     ];
 */
+/*
 // Gene - Nov, 19, 2026: Default 3-rule set adding Critical repeated-App burst detection (any Elapse) alongside 0-elapse Critical and Warning rules.
 List<Rule> defaultRules({int threshold = 0}) => [
       defaultRule(threshold),
       defaultRepeatedAppRule(),
       defaultSameProgramRule(threshold),
+    ];
+*/
+// Gene - Nov, 25, 2026: Default 4-rule set adding Warning rule for stuck IN_PROGRESS Long Requests (>= 600s).
+List<Rule> defaultRules({int threshold = 0}) => [
+      defaultRule(threshold),
+      defaultRepeatedAppRule(),
+      defaultSameProgramRule(threshold),
+      defaultLongRequestRule(),
     ];
 
 /// Persists the rule list as one JSON string in shared_preferences.
@@ -122,6 +151,8 @@ class RulesStore {
   static const legacyThresholdKey = 'broker_monitor.elapseThreshold';
   // Gene - Nov, 19, 2026: One-time migration flag so deleting the repeated-App default rule will not auto-reseed it on subsequent launches.
   static const repeatedAppMigrationKey = 'broker_monitor.rules.v2RepeatedAppSeeded';
+  // Gene - Nov, 25, 2026: One-time migration flag so deleting the default Long Request rule will not auto-reseed it on subsequent launches.
+  static const longRequestMigrationKey = 'broker_monitor.rules.v3LongRequestSeeded';
 
   /// Set by [load] when it had to seed or reset; null on a clean load.
   String? lastLoadNote;
@@ -135,6 +166,7 @@ class RulesStore {
         lastLoadNote = null;
         return decodeRules(text);
         */
+        /*
         // Gene - Nov, 19, 2026: Upgrade untouched legacy default-failed rule or 2-rule installs on load to include the repeated-App Critical rule once.
         final loaded = decodeRules(text);
         final upgraded = _upgradeLegacyDefaultRules(loaded);
@@ -158,6 +190,48 @@ class RulesStore {
         }
         lastLoadNote = null;
         return loaded;
+        */
+        // Gene - Nov, 25, 2026: Upgrade legacy, 2-rule, or 3-rule default installs once to include defaultLongRequestRule().
+        final loaded = decodeRules(text);
+        final upgraded = _upgradeLegacyDefaultRules(loaded);
+        if (upgraded != null) {
+          await save(upgraded);
+          await prefs.setBool(repeatedAppMigrationKey, true);
+          await prefs.setBool(longRequestMigrationKey, true);
+          lastLoadNote =
+              'Upgraded default failed broker rule to distinguish same-program vs different-program failures';
+          return upgraded;
+        }
+        final withRepeated = _addRepeatedAppDefaultIfNeeded(
+          loaded,
+          prefs.getBool(repeatedAppMigrationKey) == true,
+        );
+        final withLong = _addLongRequestDefaultIfNeeded(
+          withRepeated ?? loaded,
+          prefs.getBool(longRequestMigrationKey) == true,
+        );
+        if (withRepeated != null || withLong != null) {
+          final result = withLong ?? withRepeated!;
+          await save(result);
+          if (withRepeated != null) {
+            await prefs.setBool(repeatedAppMigrationKey, true);
+          }
+          if (withLong != null) {
+            await prefs.setBool(longRequestMigrationKey, true);
+          }
+          lastLoadNote = switch ((withRepeated != null, withLong != null)) {
+            (true, true) =>
+              'Added default repeated-App Critical rule and Long Request Warning rule',
+            (true, false) =>
+              'Added default repeated-App Critical rule (5+ failures across 2+ programs at any Elapse)',
+            (false, true) =>
+              'Added default Long Request Warning rule (IN_PROGRESS >= 600s)',
+            (false, false) => null,
+          };
+          return result;
+        }
+        lastLoadNote = null;
+        return loaded;
       } on FormatException catch (e) {
         lastLoadNote = 'Stored rules were corrupt (${e.message}); reset to the default rules';
       }
@@ -167,10 +241,18 @@ class RulesStore {
     /*
     final seeded = [defaultRule(prefs.getInt(legacyThresholdKey) ?? 1)];
     */
+    /*
     // Gene - Nov, 19, 2026: Seed Critical 0-elapse, Critical repeated-App, and Warning same-program default rules and mark migration complete.
     final seeded = defaultRules(threshold: prefs.getInt(legacyThresholdKey) ?? 0);
     await save(seeded);
     await prefs.setBool(repeatedAppMigrationKey, true);
+    return seeded;
+    */
+    // Gene - Nov, 25, 2026: Seed all 4 default rules and mark both one-time migrations complete.
+    final seeded = defaultRules(threshold: prefs.getInt(legacyThresholdKey) ?? 0);
+    await save(seeded);
+    await prefs.setBool(repeatedAppMigrationKey, true);
+    await prefs.setBool(longRequestMigrationKey, true);
     return seeded;
   }
 
@@ -188,6 +270,7 @@ class RulesStore {
       teams: legacy.teams,
       cooldownMinutes: () => legacy.cooldownMinutes,
     );
+    /*
     return [
       for (var i = 0; i < rules.length; i++)
         if (i == legacyIndex) ...[
@@ -195,6 +278,20 @@ class RulesStore {
           if (!rules.any((r) => r.id == 'default-failed-repeated-app'))
             defaultRepeatedAppRule(),
           defaultSameProgramRule(0),
+        ] else
+          rules[i],
+    ];
+    */
+    // Gene - Nov, 25, 2026: Also include defaultLongRequestRule() when upgrading untouched legacy default-failed installs.
+    return [
+      for (var i = 0; i < rules.length; i++)
+        if (i == legacyIndex) ...[
+          upgradedCritical,
+          if (!rules.any((r) => r.id == 'default-failed-repeated-app'))
+            defaultRepeatedAppRule(),
+          defaultSameProgramRule(0),
+          if (!rules.any((r) => r.id == 'default-long-request'))
+            defaultLongRequestRule(),
         ] else
           rules[i],
     ];
@@ -221,6 +318,25 @@ class RulesStore {
           defaultRepeatedAppRule(),
         ] else
           rules[i],
+    ];
+  }
+
+  // Gene - Nov, 25, 2026: Appends defaultLongRequestRule() once for existing default-rule installs unless already migrated or custom-only.
+  static List<Rule>? _addLongRequestDefaultIfNeeded(
+    List<Rule> rules,
+    bool alreadySeeded,
+  ) {
+    if (alreadySeeded || rules.any((r) => r.id == 'default-long-request')) {
+      return null;
+    }
+    final hasDefault = rules.any((r) => r.id == 'default-failed');
+    final hasSameProgram =
+        rules.any((r) => r.id == 'default-failed-same-program');
+    if (!hasDefault || !hasSameProgram) return null;
+
+    return [
+      ...rules,
+      defaultLongRequestRule(),
     ];
   }
 

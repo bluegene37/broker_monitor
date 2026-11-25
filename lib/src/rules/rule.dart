@@ -136,6 +136,10 @@ class Condition {
       if (op == ConditionOp.equals && lower == 'failed') {
         return 'Older broker pages use "FAIL", not "FAILED". Use "contains fail" to match both.';
       }
+      // Gene - Nov, 25, 2026: Warn when status uses space-separated "in progress" instead of WebBrokerMonitorV2 "IN_PROGRESS".
+      if (lower == 'in progress') {
+        return 'WebBrokerMonitorV2 uses "IN_PROGRESS" (with underscore), not "$trimmed".';
+      }
     }
     if (field == RuleField.table && op != ConditionOp.regex && lower == 'fails') {
       return 'Table titles contain "failed" (e.g. "Last hour Failed requests"), not "fails".';
@@ -160,6 +164,10 @@ class Condition {
           op: ConditionOp.contains,
           value: 'fail',
         );
+      }
+      // Gene - Nov, 25, 2026: Suggest "IN_PROGRESS" when user types space-separated "in progress".
+      if (lower == 'in progress') {
+        return copyWith(value: 'IN_PROGRESS');
       }
     }
     if (field == RuleField.table && op != ConditionOp.regex && lower == 'fails') {

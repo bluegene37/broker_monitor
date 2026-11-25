@@ -390,12 +390,30 @@ class Settings {
     return trimmed;
   }
 
+  /*
   /// Versions before the rules update stored the single word "failed";
   /// upgrade it to the explicit two-table default.
   static String _upgradeFilter(String? stored) =>
       stored == null || stored.trim().toLowerCase() == 'failed'
           ? BrokerPageParser.defaultTableTitleFilter
           : stored;
+  */
+  // Gene - Nov, 25, 2026: Upgrade legacy 'failed' and two-table default filters to include Long Requests while preserving custom and blank filters.
+  static String _upgradeFilter(String? stored) {
+    if (stored == null || stored.trim().toLowerCase() == 'failed') {
+      return BrokerPageParser.defaultTableTitleFilter;
+    }
+    final storedFilters = BrokerPageParser.splitFilters(stored);
+    final legacyFilters = BrokerPageParser.splitFilters(
+      BrokerPageParser.legacyTwoTableTitleFilter,
+    );
+    if (storedFilters.length == legacyFilters.length &&
+        storedFilters[0] == legacyFilters[0] &&
+        storedFilters[1] == legacyFilters[1]) {
+      return BrokerPageParser.defaultTableTitleFilter;
+    }
+    return stored;
+  }
 
   /// Parses "0, 1,3" into {0, 1, 3}. Ignores anything that is not a number.
   static Set<int> parseIndexes(String text) => text

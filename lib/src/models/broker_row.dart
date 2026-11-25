@@ -30,6 +30,7 @@ class BrokerRow {
   /// Identity used to decide whether two polls saw the same broker.
   String get key => '$tableIndex|$app|$program|$server';
 
+  /*
   // Gene - Nov, 19, 2026: Added copyWith for updating occurrence counts when deduplicating rows during parsing.
   BrokerRow copyWith({int? occurrences}) => BrokerRow(
         tableIndex: tableIndex,
@@ -40,6 +41,25 @@ class BrokerRow {
         time: time,
         elapse: elapse,
         status: status,
+        occurrences: occurrences ?? this.occurrences,
+      );
+  */
+  // Gene - Nov, 25, 2026: Expanded copyWith to also update time, elapse, and status when merging duplicate Long Request rows.
+  BrokerRow copyWith({
+    String? time,
+    int? elapse,
+    String? status,
+    int? occurrences,
+  }) =>
+      BrokerRow(
+        tableIndex: tableIndex,
+        tableTitle: tableTitle,
+        app: app,
+        program: program,
+        server: server,
+        time: time ?? this.time,
+        elapse: elapse ?? this.elapse,
+        status: status ?? this.status,
         occurrences: occurrences ?? this.occurrences,
       );
 

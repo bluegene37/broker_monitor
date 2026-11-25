@@ -45,6 +45,7 @@ void main() {
     expect(pair[1].conditions[2].describe(), "Status contains 'fail'");
     expect(pair[1].conditions[3].describe(), 'Distinct programs (App) is exactly 1');
     */
+    /*
     // Gene - Nov, 19, 2026: Verify defaultRules() returns all 3 rules including defaultRepeatedAppRule().
     final allDefaults = defaultRules();
     expect(allDefaults.length, 3);
@@ -62,6 +63,30 @@ void main() {
     expect(allDefaults[2].conditions[1].describe(), 'Elapse is exactly 0');
     expect(allDefaults[2].conditions[2].describe(), "Status contains 'fail'");
     expect(allDefaults[2].conditions[3].describe(), 'Distinct programs (App) is exactly 1');
+    */
+    // Gene - Nov, 25, 2026: Verify defaultRules() returns all 4 rules including defaultLongRequestRule().
+    final allDefaults = defaultRules();
+    expect(allDefaults.length, 4);
+    expect(allDefaults[0].conditions[1].describe(), 'Elapse is exactly 0');
+    expect(allDefaults[1].id, 'default-failed-repeated-app');
+    expect(allDefaults[1].name, 'Failed broker (repeated) - restart needed');
+    expect(allDefaults[1].severity, Severity.critical);
+    expect(allDefaults[1].conditions[0].describe(), "Table contains 'failed'");
+    expect(allDefaults[1].conditions[1].describe(), "Status contains 'fail'");
+    expect(allDefaults[1].conditions[2].describe(), 'App count (repeated) is at or above 5');
+    expect(allDefaults[1].conditions[3].describe(), 'Distinct programs (App) is at or above 2');
+    expect(allDefaults[2].id, 'default-failed-same-program');
+    expect(allDefaults[2].name, 'Failed requests (same program)');
+    expect(allDefaults[2].severity, Severity.warning);
+    expect(allDefaults[2].conditions[1].describe(), 'Elapse is exactly 0');
+    expect(allDefaults[2].conditions[2].describe(), "Status contains 'fail'");
+    expect(allDefaults[2].conditions[3].describe(), 'Distinct programs (App) is exactly 1');
+    expect(allDefaults[3].id, 'default-long-request');
+    expect(allDefaults[3].name, 'Long request stuck (10m+)');
+    expect(allDefaults[3].severity, Severity.warning);
+    expect(allDefaults[3].conditions[0].describe(), "Table contains 'long'");
+    expect(allDefaults[3].conditions[1].describe(), "Status contains 'IN_PROGRESS'");
+    expect(allDefaults[3].conditions[2].describe(), 'Elapse is at or above 600');
   });
 
   group('RulesStore', () {
@@ -70,14 +95,6 @@ void main() {
       final store = RulesStore();
       final rules = await store.load();
       /*
-      expect(rules.single.conditions[1].value, '2');
-      */
-      /*
-      // Gene - Nov, 19, 2026: Expect both default rules seeded when legacy threshold exists.
-      expect(rules.length, 2);
-      expect(rules[0].conditions[1].value, '2');
-      expect(rules[1].conditions[1].value, '2');
-      */
       // Gene - Nov, 19, 2026: Expect all 3 default rules seeded when legacy threshold exists.
       expect(rules.length, 3);
       expect(rules[0].conditions[1].value, '2');
@@ -88,6 +105,19 @@ void main() {
       expect(prefs.getString(RulesStore.key), contains('default-failed'));
       expect(prefs.getString(RulesStore.key), contains('default-failed-repeated-app'));
       expect(prefs.getString(RulesStore.key), contains('default-failed-same-program'));
+      */
+      // Gene - Nov, 25, 2026: Expect all 4 default rules seeded when legacy threshold exists.
+      expect(rules.length, 4);
+      expect(rules[0].conditions[1].value, '2');
+      expect(rules[1].id, 'default-failed-repeated-app');
+      expect(rules[2].conditions[1].value, '2');
+      expect(rules[3].id, 'default-long-request');
+      expect(store.lastLoadNote, contains('seeded'));
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString(RulesStore.key), contains('default-failed'));
+      expect(prefs.getString(RulesStore.key), contains('default-failed-repeated-app'));
+      expect(prefs.getString(RulesStore.key), contains('default-failed-same-program'));
+      expect(prefs.getString(RulesStore.key), contains('default-long-request'));
     });
 
     /*
@@ -98,12 +128,17 @@ void main() {
     });
     */
     // Gene - Nov, 19, 2026: Updated fresh install seed test to verify threshold 0 and all 3 default rules.
-    test('seeds with threshold 0 and all 3 default rules when no legacy value exists', () async {
+    test('seeds with threshold 0 and all 4 default rules when no legacy value exists', () async {
       SharedPreferences.setMockInitialValues({});
       final rules = await RulesStore().load();
       expect(
         rules.map((r) => r.id),
-        ['default-failed', 'default-failed-repeated-app', 'default-failed-same-program'],
+        [
+          'default-failed',
+          'default-failed-repeated-app',
+          'default-failed-same-program',
+          'default-long-request',
+        ],
       );
       expect(rules[0].conditions[1].op, ConditionOp.equalTo);
       expect(rules[0].conditions[1].value, '0');
@@ -123,13 +158,15 @@ void main() {
       SharedPreferences.setMockInitialValues({RulesStore.key: '{broken'});
       final store = RulesStore();
       final rules = await store.load();
-      /*
-      expect(rules.single.id, 'default-failed');
-      */
-      // Gene - Nov, 19, 2026: Corrupt fallback now restores all 3 default rules.
+      // Gene - Nov, 25, 2026: Corrupt fallback now restores all 4 default rules.
       expect(
         rules.map((r) => r.id),
-        ['default-failed', 'default-failed-repeated-app', 'default-failed-same-program'],
+        [
+          'default-failed',
+          'default-failed-repeated-app',
+          'default-failed-same-program',
+          'default-long-request',
+        ],
       );
       expect(store.lastLoadNote, contains('corrupt'));
     });
@@ -170,6 +207,7 @@ void main() {
           'default-failed',
           'default-failed-repeated-app',
           'default-failed-same-program',
+          'default-long-request',
           'mute-web9',
         ],
       );
@@ -183,10 +221,11 @@ void main() {
       expect(loaded[2].severity, Severity.warning);
       expect(loaded[2].conditions.last.op, ConditionOp.equalTo);
       expect(loaded[2].conditions.last.value, '1');
+      expect(loaded[3].severity, Severity.warning);
       expect(store.lastLoadNote, contains('Upgraded'));
     });
 
-    test('migrates existing 2-rule store once to add default-failed-repeated-app and does not re-add after user deletion', () async {
+    test('migrates existing 2-rule store once to add repeated-App and Long Request rules and does not re-add after user deletion', () async {
       SharedPreferences.setMockInitialValues({
         RulesStore.key: encodeRules([defaultRule(), defaultSameProgramRule()]),
       });
@@ -195,16 +234,63 @@ void main() {
       final firstLoad = await store.load();
       expect(
         firstLoad.map((r) => r.id),
-        ['default-failed', 'default-failed-repeated-app', 'default-failed-same-program'],
+        [
+          'default-failed',
+          'default-failed-repeated-app',
+          'default-failed-same-program',
+          'default-long-request',
+        ],
       );
       expect(store.lastLoadNote, contains('repeated-App'));
 
-      // User deletes default-failed-repeated-app and saves.
+      // User deletes default-failed-repeated-app and default-long-request and saves.
       await store.save([defaultRule(), defaultSameProgramRule()]);
       final secondLoad = await store.load();
       expect(
         secondLoad.map((r) => r.id),
         ['default-failed', 'default-failed-same-program'],
+      );
+      expect(store.lastLoadNote, isNull);
+    });
+
+    // Gene - Nov, 25, 2026: Verify existing 3-rule installs receive defaultLongRequestRule() once and respect subsequent user deletion.
+    test('migrates existing 3-rule store once to add default-long-request and does not re-add after user deletion', () async {
+      SharedPreferences.setMockInitialValues({
+        RulesStore.key: encodeRules([
+          defaultRule(),
+          defaultRepeatedAppRule(),
+          defaultSameProgramRule(),
+        ]),
+        RulesStore.repeatedAppMigrationKey: true,
+      });
+
+      final store = RulesStore();
+      final firstLoad = await store.load();
+      expect(
+        firstLoad.map((r) => r.id),
+        [
+          'default-failed',
+          'default-failed-repeated-app',
+          'default-failed-same-program',
+          'default-long-request',
+        ],
+      );
+      expect(store.lastLoadNote, contains('Long Request'));
+
+      // User deletes default-long-request and saves.
+      await store.save([
+        defaultRule(),
+        defaultRepeatedAppRule(),
+        defaultSameProgramRule(),
+      ]);
+      final secondLoad = await store.load();
+      expect(
+        secondLoad.map((r) => r.id),
+        [
+          'default-failed',
+          'default-failed-repeated-app',
+          'default-failed-same-program',
+        ],
       );
       expect(store.lastLoadNote, isNull);
     });

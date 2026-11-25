@@ -589,5 +589,54 @@ void main() {
       ];
       expect(RuleEvaluator(defaultRules()).evaluate(singleProgRows), isEmpty);
     });
+
+    // Gene - Nov, 25, 2026: End-to-end regression test for LONG REQUESTS (>10 SECS) screenshot (Chips ELA 2924 IN_PROGRESS matches Warning rule; WaterBrothers ELA 17 does not).
+    test('defaultRules triggers Warning defaultLongRequestRule on stuck IN_PROGRESS Long Request rows (>= 600s)', () {
+      const longRequestsHtml = '''
+<html><body>
+<h5>LONG REQUESTS (&gt;10 SECS)</h5>
+<h6>Count: 2</h6>
+<table>
+  <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>ELA</th><th>Status</th></tr></thead>
+  <tbody>
+    <tr><td>WaterBrothers</td><td>master</td><td>myfloweb19</td><td>16:40:38</td><td>17</td><td>IN_PROGRESS</td></tr>
+    <tr><td>Chips</td><td>DisplayJobImage</td><td>myfloweb18</td><td>15:52:06</td><td>2924</td><td>IN_PROGRESS</td></tr>
+  </tbody>
+</table>
+</body></html>
+''';
+      final parsed = const BrokerPageParser().parse(longRequestsHtml);
+      expect(parsed.length, 2);
+
+      final ev = RuleEvaluator(defaultRules());
+      final matches = ev.evaluate(parsed);
+      expect(matches.length, 1);
+      expect(matches.single.rule.id, 'default-long-request');
+      expect(matches.single.rule.severity, Severity.warning);
+      expect(matches.single.row.app, 'Chips');
+      expect(matches.single.row.program, 'DisplayJobImage');
+      expect(matches.single.row.elapse, 2924);
+
+      // Boundary checks: 599s does not trigger, 600s triggers, COMPLETED does not trigger.
+      const baseRow = BrokerRow(
+        tableIndex: 3,
+        tableTitle: 'Long Requests (>10 secs)',
+        app: 'Chips',
+        program: 'DisplayJobImage',
+        server: 'myfloweb18',
+        time: '15:52:06',
+        elapse: 599,
+        status: 'IN_PROGRESS',
+      );
+      expect(ev.evaluate([baseRow]), isEmpty);
+      expect(
+        ev.evaluate([baseRow.copyWith(elapse: 600)]).single.rule.id,
+        'default-long-request',
+      );
+      expect(
+        ev.evaluate([baseRow.copyWith(elapse: 2924, status: 'COMPLETED')]),
+        isEmpty,
+      );
+    });
   });
 }

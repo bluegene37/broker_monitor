@@ -507,12 +507,19 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
   */
   // Gene - Nov, 24, 2026: Field-specific value hints, non-blocking inline warnings, one-click quick-fix, and live-poll status hints.
   static String _hintForField(RuleField field) => switch (field) {
+        /*
         RuleField.table => 'e.g. failed',
+        */
+        // Gene - Nov, 25, 2026: Mention Long Requests and IN_PROGRESS in field value hints.
+        RuleField.table => 'e.g. failed or long',
         RuleField.app => 'e.g. WaterBrothers',
         RuleField.program => 'e.g. DisplayJobImage',
         RuleField.server => 'e.g. WEB2',
         RuleField.time => 'e.g. 13:45',
+        /*
         RuleField.status => 'e.g. fail (matches FAIL / FAILED)',
+        */
+        RuleField.status => 'e.g. fail or IN_PROGRESS',
         RuleField.elapse => 'seconds (e.g. 0)',
         RuleField.distinctPrograms => 'count (e.g. 2)',
         RuleField.distinctApps => 'count (e.g. 2)',

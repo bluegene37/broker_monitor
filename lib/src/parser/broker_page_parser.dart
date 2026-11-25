@@ -18,10 +18,20 @@ class BrokerPageParser {
     this.tableIndexes = const <int>{},
   });
 
+  /*
   /// The two tables the team acts on. "In Progress Requests" also has an
   /// elapse column and must never be read.
   static const defaultTableTitleFilter =
       'Last hour Failed requests, Last hour Failed App In Use requests';
+  */
+  // Gene - Nov, 25, 2026: Include Long Requests (>10 secs) in default watched tables while keeping In Progress Requests excluded.
+  /// The three tables the team acts on: the two Failed tables plus Long
+  /// Requests. "In Progress Requests" also has an elapse column and must never
+  /// be read.
+  static const legacyTwoTableTitleFilter =
+      'Last hour Failed requests, Last hour Failed App In Use requests';
+  static const defaultTableTitleFilter =
+      'Last hour Failed requests, Last hour Failed App In Use requests, Long Requests';
 
   /// Comma-separated, case-insensitive substrings; a table qualifies when
   /// its heading contains any of them. Empty = every table with elapse.
@@ -51,8 +61,15 @@ class BrokerPageParser {
   static bool looksLikeWebBrokerMonitorV2Shell(String body) {
     final trimmed = body.trimLeft();
     if (trimmed.startsWith('{')) return false;
+    /*
     return body.contains('MainTableAppInUse') ||
         body.contains('MainTableFailed') ||
+        body.contains('WebBrokerMonitorV2');
+    */
+    // Gene - Nov, 25, 2026: Also recognize MainTableLong when detecting WebBrokerMonitorV2 HTML shells.
+    return body.contains('MainTableAppInUse') ||
+        body.contains('MainTableFailed') ||
+        body.contains('MainTableLong') ||
         body.contains('WebBrokerMonitorV2');
   }
 
@@ -175,9 +192,13 @@ class BrokerPageParser {
           rows.add(row);
         } else {
           final existing = rows[existingIndex];
+          /*
           rows[existingIndex] = existing.copyWith(
             occurrences: existing.occurrences + 1,
           );
+          */
+          // Gene - Nov, 25, 2026: Merge duplicate rows via _mergeDuplicate so Long Request rows preserve the highest elapse.
+          rows[existingIndex] = _mergeDuplicate(existing, row);
         }
       }
     }
@@ -284,13 +305,33 @@ class BrokerPageParser {
           rows.add(row);
         } else {
           final existing = rows[existingIndex];
+          /*
           rows[existingIndex] = existing.copyWith(
             occurrences: existing.occurrences + 1,
           );
+          */
+          // Gene - Nov, 25, 2026: Merge duplicate JSON rows via _mergeDuplicate so Long Request rows preserve the highest elapse.
+          rows[existingIndex] = _mergeDuplicate(existing, row);
         }
       }
     }
     return (rows: rows, hasMatchingTables: hasMatchingTables);
+  }
+
+  // Gene - Nov, 25, 2026: Increment occurrences on duplicate rows and keep the highest elapse (with matching time/status) for Long Requests tables.
+  static BrokerRow _mergeDuplicate(BrokerRow existing, BrokerRow incoming) {
+    final nextOccurrences = existing.occurrences + 1;
+    if (existing.tableTitle.toLowerCase().contains('long') &&
+        incoming.elapse != null &&
+        (existing.elapse == null || incoming.elapse! > existing.elapse!)) {
+      return existing.copyWith(
+        time: incoming.time,
+        elapse: incoming.elapse,
+        status: incoming.status,
+        occurrences: nextOccurrences,
+      );
+    }
+    return existing.copyWith(occurrences: nextOccurrences);
   }
 
   static List<Element> _ownRows(Element table) => table

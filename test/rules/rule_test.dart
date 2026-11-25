@@ -274,6 +274,16 @@ void main() {
       expect(warningRule.validationError, isNull);
       expect(warningRule.validationWarning, startsWith('condition 2:'));
       expect(rule.validationWarning, isNull);
+
+      // Gene - Nov, 25, 2026: Verify space-separated "in progress" triggers non-blocking warning and suggestedFix to "IN_PROGRESS".
+      const inProgressTypo = Condition(
+        field: RuleField.status,
+        op: ConditionOp.contains,
+        value: 'in progress',
+      );
+      expect(inProgressTypo.validationError, isNull);
+      expect(inProgressTypo.validationWarning, contains('IN_PROGRESS'));
+      expect(inProgressTypo.suggestedFix?.value, 'IN_PROGRESS');
     });
 
     /*
