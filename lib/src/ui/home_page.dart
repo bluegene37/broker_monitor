@@ -1094,11 +1094,44 @@ class _RowsTable extends StatelessWidget {
     }
   }
 
+  /*
   // Gene - Nov, 19, 2026: Copy formatted alert description for a failing broker row to the clipboard.
   void _handleCopyAlertMessage(BuildContext context, BrokerRow row) {
     final template = controller?.settings.teamsAlertDescription.trim() ?? '';
     final effectiveTemplate =
         template.isNotEmpty ? template : Settings.defaultTeamsAlertDescription;
+    final message = formatTeamsAlertDescription(effectiveTemplate, row);
+    Clipboard.setData(ClipboardData(text: message));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Copied: $message'),
+        duration: const Duration(seconds: 2),
+      ),
+    );
+  }
+  */
+  // Gene - Nov, 30, 2026: Prefer the highest-severity matching rule's custom Teams alert description when copying a failing row message.
+  void _handleCopyAlertMessage(
+    BuildContext context,
+    BrokerRow row, {
+    List<Rule>? matchingRules,
+  }) {
+    Rule? primaryRule;
+    if (matchingRules != null) {
+      for (final r in matchingRules) {
+        if (primaryRule == null || r.severity.index < primaryRule.severity.index) {
+          primaryRule = r;
+        }
+      }
+    }
+    final ruleTemplate = primaryRule?.teamsAlertDescription?.trim() ?? '';
+    final globalTemplate =
+        controller?.settings.teamsAlertDescription.trim() ?? '';
+    final effectiveTemplate = ruleTemplate.isNotEmpty
+        ? ruleTemplate
+        : (globalTemplate.isNotEmpty
+            ? globalTemplate
+            : Settings.defaultTeamsAlertDescription);
     final message = formatTeamsAlertDescription(effectiveTemplate, row);
     Clipboard.setData(ClipboardData(text: message));
     ScaffoldMessenger.of(context).showSnackBar(
@@ -1202,12 +1235,25 @@ class _RowsTable extends StatelessWidget {
                             tooltip: 'Check if recovered',
                             onPressed: () => _handleCheckRecovery(context, r),
                           ),
+                          /*
                           // Gene - Nov, 19, 2026: One-click Copy button to copy formatted alert description for pasting into another chat group.
                           IconButton(
                             key: ValueKey('copy_alert_message_${r.key}'),
                             icon: const Icon(Icons.copy_outlined, size: 18),
                             tooltip: 'Copy alert message',
                             onPressed: () => _handleCopyAlertMessage(context, r),
+                          ),
+                          */
+                          // Gene - Nov, 30, 2026: Pass matching rules for this row so Copy alert message uses any per-rule template override.
+                          IconButton(
+                            key: ValueKey('copy_alert_message_${r.key}'),
+                            icon: const Icon(Icons.copy_outlined, size: 18),
+                            tooltip: 'Copy alert message',
+                            onPressed: () => _handleCopyAlertMessage(
+                              context,
+                              r,
+                              matchingRules: byRow[r.key],
+                            ),
                           ),
                           PopupMenuButton<String>(
                             tooltip: 'Disable or mute alert',

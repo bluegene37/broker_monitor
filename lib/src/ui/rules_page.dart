@@ -265,6 +265,28 @@ class RulesPage extends StatelessWidget {
                               Icon(Icons.groups_outlined,
                                   size: 18,
                                   color: r.teams ? null : scheme.outlineVariant),
+                              // Gene - Nov, 30, 2026: Surface per-rule Teams alert description status (Off or customized) on RulesPage.
+                              if (r.teams && !r.teamsAlertDescriptionEnabled)
+                                Tooltip(
+                                  message: 'Teams alert description: Off',
+                                  child: Icon(
+                                    Icons.speaker_notes_off_outlined,
+                                    size: 18,
+                                    color: scheme.outlineVariant,
+                                  ),
+                                )
+                              else if (r.teams &&
+                                  (r.teamsAlertDescription?.trim().isNotEmpty ??
+                                      false))
+                                Tooltip(
+                                  message:
+                                      'Custom Teams description: ${r.teamsAlertDescription!.trim()}',
+                                  child: Icon(
+                                    Icons.chat_outlined,
+                                    size: 18,
+                                    color: scheme.primary,
+                                  ),
+                                ),
                             ],
                             PopupMenuButton<String>(
                               onSelected: (v) => switch (v) {

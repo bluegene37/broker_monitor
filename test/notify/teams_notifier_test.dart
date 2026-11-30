@@ -630,4 +630,169 @@ void main() {
     );
     expect(actionsOf(blankDescCard).length, 1);
   });
+
+  // Gene - Nov, 30, 2026: Verify {elapse} and {table} placeholders and per-rule Teams alert description overrides & on/off toggles including grouped multi-rule events.
+  test('formatTeamsAlertDescription supports {elapse} & {table} and buildTeamsCard resolves descriptions per rule', () {
+    List<Map> actionsOf(Map<String, Object?> card) =>
+        ((((card['attachments'] as List).single as Map)['content'] as Map)['actions']
+                as List)
+            .cast<Map>();
+
+    expect(
+      formatTeamsAlertDescription(
+        '{appname} stuck in {table} for {elapse}s ({status})',
+        const BrokerRow(
+          tableIndex: 1,
+          tableTitle: 'Long Requests (>10 secs)',
+          app: 'ProPest',
+          program: 'SaveJobPortal',
+          server: 'WEB2',
+          time: '13:08:54',
+          elapse: 650,
+          status: 'IN_PROGRESS',
+        ),
+      ),
+      'ProPest stuck in Long Requests (>10 secs) for 650s (IN_PROGRESS)',
+    );
+
+    // Per-rule custom template overrides global template (and works even if global is blank).
+    final customRule = failedRule.copyWith(
+      teamsAlertDescription: () => 'Long job on {appname} ({server}, {elapse}s)',
+    );
+    final customCard = buildTeamsCard(
+      AlertEvent(AlertKind.newFailure, [sample], rule: customRule),
+      monitorUrl: 'http://monitor.example/',
+      now: now,
+      descriptionTemplate: '   ',
+    );
+    final customTexts = bodyOf(customCard)
+        .cast<Map>()
+        .where((b) => b['type'] == 'TextBlock')
+        .map((b) => b['text'])
+        .toList();
+    expect(customTexts, contains('Long job on ProPest (WEB2, 0s)'));
+    expect(actionsOf(customCard).length, 2);
+    expect(
+      (((actionsOf(customCard)[1]['card'] as Map)['body'] as List).single
+          as Map)['value'],
+      'Long job on ProPest (WEB2, 0s)',
+    );
+
+    // Per-rule toggle OFF omits description TextBlock and Copy message action even with custom & global set.
+    final disabledRule = customRule.copyWith(teamsAlertDescriptionEnabled: false);
+    final disabledCard = buildTeamsCard(
+      AlertEvent(AlertKind.newFailure, [sample], rule: disabledRule),
+      monitorUrl: 'http://monitor.example/',
+      now: now,
+      descriptionTemplate: 'Global {appname}',
+    );
+    expect(
+      bodyOf(disabledCard)
+          .cast<Map>()
+          .where((b) =>
+              b['type'] == 'TextBlock' &&
+              ((b['text'] as String).contains('Long job') ||
+                  (b['text'] as String).contains('Global'))),
+      isEmpty,
+    );
+    expect(actionsOf(disabledCard).length, 1);
+
+    // Multi-rule grouped event: Rule 1 custom ON, Rule 2 OFF, Rule 3 default/global ON.
+    const ruleCustomOn = Rule(
+      id: 'r1',
+      name: 'Rule Custom',
+      severity: Severity.critical,
+      teamsAlertDescriptionEnabled: true,
+      teamsAlertDescription: 'Custom alert for {appname}',
+    );
+    const ruleOff = Rule(
+      id: 'r2',
+      name: 'Rule Off',
+      severity: Severity.warning,
+      teamsAlertDescriptionEnabled: false,
+      teamsAlertDescription: 'Should not appear for {appname}',
+    );
+    const ruleDefaultOn = Rule(
+      id: 'r3',
+      name: 'Rule Default',
+      severity: Severity.info,
+      teamsAlertDescriptionEnabled: true,
+    );
+
+    const rowApp2 = BrokerRow(
+      tableIndex: 0,
+      tableTitle: 'Last hour Failed requests',
+      app: 'WaterBrothers',
+      program: 'SaveJobPortal',
+      server: 'WEB3',
+      time: '13:08:54',
+      elapse: 0,
+      status: 'FAIL',
+    );
+    const rowApp3 = BrokerRow(
+      tableIndex: 0,
+      tableTitle: 'Last hour Failed requests',
+      app: 'ClientThree',
+      program: 'SaveJobPortal',
+      server: 'WEB4',
+      time: '13:08:54',
+      elapse: 0,
+      status: 'FAIL',
+    );
+
+    final grouped = AlertEvent.groupByKind([
+      AlertEvent(AlertKind.newFailure, [sample], rule: ruleCustomOn),
+      AlertEvent(AlertKind.newFailure, [rowApp2], rule: ruleOff),
+      AlertEvent(AlertKind.newFailure, [rowApp3], rule: ruleDefaultOn),
+    ]).single;
+
+    final groupedCard = buildTeamsCard(
+      grouped,
+      monitorUrl: 'http://monitor.example/',
+      now: now,
+      descriptionTemplate: 'Global check {appname}',
+    );
+    final groupedTexts = bodyOf(groupedCard)
+        .cast<Map>()
+        .where((b) => b['type'] == 'TextBlock')
+        .map((b) => b['text'])
+        .toList();
+    expect(groupedTexts, contains('Custom alert for ProPest'));
+    expect(groupedTexts, contains('Global check ClientThree'));
+    expect(
+      groupedTexts.any((t) => (t as String).contains('WaterBrothers')),
+      isFalse,
+    );
+    final groupedCopyBody =
+        ((actionsOf(groupedCard)[1]['card'] as Map)['body'] as List).cast<Map>();
+    expect(
+      groupedCopyBody.single['value'],
+      'Custom alert for ProPest\nGlobal check ClientThree',
+    );
+
+    // Grouped event where all rules have description OFF omits description and Copy message button.
+    final allOffGrouped = AlertEvent.groupByKind([
+      AlertEvent(
+        AlertKind.newFailure,
+        [sample],
+        rule: ruleCustomOn.copyWith(teamsAlertDescriptionEnabled: false),
+      ),
+      AlertEvent(AlertKind.newFailure, [rowApp2], rule: ruleOff),
+    ]).single;
+    final allOffCard = buildTeamsCard(
+      allOffGrouped,
+      monitorUrl: 'http://monitor.example/',
+      now: now,
+      descriptionTemplate: 'Global check {appname}',
+    );
+    expect(actionsOf(allOffCard).length, 1);
+    expect(
+      bodyOf(allOffCard).cast<Map>().where((b) =>
+          b['type'] == 'TextBlock' &&
+          ((b['text'] as String).contains('Custom alert') ||
+              (b['text'] as String).contains('Global check') ||
+              (b['text'] as String).contains('Should not appear'))),
+      isEmpty,
+    );
+  });
 }

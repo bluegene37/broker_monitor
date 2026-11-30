@@ -11,6 +11,8 @@ import 'package:broker_monitor/src/models/teams_webhook.dart';
 import 'package:broker_monitor/src/monitor_controller.dart';
 import 'package:broker_monitor/src/notify/desktop_notifier.dart';
 import 'package:broker_monitor/src/notify/teams_notifier.dart';
+// Gene - Nov, 30, 2026: Imported Rule to test per-rule Teams alert descriptions in HomePage copy and MonitorController dispatch.
+import 'package:broker_monitor/src/rules/rule.dart';
 import 'package:broker_monitor/src/rules/rules_store.dart';
 import 'package:broker_monitor/src/settings/settings_store.dart';
 import 'package:broker_monitor/src/ui/client_monitor_view.dart';
@@ -671,6 +673,171 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(copiedText, 'Can anyone check exampleclient if down?');
+  });
+
+  // Gene - Nov, 30, 2026: Verify HomePage Copy alert message uses the matching rule's custom teamsAlertDescription and MonitorController dispatches per-rule description and ON/OFF toggle.
+  testWidgets('HomePage failing row Copy button uses matching rule custom description override', (tester) async {
+    tester.view.physicalSize = const Size(1280, 820);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    String? copiedText;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copiedText = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(() {
+      tester.binding.defaultBinaryMessenger
+          .setMockMethodCallHandler(SystemChannels.platform, null);
+    });
+
+    final controller = MonitorController(
+      store: SettingsStore(),
+      rulesStore: RulesStore(),
+      desktop: TestDesktopNotifier(),
+      teams: RecordingTeamsNotifier(),
+      fetcher: (_, _) async => '''
+<html><body>
+<h3>Last hour Failed requests</h3>
+<table>
+  <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
+  <tbody>
+    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
+  </tbody>
+</table>
+</body></html>
+''',
+    );
+    addTearDown(controller.dispose);
+    await controller.updateRules(const [
+      Rule(
+        id: 'custom-copy',
+        name: 'Custom Rule',
+        teamsAlertDescription: 'Escalate {appname} on {server} ({status})',
+        conditions: [
+          Condition(field: RuleField.table, op: ConditionOp.contains, value: 'failed'),
+          Condition(field: RuleField.status, op: ConditionOp.contains, value: 'fail'),
+        ],
+      ),
+    ]);
+    await controller.pollNow(manual: true);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: HomePage(controller: controller),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final row = controller.failingRows.single;
+    final copyBtn = find.byKey(ValueKey('copy_alert_message_${row.key}'));
+    await tester.ensureVisible(copyBtn);
+    await tester.tap(copyBtn);
+    await tester.pumpAndSettle();
+
+    expect(copiedText, 'Escalate ProPest on WEB3 (FAIL)');
+    expect(
+      find.text('Copied: Escalate ProPest on WEB3 (FAIL)'),
+      findsOneWidget,
+    );
+  });
+
+  test('MonitorController dispatches per-rule custom description and omits description when disabled on a rule', () async {
+    Future<void> runScenario({
+      required List<Rule> rules,
+      required void Function(String encodedPayload) verify,
+    }) async {
+      SharedPreferences.setMockInitialValues({});
+      final recordingTeams = RecordingTeamsNotifier();
+      final controller = MonitorController(
+        store: SettingsStore(),
+        rulesStore: RulesStore(),
+        desktop: TestDesktopNotifier(),
+        teams: recordingTeams,
+        fetcher: (_, _) async => '''
+<html><body>
+<h3>Last hour Failed requests</h3>
+<table>
+  <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
+  <tbody>
+    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
+  </tbody>
+</table>
+</body></html>
+''',
+      );
+      try {
+        await controller.updateSettings(
+          controller.settings.copyWith(
+            teamsEnabled: true,
+            teamsAlertDescription: 'Global {appname}',
+            teamsWebhooks: const [
+              TeamsWebhook(
+                id: 'h1',
+                name: 'Ops',
+                url: 'https://ops.teams/hook',
+                isEnabled: true,
+              ),
+            ],
+          ),
+        );
+        await controller.updateRules(rules);
+        await controller.pollNow(manual: true);
+
+        expect(recordingTeams.sent.length, 1);
+        verify(jsonEncode(recordingTeams.sent.single.$2));
+      } finally {
+        controller.dispose();
+      }
+    }
+
+    // 1) Custom rule description overrides global Settings template.
+    await runScenario(
+      rules: const [
+        Rule(
+          id: 'r-custom',
+          name: 'Custom Rule',
+          teamsAlertDescriptionEnabled: true,
+          teamsAlertDescription: 'Rule-specific check for {appname} on {server}',
+          conditions: [
+            Condition(field: RuleField.status, op: ConditionOp.contains, value: 'fail'),
+          ],
+        ),
+      ],
+      verify: (customJson) {
+        expect(customJson, contains('Rule-specific check for ProPest on WEB3'));
+        expect(customJson, contains('Copy message'));
+        expect(customJson, isNot(contains('Global ProPest')));
+      },
+    );
+
+    // 2) Turning Teams alert description OFF on a rule omits description and Copy message button.
+    await runScenario(
+      rules: const [
+        Rule(
+          id: 'r-off',
+          name: 'Muted Desc Rule',
+          teamsAlertDescriptionEnabled: false,
+          teamsAlertDescription: 'Should stay hidden for {appname}',
+          conditions: [
+            Condition(field: RuleField.status, op: ConditionOp.contains, value: 'fail'),
+          ],
+        ),
+      ],
+      verify: (offJson) {
+        expect(offJson, isNot(contains('Should stay hidden')));
+        expect(offJson, isNot(contains('Global ProPest')));
+        expect(offJson, isNot(contains('Copy message')));
+      },
+    );
   });
 }
 

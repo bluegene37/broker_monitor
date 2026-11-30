@@ -565,9 +565,15 @@ class _SettingsDialogState extends State<SettingsDialog> {
               helperText:
                   'Placeholders: {appname}, {program}, {server} (leave blank to omit)',
               */
+              /*
               // Gene - Nov, 24, 2026: Clarify that alert description template applies to both Broker & URL Monitor alerts and supports {url}.
               helperText:
                   'Placeholders: {appname}, {program}, {server}, {url} (Broker & URL Monitor alerts; leave blank to omit)',
+              */
+              // Gene - Nov, 30, 2026: Clarify Settings description is the global default that rules can override or turn off per rule.
+              helperText:
+                  'Default for Rules & URL Monitor (override or turn off per rule in Rules). Placeholders: {appname}, {program}, {server}, {status}, {elapse}, {url}',
+              helperMaxLines: 2,
               isDense: true,
               suffixIcon: isDefault
                   ? null

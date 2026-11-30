@@ -276,6 +276,7 @@ class Rule {
   static const int defaultClientUrlCheckCount = 5;
   static const int defaultClientUrlCheckIntervalSeconds = 60;
 
+  /*
   const Rule({
     required this.id,
     required this.name,
@@ -315,6 +316,68 @@ class Rule {
 
   /// Seconds between follow-up Client URL checks (default 60).
   final int clientUrlCheckIntervalSeconds;
+  */
+  // Gene - Nov, 30, 2026: Added per-rule teamsAlertDescriptionEnabled toggle and optional teamsAlertDescription template override.
+  const Rule({
+    required this.id,
+    required this.name,
+    this.enabled = true,
+    this.kind = RuleKind.alert,
+    this.conditions = const [],
+    this.severity = Severity.critical,
+    this.desktop = true,
+    this.sound = true,
+    this.teams = true,
+    this.cooldownMinutes,
+    this.checkClientUrlDown = false,
+    this.clientUrlCheckCount = defaultClientUrlCheckCount,
+    this.clientUrlCheckIntervalSeconds = defaultClientUrlCheckIntervalSeconds,
+    this.teamsAlertDescriptionEnabled = true,
+    this.teamsAlertDescription,
+  });
+
+  final String id;
+  final String name;
+  final bool enabled;
+  final RuleKind kind;
+  final List<Condition> conditions;
+  final Severity severity;
+  final bool desktop;
+  final bool sound;
+  final bool teams;
+
+  /// Null means "use the global cooldown".
+  final int? cooldownMinutes;
+
+  /// When true on an alert rule, verifies the matched App's Client URL is down
+  /// before alerting (suppresses alert if the base URL responds OK).
+  final bool checkClientUrlDown;
+
+  /// Number of Client URL checks to perform (1 immediate + follow-ups) when
+  /// [checkClientUrlDown] is enabled (default 5).
+  final int clientUrlCheckCount;
+
+  /// Seconds between follow-up Client URL checks (default 60).
+  final int clientUrlCheckIntervalSeconds;
+
+  /// Whether Teams alert descriptions (and the "Copy message" button) are
+  /// included when this rule fires to Teams.
+  final bool teamsAlertDescriptionEnabled;
+
+  /// Optional per-rule Teams alert description template; null/blank falls back
+  /// to the global template from Settings.
+  final String? teamsAlertDescription;
+
+  /// Resolves the effective Teams alert description template for this rule
+  /// given the global fallback template from Settings.
+  /// Returns empty string when [teamsAlertDescriptionEnabled] is false or both
+  /// the rule template and [globalFallback] are blank.
+  String resolveTeamsAlertDescription(String globalFallback) {
+    if (!teamsAlertDescriptionEnabled) return '';
+    final custom = teamsAlertDescription?.trim() ?? '';
+    if (custom.isNotEmpty) return custom;
+    return globalFallback.trim();
+  }
 
   Duration? get cooldown =>
       cooldownMinutes == null ? null : Duration(minutes: cooldownMinutes!);
@@ -517,6 +580,7 @@ class Rule {
     );
   }
   */
+  /*
   // Gene - Nov, 24, 2026: Added clientUrlCheckCount and clientUrlCheckIntervalSeconds to copyWith, toJson, and fromJson.
   Rule copyWith({
     String? id,
@@ -596,6 +660,102 @@ class Rule {
       clientUrlCheckIntervalSeconds:
           json['clientUrlCheckIntervalSeconds'] as int? ??
               defaultClientUrlCheckIntervalSeconds,
+    );
+  }
+  */
+  // Gene - Nov, 30, 2026: Persist and copy per-rule teamsAlertDescriptionEnabled and teamsAlertDescription (normalizing blank strings to null).
+  Rule copyWith({
+    String? id,
+    String? name,
+    bool? enabled,
+    RuleKind? kind,
+    List<Condition>? conditions,
+    Severity? severity,
+    bool? desktop,
+    bool? sound,
+    bool? teams,
+    int? Function()? cooldownMinutes,
+    bool? checkClientUrlDown,
+    int? clientUrlCheckCount,
+    int? clientUrlCheckIntervalSeconds,
+    bool? teamsAlertDescriptionEnabled,
+    String? Function()? teamsAlertDescription,
+  }) {
+    return Rule(
+      id: id ?? this.id,
+      name: name ?? this.name,
+      enabled: enabled ?? this.enabled,
+      kind: kind ?? this.kind,
+      conditions: conditions ?? this.conditions,
+      severity: severity ?? this.severity,
+      desktop: desktop ?? this.desktop,
+      sound: sound ?? this.sound,
+      teams: teams ?? this.teams,
+      cooldownMinutes: cooldownMinutes == null ? this.cooldownMinutes : cooldownMinutes(),
+      checkClientUrlDown: checkClientUrlDown ?? this.checkClientUrlDown,
+      clientUrlCheckCount: clientUrlCheckCount ?? this.clientUrlCheckCount,
+      clientUrlCheckIntervalSeconds:
+          clientUrlCheckIntervalSeconds ?? this.clientUrlCheckIntervalSeconds,
+      teamsAlertDescriptionEnabled:
+          teamsAlertDescriptionEnabled ?? this.teamsAlertDescriptionEnabled,
+      teamsAlertDescription: teamsAlertDescription == null
+          ? this.teamsAlertDescription
+          : teamsAlertDescription(),
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+        'id': id,
+        'name': name,
+        'enabled': enabled,
+        'kind': kind.name,
+        'conditions': [for (final c in conditions) c.toJson()],
+        'severity': severity.name,
+        'desktop': desktop,
+        'sound': sound,
+        'teams': teams,
+        'cooldownMinutes': cooldownMinutes,
+        'checkClientUrlDown': checkClientUrlDown,
+        'clientUrlCheckCount': clientUrlCheckCount,
+        'clientUrlCheckIntervalSeconds': clientUrlCheckIntervalSeconds,
+        'teamsAlertDescriptionEnabled': teamsAlertDescriptionEnabled,
+        'teamsAlertDescription': teamsAlertDescription,
+      };
+
+  /// Throws [FormatException] on missing id or unknown enum names.
+  static Rule fromJson(Map<String, Object?> json) {
+    final id = json['id'];
+    if (id is! String || id.isEmpty) throw const FormatException('rule has no id');
+    final rawConditions = json['conditions'];
+    final conditions = <Condition>[];
+    if (rawConditions is List) {
+      for (final c in rawConditions) {
+        if (c is! Map) throw const FormatException('condition is not an object');
+        conditions.add(Condition.fromJson(c.cast<String, Object?>()));
+      }
+    }
+    final rawDesc = (json['teamsAlertDescription'] as String?)?.trim();
+    return Rule(
+      id: id,
+      name: json['name'] as String? ?? '',
+      enabled: json['enabled'] as bool? ?? true,
+      kind: _enumByName(RuleKind.values, json['kind'] ?? 'alert', 'kind'),
+      conditions: conditions,
+      severity: _enumByName(Severity.values, json['severity'] ?? 'critical', 'severity'),
+      desktop: json['desktop'] as bool? ?? true,
+      sound: json['sound'] as bool? ?? true,
+      teams: json['teams'] as bool? ?? true,
+      cooldownMinutes: json['cooldownMinutes'] as int?,
+      checkClientUrlDown: json['checkClientUrlDown'] as bool? ?? false,
+      clientUrlCheckCount:
+          json['clientUrlCheckCount'] as int? ?? defaultClientUrlCheckCount,
+      clientUrlCheckIntervalSeconds:
+          json['clientUrlCheckIntervalSeconds'] as int? ??
+              defaultClientUrlCheckIntervalSeconds,
+      teamsAlertDescriptionEnabled:
+          json['teamsAlertDescriptionEnabled'] as bool? ?? true,
+      teamsAlertDescription:
+          (rawDesc == null || rawDesc.isEmpty) ? null : rawDesc,
     );
   }
 }

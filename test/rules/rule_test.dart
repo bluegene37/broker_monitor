@@ -377,5 +377,58 @@ void main() {
       expect(fromLegacy.clientUrlCheckCount, 5);
       expect(fromLegacy.clientUrlCheckIntervalSeconds, 60);
     });
+
+    // Gene - Nov, 30, 2026: Verify per-rule teamsAlertDescriptionEnabled and teamsAlertDescription defaults, resolution, copyWith, and JSON round-trip.
+    test('per-rule Teams alert description defaults, resolves, toggles, clears, and round-trips JSON', () {
+      expect(rule.teamsAlertDescriptionEnabled, isTrue);
+      expect(rule.teamsAlertDescription, isNull);
+      expect(
+        rule.resolveTeamsAlertDescription('Global {appname}'),
+        'Global {appname}',
+      );
+      expect(rule.resolveTeamsAlertDescription('   '), '');
+
+      final custom = rule.copyWith(
+        teamsAlertDescription: () => 'Check {appname} ({elapse}s)',
+      );
+      expect(custom.teamsAlertDescription, 'Check {appname} ({elapse}s)');
+      expect(
+        custom.resolveTeamsAlertDescription('Global {appname}'),
+        'Check {appname} ({elapse}s)',
+      );
+      expect(
+        custom.resolveTeamsAlertDescription('   '),
+        'Check {appname} ({elapse}s)',
+      );
+
+      final disabled = custom.copyWith(teamsAlertDescriptionEnabled: false);
+      expect(disabled.teamsAlertDescriptionEnabled, isFalse);
+      expect(disabled.teamsAlertDescription, 'Check {appname} ({elapse}s)');
+      expect(disabled.resolveTeamsAlertDescription('Global {appname}'), '');
+
+      final cleared = custom.copyWith(teamsAlertDescription: () => null);
+      expect(cleared.teamsAlertDescription, isNull);
+      expect(
+        cleared.resolveTeamsAlertDescription('Global {appname}'),
+        'Global {appname}',
+      );
+
+      final roundTrip = Rule.fromJson(
+        jsonDecode(jsonEncode(disabled.toJson())) as Map<String, Object?>,
+      );
+      expect(roundTrip.teamsAlertDescriptionEnabled, isFalse);
+      expect(roundTrip.teamsAlertDescription, 'Check {appname} ({elapse}s)');
+
+      final blankJson = Map<String, Object?>.from(rule.toJson())
+        ..['teamsAlertDescription'] = '   ';
+      expect(Rule.fromJson(blankJson).teamsAlertDescription, isNull);
+
+      final legacyJson = Map<String, Object?>.from(rule.toJson())
+        ..remove('teamsAlertDescriptionEnabled')
+        ..remove('teamsAlertDescription');
+      final fromLegacy = Rule.fromJson(legacyJson);
+      expect(fromLegacy.teamsAlertDescriptionEnabled, isTrue);
+      expect(fromLegacy.teamsAlertDescription, isNull);
+    });
   });
 }

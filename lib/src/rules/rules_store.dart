@@ -263,12 +263,24 @@ class RulesStore {
     if (legacyIndex < 0) return null;
 
     final legacy = rules[legacyIndex];
+    /*
     final upgradedCritical = defaultRule(0).copyWith(
       enabled: legacy.enabled,
       desktop: legacy.desktop,
       sound: legacy.sound,
       teams: legacy.teams,
       cooldownMinutes: () => legacy.cooldownMinutes,
+    );
+    */
+    // Gene - Nov, 30, 2026: Preserve per-rule Teams alert description settings when upgrading legacy default rules.
+    final upgradedCritical = defaultRule(0).copyWith(
+      enabled: legacy.enabled,
+      desktop: legacy.desktop,
+      sound: legacy.sound,
+      teams: legacy.teams,
+      cooldownMinutes: () => legacy.cooldownMinutes,
+      teamsAlertDescriptionEnabled: legacy.teamsAlertDescriptionEnabled,
+      teamsAlertDescription: () => legacy.teamsAlertDescription,
     );
     /*
     return [

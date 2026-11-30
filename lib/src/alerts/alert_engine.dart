@@ -166,6 +166,7 @@ class AlertEvent {
   final Map<String, String> ruleNameByAppKey;
   */
   // Gene - Nov, 24, 2026: Added optional clientUrlStatusByAppKey and copyWith so URL-gated rules include base URL verification status in notifications.
+  /*
   const AlertEvent(
     this.kind,
     this.rows, {
@@ -196,6 +197,44 @@ class AlertEvent {
         detail: detail,
         groupedRules: groupedRules,
         ruleNameByAppKey: ruleNameByAppKey,
+        clientUrlStatusByAppKey:
+            clientUrlStatusByAppKey ?? this.clientUrlStatusByAppKey,
+      );
+  */
+  // Gene - Nov, 30, 2026: Added ruleByAppKey map on AlertEvent so multi-rule grouped notifications preserve per-App rule configuration.
+  const AlertEvent(
+    this.kind,
+    this.rows, {
+    this.rule,
+    this.detail = '',
+    this.groupedRules = const [],
+    this.ruleNameByAppKey = const {},
+    this.ruleByAppKey = const {},
+    this.clientUrlStatusByAppKey = const {},
+  });
+
+  final AlertKind kind;
+  final List<BrokerRow> rows;
+
+  /// Null for unreachable / reachable, which are not rule-driven.
+  final Rule? rule;
+  final String detail;
+  final List<Rule> groupedRules;
+  final Map<String, String> ruleNameByAppKey;
+  final Map<String, Rule> ruleByAppKey;
+  final Map<String, String> clientUrlStatusByAppKey;
+
+  AlertEvent copyWith({
+    Map<String, String>? clientUrlStatusByAppKey,
+  }) =>
+      AlertEvent(
+        kind,
+        rows,
+        rule: rule,
+        detail: detail,
+        groupedRules: groupedRules,
+        ruleNameByAppKey: ruleNameByAppKey,
+        ruleByAppKey: ruleByAppKey,
         clientUrlStatusByAppKey:
             clientUrlStatusByAppKey ?? this.clientUrlStatusByAppKey,
       );
@@ -299,6 +338,7 @@ class AlertEvent {
         ),
       );
       */
+      /*
       // Gene - Nov, 24, 2026: Preserve merged clientUrlStatusByAppKey on combined AlertEvents.
       out.add(
         AlertEvent(
@@ -313,6 +353,30 @@ class AlertEvent {
                   for (final entry in bestRuleByAppKey.entries)
                     entry.key: entry.value.name,
                 })
+              : const {},
+          clientUrlStatusByAppKey: mergedClientUrlStatus.isEmpty
+              ? const {}
+              : Map.unmodifiable(mergedClientUrlStatus),
+        ),
+      );
+      */
+      // Gene - Nov, 30, 2026: Preserve per-App Rule instances in ruleByAppKey alongside ruleNameByAppKey on combined AlertEvents.
+      out.add(
+        AlertEvent(
+          event.kind,
+          List.unmodifiable(combinedRows),
+          rule: primaryRule,
+          detail: details.join('; '),
+          groupedRules:
+              hasMultipleRules ? List.unmodifiable(distinctRules) : const [],
+          ruleNameByAppKey: hasMultipleRules
+              ? Map.unmodifiable({
+                  for (final entry in bestRuleByAppKey.entries)
+                    entry.key: entry.value.name,
+                })
+              : const {},
+          ruleByAppKey: hasMultipleRules
+              ? Map.unmodifiable(bestRuleByAppKey)
               : const {},
           clientUrlStatusByAppKey: mergedClientUrlStatus.isEmpty
               ? const {}

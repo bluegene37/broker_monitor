@@ -420,4 +420,188 @@ void main() {
     expect(find.textContaining('AND Client URL is down (5x every 1m)'), findsOneWidget);
     expect(find.byIcon(Icons.language_outlined), findsOneWidget);
   });
+
+  // Gene - Nov, 30, 2026: Verify RuleEditorDialog per-rule Teams alert description editing, preview, global fallback/reset, ON/OFF toggle, and RulesPage icons.
+  testWidgets('RuleEditorDialog edits, previews, resets, and toggles Teams alert description per rule', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final controller = MonitorController(
+      store: SettingsStore(),
+      rulesStore: RulesStore(),
+      desktop: _TestDesktopNotifier(),
+      teams: _TestTeamsNotifier(),
+      fetcher: (_, _) async => _sampleHtml,
+    );
+    addTearDown(controller.dispose);
+    await controller.pollNow(manual: true);
+
+    const rule = Rule(
+      id: 'r-teams-desc',
+      name: 'Failed broker',
+      conditions: [
+        Condition(field: RuleField.table, op: ConditionOp.contains, value: 'failed'),
+        Condition(field: RuleField.status, op: ConditionOp.contains, value: 'fail'),
+      ],
+    );
+
+    Rule? saved;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                saved = await showDialog<Rule>(
+                  context: context,
+                  builder: (_) => RuleEditorDialog(rule: rule, controller: controller),
+                );
+              },
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    final toggleFinder =
+        find.byKey(const ValueKey('rule_teams_alert_description_toggle'));
+    final fieldFinder =
+        find.byKey(const ValueKey('rule_teams_alert_description_field'));
+    final previewFinder =
+        find.byKey(const ValueKey('rule_teams_alert_description_preview'));
+
+    await tester.ensureVisible(toggleFinder);
+    expect(toggleFinder, findsOneWidget);
+    expect(tester.widget<SwitchListTile>(toggleFinder).value, isTrue);
+    expect(fieldFinder, findsOneWidget);
+    expect(
+      tester.widget<Text>(previewFinder).data,
+      'Preview (global default): Can anyone check WaterBrothers if down?',
+    );
+
+    // Load global default into field to customize, verify live preview, then reset back to global default.
+    final loadDefaultBtn = find.byKey(
+      const ValueKey('rule_copy_default_teams_alert_description_button'),
+    );
+    await tester.ensureVisible(loadDefaultBtn);
+    await tester.tap(loadDefaultBtn);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(fieldFinder).controller?.text,
+      'Can anyone check {appname} if down?',
+    );
+
+    await tester.ensureVisible(fieldFinder);
+    await tester.enterText(
+      fieldFinder,
+      'Stuck on {appname} ({server}, {elapse}s)',
+    );
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Text>(previewFinder).data,
+      'Preview: Stuck on WaterBrothers (myfloweb19, 10s)',
+    );
+
+    final resetBtn = find.byKey(
+      const ValueKey('rule_reset_teams_alert_description_button'),
+    );
+    await tester.ensureVisible(resetBtn);
+    await tester.tap(resetBtn);
+    await tester.pumpAndSettle();
+    expect(tester.widget<TextField>(fieldFinder).controller?.text, isEmpty);
+    expect(
+      tester.widget<Text>(previewFinder).data,
+      'Preview (global default): Can anyone check WaterBrothers if down?',
+    );
+
+    // Set a custom template, toggle OFF (hiding field), toggle ON (preserving custom text), then toggle OFF and Save.
+    await tester.ensureVisible(fieldFinder);
+    await tester.enterText(fieldFinder, 'Please inspect {appname}');
+    await tester.pumpAndSettle();
+
+    await tester.ensureVisible(toggleFinder);
+    await tester.tap(toggleFinder);
+    await tester.pumpAndSettle();
+    expect(fieldFinder, findsNothing);
+
+    await tester.tap(toggleFinder);
+    await tester.pumpAndSettle();
+    expect(fieldFinder, findsOneWidget);
+    expect(
+      tester.widget<TextField>(fieldFinder).controller?.text,
+      'Please inspect {appname}',
+    );
+
+    await tester.ensureVisible(toggleFinder);
+    await tester.tap(toggleFinder);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+    await tester.pumpAndSettle();
+
+    expect(saved, isNotNull);
+    expect(saved!.teamsAlertDescriptionEnabled, isFalse);
+    expect(saved!.teamsAlertDescription, 'Please inspect {appname}');
+  });
+
+  testWidgets('RulesPage displays custom description and description-off icons only when configured', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    final controller = MonitorController(
+      store: SettingsStore(),
+      rulesStore: RulesStore(),
+      desktop: _TestDesktopNotifier(),
+      teams: _TestTeamsNotifier(),
+      fetcher: (_, _) async => _sampleHtml,
+    );
+    addTearDown(controller.dispose);
+
+    await controller.updateRules(const [
+      Rule(
+        id: 'r-default',
+        name: 'Default desc',
+        conditions: [
+          Condition(field: RuleField.status, op: ConditionOp.contains, value: 'fail'),
+        ],
+      ),
+      Rule(
+        id: 'r-custom',
+        name: 'Custom desc',
+        teamsAlertDescription: 'Check {appname} now',
+        conditions: [
+          Condition(field: RuleField.status, op: ConditionOp.contains, value: 'fail'),
+        ],
+      ),
+      Rule(
+        id: 'r-off',
+        name: 'Desc off',
+        teamsAlertDescriptionEnabled: false,
+        conditions: [
+          Condition(field: RuleField.status, op: ConditionOp.contains, value: 'fail'),
+        ],
+      ),
+    ]);
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RulesPage(controller: controller),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byIcon(Icons.chat_outlined), findsOneWidget);
+    expect(find.byIcon(Icons.speaker_notes_off_outlined), findsOneWidget);
+  });
 }

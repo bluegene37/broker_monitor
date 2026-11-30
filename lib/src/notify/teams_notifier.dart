@@ -9,6 +9,7 @@ import '../models/settings.dart';
 import '../rules/rule.dart';
 import 'desktop_notifier.dart';
 
+/*
 // Gene - Nov, 19, 2026: Expand copy-paste description placeholders ({appname}, {app}, {program}, {server}, {status}) for a failing broker row.
 String formatTeamsAlertDescription(String template, BrokerRow row) {
   final trimmed = template.trim();
@@ -21,6 +22,41 @@ String formatTeamsAlertDescription(String template, BrokerRow row) {
       .replaceAll(RegExp(r'\{program\}', caseSensitive: false), row.program.trim())
       .replaceAll(RegExp(r'\{server\}', caseSensitive: false), row.server.trim())
       .replaceAll(RegExp(r'\{status\}', caseSensitive: false), row.status.trim());
+}
+*/
+// Gene - Nov, 30, 2026: Support {elapse} and {table} placeholders alongside {appname}, {app}, {program}, {server}, {status} in Teams alert descriptions.
+String formatTeamsAlertDescription(String template, BrokerRow row) {
+  final trimmed = template.trim();
+  if (trimmed.isEmpty) return '';
+  final appName = row.app.trim().isNotEmpty
+      ? row.app.trim()
+      : (row.program.trim().isNotEmpty ? row.program.trim() : 'broker');
+  return trimmed
+      .replaceAll(RegExp(r'\{appname\}|\{app\}', caseSensitive: false), appName)
+      .replaceAll(RegExp(r'\{program\}', caseSensitive: false), row.program.trim())
+      .replaceAll(RegExp(r'\{server\}', caseSensitive: false), row.server.trim())
+      .replaceAll(RegExp(r'\{status\}', caseSensitive: false), row.status.trim())
+      .replaceAll(
+        RegExp(r'\{elapse\}', caseSensitive: false),
+        row.elapse != null ? '${row.elapse}' : '?',
+      )
+      .replaceAll(
+        RegExp(r'\{table\}', caseSensitive: false),
+        row.tableTitle.trim(),
+      );
+}
+
+// Gene - Nov, 30, 2026: Resolve the winning Rule for a given App key across grouped or single-rule AlertEvents.
+Rule? _ruleForApp(AlertEvent event, String appKey) {
+  final byApp = event.ruleByAppKey[appKey];
+  if (byApp != null) return byApp;
+  final ruleName = event.ruleNameByAppKey[appKey];
+  if (ruleName != null && ruleName.isNotEmpty) {
+    for (final r in event.groupedRules) {
+      if (r.name == ruleName) return r;
+    }
+  }
+  return event.rule;
 }
 
 // Gene - Nov, 24, 2026: Shared Adaptive Card Action.ShowCard expanding a pre-filled selectable text box so Teams users can copy alert descriptions to paste into other groups/emails.
@@ -205,6 +241,7 @@ Map<String, Object?> buildTeamsCard(
     ],
   };
   */
+  /*
   // Gene - Nov, 24, 2026: Append a "Copy message" Action.ShowCard button on failure cards so Teams users can select and copy the alert description for other groups/emails.
   final isFailure =
       event.kind == AlertKind.newFailure || event.kind == AlertKind.stillFailing;
@@ -213,6 +250,27 @@ Map<String, Object?> buildTeamsCard(
       for (final group in groups)
         formatTeamsAlertDescription(descriptionTemplate, group.summaryRow),
   }..removeWhere((m) => m.isEmpty);
+  */
+  // Gene - Nov, 30, 2026: Resolve Teams alert description per App's matching Rule (honoring per-rule on/off toggle and custom template with global fallback).
+  final isFailure =
+      event.kind == AlertKind.newFailure || event.kind == AlertKind.stillFailing;
+  final copyMessages = <String>{};
+  if (isFailure && groups.isNotEmpty) {
+    for (final group in groups) {
+      final effectiveRule = _ruleForApp(event, group.key);
+      final effectiveTemplate = effectiveRule != null
+          ? effectiveRule.resolveTeamsAlertDescription(descriptionTemplate)
+          : descriptionTemplate.trim();
+      if (effectiveTemplate.isEmpty) continue;
+      final formatted = formatTeamsAlertDescription(
+        effectiveTemplate,
+        group.summaryRow,
+      );
+      if (formatted.isNotEmpty) {
+        copyMessages.add(formatted);
+      }
+    }
+  }
 
   if (copyMessages.isNotEmpty) {
     var first = true;
