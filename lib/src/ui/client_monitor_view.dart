@@ -113,7 +113,11 @@ class _SummaryBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = controller;
+    /*
     final scheme = Theme.of(context).colorScheme;
+    */
+    // Gene - Nov, 30, 2026: Unified _SummaryBar status badges onto NeumorphicPalette battery colors.
+    final np = NeumorphicPalette.of(context);
 
     String lastCheckedStr = 'Never';
     if (c.lastChecked != null) {
@@ -149,6 +153,7 @@ class _SummaryBar extends StatelessWidget {
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
+                /*
                 StatusBadge(
                   label: '${c.endpoints.length} Endpoints',
                   color: scheme.primary,
@@ -181,6 +186,42 @@ class _SummaryBar extends StatelessWidget {
                   StatusBadge(
                     label: 'Schedule Paused',
                     color: Colors.amber.shade800,
+                    icon: Icons.schedule_outlined,
+                  ),
+                */
+                // Gene - Nov, 30, 2026: Mapped _SummaryBar status badges to unified battery-health palette.
+                StatusBadge(
+                  label: '${c.endpoints.length} Endpoints',
+                  color: np.accentTeal,
+                  icon: Icons.language,
+                ),
+                StatusBadge(
+                  label: '${c.upCount} Up',
+                  color: np.accentEmerald,
+                  icon: Icons.check_circle,
+                ),
+                if (c.downCount > 0)
+                  StatusBadge(
+                    label: '${c.downCount} Down',
+                    color: np.accentRose,
+                    icon: Icons.error,
+                  ),
+                if (c.pausedCount > 0)
+                  StatusBadge(
+                    label: '${c.pausedCount} Paused',
+                    color: NeumorphicPalette.batterySlate,
+                    icon: Icons.pause_circle_outline,
+                  ),
+                if (!c.internetConnected)
+                  StatusBadge(
+                    label: 'No Internet (Alerts Paused)',
+                    color: np.accentAmber,
+                    icon: Icons.wifi_off,
+                  ),
+                if (c.isOutsideSchedule)
+                  StatusBadge(
+                    label: 'Schedule Paused',
+                    color: np.accentAmber,
                     icon: Icons.schedule_outlined,
                   ),
                 SkeuoLcdDisplay(
@@ -247,6 +288,8 @@ class _FailingClientsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    // Gene - Nov, 30, 2026: Use NeumorphicPalette battery hues inside _FailingClientsSection.
+    final np = NeumorphicPalette.of(context);
 
     return SkeuoPanel(
       isAlert: true,
@@ -257,6 +300,7 @@ class _FailingClientsSection extends StatelessWidget {
         children: [
           Row(
             children: [
+              /*
               const SkeuoLed(color: Color(0xFFEF4444), size: 12),
               const SizedBox(width: 10),
               Expanded(
@@ -264,6 +308,18 @@ class _FailingClientsSection extends StatelessWidget {
                   '${failing.length} Failing Client(s) - Attention Needed',
                   style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         color: scheme.error,
+                        fontWeight: FontWeight.w800,
+                      ),
+                ),
+              ),
+              */
+              SkeuoLed(color: np.accentRose, size: 12),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  '${failing.length} Failing Client(s) - Attention Needed',
+                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        color: np.accentRose,
                         fontWeight: FontWeight.w800,
                       ),
                 ),
@@ -302,7 +358,7 @@ class _FailingClientsSection extends StatelessWidget {
   ) {
     final muted = controller.isEndpointAcknowledged(item.url);
     final isRetesting = controller.checkingUrls.contains(item.url);
-
+    /*
     return SkeuoPanel(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
       borderRadius: 9,
@@ -335,6 +391,46 @@ class _FailingClientsSection extends StatelessWidget {
                       const StatusBadge(
                         label: 'MUTED',
                         color: Colors.grey,
+                        isPill: false,
+                      ),
+                  ],
+                ),
+    */
+    // Gene - Nov, 30, 2026: Reduced nested row card depth to 2.5 to prevent shadow clipping and unified battery colors.
+    final np = NeumorphicPalette.of(context);
+    return SkeuoPanel(
+      depth: 2.5,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      borderRadius: 12,
+      child: Row(
+        children: [
+          SkeuoLed(color: np.accentRose, size: 10),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 4,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    Text(
+                      item.subdomain,
+                      style: const TextStyle(
+                        fontWeight: FontWeight.w800,
+                        fontSize: 14.5,
+                      ),
+                    ),
+                    StatusBadge(
+                      label: item.error ?? 'DOWN',
+                      color: np.accentRose,
+                      isPill: false,
+                    ),
+                    if (muted)
+                      const StatusBadge(
+                        label: 'MUTED',
+                        color: NeumorphicPalette.batterySlate,
                         isPill: false,
                       ),
                   ],
@@ -510,6 +606,8 @@ class _AllClientsSectionState extends State<_AllClientsSection> {
   Widget build(BuildContext context) {
     final c = widget.controller;
     final scheme = Theme.of(context).colorScheme;
+    // Gene - Nov, 30, 2026: Unified _AllClientsSection filter pill LEDs onto NeumorphicPalette battery colors.
+    final np = NeumorphicPalette.of(context);
 
     if (c.endpoints.isEmpty) {
       return SkeuoPanel(
@@ -636,6 +734,7 @@ class _AllClientsSectionState extends State<_AllClientsSection> {
             spacing: 8,
             runSpacing: 8,
             children: [
+              /*
               SkeuoFilterPill(
                 label: 'All',
                 count: c.endpoints.length,
@@ -662,6 +761,36 @@ class _AllClientsSectionState extends State<_AllClientsSection> {
                 count: c.pausedCount,
                 selected: _statusFilter == ClientStatusFilter.paused,
                 ledColor: const Color(0xFF64748B),
+                onTap: () => setState(() => _statusFilter = ClientStatusFilter.paused),
+              ),
+              */
+              // Gene - Nov, 30, 2026: Mapped endpoint filter pill LEDs to unified battery-health colors.
+              SkeuoFilterPill(
+                label: 'All',
+                count: c.endpoints.length,
+                selected: _statusFilter == ClientStatusFilter.all,
+                ledColor: np.accentTeal,
+                onTap: () => setState(() => _statusFilter = ClientStatusFilter.all),
+              ),
+              SkeuoFilterPill(
+                label: 'Up',
+                count: c.upCount,
+                selected: _statusFilter == ClientStatusFilter.up,
+                ledColor: np.accentEmerald,
+                onTap: () => setState(() => _statusFilter = ClientStatusFilter.up),
+              ),
+              SkeuoFilterPill(
+                label: 'Down',
+                count: c.downCount,
+                selected: _statusFilter == ClientStatusFilter.down,
+                ledColor: np.accentRose,
+                onTap: () => setState(() => _statusFilter = ClientStatusFilter.down),
+              ),
+              SkeuoFilterPill(
+                label: 'Paused',
+                count: c.pausedCount,
+                selected: _statusFilter == ClientStatusFilter.paused,
+                ledColor: NeumorphicPalette.batterySlate,
                 onTap: () => setState(() => _statusFilter = ClientStatusFilter.paused),
               ),
             ],
@@ -725,10 +854,18 @@ class _AllClientsSectionState extends State<_AllClientsSection> {
                     child: Scrollbar(
                       controller: _endpointScrollCtrl,
                       thumbVisibility: visibleEndpoints.length > 5,
+                      /*
                       child: ListView.separated(
                         controller: _endpointScrollCtrl,
                         shrinkWrap: true,
                         padding: const EdgeInsets.only(right: 6),
+                        itemCount: visibleEndpoints.length,
+                      */
+                      // Gene - Nov, 30, 2026: Added inset padding around inner endpoint cards so soft shadows do not clip against the well edges.
+                      child: ListView.separated(
+                        controller: _endpointScrollCtrl,
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.fromLTRB(4, 4, 10, 4),
                         itemCount: visibleEndpoints.length,
                         separatorBuilder: (_, _) => const SizedBox(height: 6),
                         itemBuilder: (ctx, index) => _buildEndpointRow(
@@ -759,6 +896,7 @@ class _AllClientsSectionState extends State<_AllClientsSection> {
     final isDown = endpoint.isEnabled && result != null && !result.isUp;
     final isMuted = c.isEndpointAcknowledged(endpoint.url);
 
+    /*
     final (Widget statusBadge, Color ledColor) = !endpoint.isEnabled
         ? (
             const StatusBadge(
@@ -798,6 +936,50 @@ class _AllClientsSectionState extends State<_AllClientsSection> {
     return SkeuoPanel(
       isAlert: isDown && !isMuted,
       borderRadius: 9,
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    */
+    // Gene - Nov, 30, 2026: Unified endpoint status badges onto battery colors and reduced inner row card depth to 2.5 to prevent shadow clipping.
+    final np = NeumorphicPalette.of(context);
+    final (Widget statusBadge, Color ledColor) = !endpoint.isEnabled
+        ? (
+            const StatusBadge(
+              label: 'PAUSED',
+              color: NeumorphicPalette.batterySlate,
+              icon: Icons.pause_circle_outline,
+            ),
+            NeumorphicPalette.batterySlate,
+          )
+        : result == null
+            ? (
+                StatusBadge(
+                  label: 'PENDING',
+                  color: np.accentTeal,
+                  icon: Icons.schedule,
+                ),
+                np.accentTeal,
+              )
+            : result.isUp
+                ? (
+                    StatusBadge(
+                      label: 'UP ${result.statusCode ?? 200} (${result.latencyMs}ms)',
+                      color: np.accentEmerald,
+                      icon: Icons.check_circle_outline,
+                    ),
+                    np.accentEmerald,
+                  )
+                : (
+                    StatusBadge(
+                      label: result.error ?? 'DOWN',
+                      color: np.accentRose,
+                      icon: Icons.error_outline,
+                    ),
+                    np.accentRose,
+                  );
+
+    return SkeuoPanel(
+      depth: 2.5,
+      isAlert: isDown && !isMuted,
+      borderRadius: 12,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       child: Row(
         children: [

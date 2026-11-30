@@ -179,10 +179,33 @@ class _SettingsDialogState extends State<SettingsDialog> {
 
   @override
   Widget build(BuildContext context) {
+    /*
     return AlertDialog(
       title: const Text('Settings'),
       content: SizedBox(
         width: 520,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+    */
+    // Gene - Nov, 30, 2026: Added carved Neumorphic Settings dialog header and widened dialog to 560px for grouped NeumorphicPanel sections.
+    final np = NeumorphicPalette.of(context);
+    return AlertDialog(
+      title: Row(
+        children: [
+          _carvedHeaderIcon(np, Icons.settings_outlined, np.accentTeal),
+          const SizedBox(width: 10),
+          const Expanded(child: Text('Settings')),
+          NeumorphicLed(
+            color: _teams ? np.accentEmerald : NeumorphicPalette.batterySlate,
+            size: 9,
+            glow: _teams,
+          ),
+        ],
+      ),
+      content: SizedBox(
+        width: 560,
         child: SingleChildScrollView(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
@@ -198,6 +221,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                 onChanged: (v) => setState(() => _brokerCheck = v),
               ),
               */
+              /*
               // Gene - Nov, 12, 2026: Highlighted Broker Tables module switch inside a skeuomorphic panel explaining that turning it off hides the Broker Tables tab and shows Client URLs directly.
               SkeuoPanel(
                 padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
@@ -215,175 +239,465 @@ class _SettingsDialogState extends State<SettingsDialog> {
                 ),
               ),
               const SizedBox(height: 8),
+              */
+              // Gene - Nov, 30, 2026: Grouped Broker Monitoring & URLs inside a NeumorphicPanel card.
+              NeumorphicPanel(
+                depth: 3.0,
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _sectionHeading(
+                      context,
+                      np,
+                      Icons.dns_outlined,
+                      'Broker Monitoring & URLs',
+                      _brokerCheck
+                          ? np.accentEmerald
+                          : NeumorphicPalette.batterySlate,
+                      glow: _brokerCheck,
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: const Text(
+                        'Enable broker table checking',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: const Text(
+                        'When turned off, the Broker Tables tab is hidden and Client URLs becomes the standalone view.',
+                      ),
+                      value: _brokerCheck,
+                      onChanged: (v) => setState(() => _brokerCheck = v),
+                    ),
+                    const SizedBox(height: 8),
               /*
               _field(_url, 'Monitor URL'),
               */
               // Gene - Nov, 13, 2026: Renamed Monitor URL to Broker URL with inline HTTP/HTTPS validation and one-click reset to the default broker URL.
-              _buildBrokerUrlField(),
-              // Gene - Nov, 20, 2026: Added secondary Broker URL (VPN Off) field for automatic dual-URL failover.
-              _buildSecondaryBrokerUrlField(),
-              const Text(
-                'What counts as a failure is defined under Rules (list icon in the toolbar).',
-                style: TextStyle(fontSize: 12),
-              ),
-              const SizedBox(height: 12),
-              Row(children: [
-                Expanded(child: _field(_interval, 'Poll every (seconds)')),
-                const SizedBox(width: 12),
-                Expanded(child: _field(_timeout, 'Request timeout (seconds)')),
-              ]),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Repeat alerts for ongoing failures'),
-                subtitle: const Text(
-                  'Off: a failure alerts once and stays quiet until it recovers and fails again.',
-                ),
-                value: _repeatOngoing,
-                onChanged: (v) => setState(() => _repeatOngoing = v),
-              ),
-              if (_repeatOngoing)
-                _field(_cooldown, 'Repeat after (minutes, unless a rule overrides)'),
-              const Divider(height: 24),
-              _heading('Run Schedule'),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Run on schedule only'),
-                subtitle: const Text(
-                  'When enabled, automated checks will only run during the configured days and hours window.',
-                ),
-                value: _scheduleEnabled,
-                onChanged: (v) => setState(() => _scheduleEnabled = v),
-              ),
-              if (_scheduleEnabled) ...[
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    Text(
-                      'Active days:',
-                      style: Theme.of(context)
-                          .textTheme
-                          .bodySmall
-                          ?.copyWith(fontWeight: FontWeight.w600),
+                    /*
+                    _buildBrokerUrlField(),
+                    _buildSecondaryBrokerUrlField(),
+                    const Text(
+                      'What counts as a failure is defined under Rules (list icon in the toolbar).',
+                      style: TextStyle(fontSize: 12),
                     ),
-                    const Spacer(),
-                    TextButton(
-                      style: TextButton.styleFrom(
-                          visualDensity: VisualDensity.compact),
-                      onPressed: () =>
-                          setState(() => _scheduleDays = {1, 2, 3, 4, 5}),
-                      child: const Text('Weekdays'),
+                    const SizedBox(height: 12),
+                    Row(children: [
+                      Expanded(child: _field(_interval, 'Poll every (seconds)')),
+                      const SizedBox(width: 12),
+                      Expanded(child: _field(_timeout, 'Request timeout (seconds)')),
+                    ]),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Repeat alerts for ongoing failures'),
+                      subtitle: const Text(
+                        'Off: a failure alerts once and stays quiet until it recovers and fails again.',
+                      ),
+                      value: _repeatOngoing,
+                      onChanged: (v) => setState(() => _repeatOngoing = v),
                     ),
-                    TextButton(
-                      style: TextButton.styleFrom(
-                          visualDensity: VisualDensity.compact),
-                      onPressed: () =>
-                          setState(() => _scheduleDays = {1, 2, 3, 4, 5, 6, 7}),
-                      child: const Text('All days'),
+                    if (_repeatOngoing)
+                      _field(_cooldown, 'Repeat after (minutes, unless a rule overrides)'),
+                    const Divider(height: 24),
+                    _heading('Run Schedule'),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Run on schedule only'),
+                      subtitle: const Text(
+                        'When enabled, automated checks will only run during the configured days and hours window.',
+                      ),
+                      value: _scheduleEnabled,
+                      onChanged: (v) => setState(() => _scheduleEnabled = v),
                     ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: [
-                    for (final (day, label) in const [
-                      (1, 'Mon'),
-                      (2, 'Tue'),
-                      (3, 'Wed'),
-                      (4, 'Thu'),
-                      (5, 'Fri'),
-                      (6, 'Sat'),
-                      (7, 'Sun'),
-                    ])
-                      FilterChip(
-                        label: Text(label),
-                        selected: _scheduleDays.contains(day),
-                        onSelected: (selected) {
-                          setState(() {
-                            if (selected) {
-                              _scheduleDays.add(day);
-                            } else if (_scheduleDays.length > 1) {
-                              _scheduleDays.remove(day);
-                            }
-                          });
-                        },
+                    if (_scheduleEnabled) ...[
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          Text(
+                            'Active days:',
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodySmall
+                                ?.copyWith(fontWeight: FontWeight.w600),
+                          ),
+                          const Spacer(),
+                          TextButton(
+                            style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact),
+                            onPressed: () =>
+                                setState(() => _scheduleDays = {1, 2, 3, 4, 5}),
+                            child: const Text('Weekdays'),
+                          ),
+                          TextButton(
+                            style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact),
+                            onPressed: () =>
+                                setState(() => _scheduleDays = {1, 2, 3, 4, 5, 6, 7}),
+                            child: const Text('All days'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final (day, label) in const [
+                            (1, 'Mon'),
+                            (2, 'Tue'),
+                            (3, 'Wed'),
+                            (4, 'Thu'),
+                            (5, 'Fri'),
+                            (6, 'Sat'),
+                            (7, 'Sun'),
+                          ])
+                            FilterChip(
+                              label: Text(label),
+                              selected: _scheduleDays.contains(day),
+                              onSelected: (selected) {
+                                setState(() {
+                                  if (selected) {
+                                    _scheduleDays.add(day);
+                                  } else if (_scheduleDays.length > 1) {
+                                    _scheduleDays.remove(day);
+                                  }
+                                });
+                              },
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                              child: _timeField(_startTime, 'Start time (24h)')),
+                          const SizedBox(width: 12),
+                          Expanded(
+                              child: _timeField(_endTime, 'End time (24h)')),
+                        ],
+                      ),
+                    ],
+                    const Divider(height: 24),
+                    _heading('Appearance'),
+
+                    DropdownButtonFormField<String>(
+                      initialValue: _theme,
+                      decoration: const InputDecoration(labelText: 'Theme', isDense: true),
+                      items: const [
+                        DropdownMenuItem(value: 'system', child: Text('Follow system')),
+                        DropdownMenuItem(value: 'light', child: Text('Light')),
+                        DropdownMenuItem(value: 'dark', child: Text('Dark')),
+                      ],
+                      onChanged: (v) => setState(() => _theme = v ?? _theme),
+                    ),
+                    const SizedBox(height: 12),
+                    const Divider(height: 24),
+                    _heading('Page scope'),
+                    _field(_titleFilter, 'Table headings to read (comma-separated, any may match)'),
+                    _field(_indexes, 'Table indexes to watch (blank = all matching)'),
+                    const Divider(height: 24),
+                    _heading('Alarm'),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Play alarm sound'),
+                      subtitle: const Text(
+                        'Rules choose whether they use sound; this is the master switch.',
+                      ),
+                      value: _sound,
+                      onChanged: (v) => setState(() => _sound = v),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Repeat until acknowledged (critical rules)'),
+                      value: _alarmRepeat,
+                      onChanged:
+                          _sound ? (v) => setState(() => _alarmRepeat = v) : null,
+                    ),
+                    _field(_alarmEvery, 'Repeat every (seconds)'),
+                    const Divider(height: 24),
+                    _heading('Notifications'),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Desktop notifications'),
+                      value: _desktop,
+                      onChanged: (v) => setState(() => _desktop = v),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Post to Teams'),
+                      value: _teams,
+                      onChanged: (v) => setState(() => _teams = v),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text('Alert when the page is unreachable'),
+                      value: _unreachable,
+                      onChanged: (v) => setState(() => _unreachable = v),
+                    ),
+                    const SizedBox(height: 8),
+                    // Gene - Nov, 19, 2026: Editable Teams alert description template field with preview and reset action.
+                    _buildTeamsAlertDescriptionField(context),
+                    const SizedBox(height: 8),
+                    _buildTeamsWebhooksSection(context),
+                    */
+                    // Gene - Nov, 30, 2026: Organized SettingsDialog controls into grouped NeumorphicPanel cards for Broker, Schedule, Appearance/Scope, Alarm, and Notifications/Teams.
+                    _buildBrokerUrlField(),
+                    _buildSecondaryBrokerUrlField(),
+                    const Text(
+                      'What counts as a failure is defined under Rules (list icon in the toolbar).',
+                      style: TextStyle(fontSize: 12),
+                    ),
+                    const SizedBox(height: 12),
+                    Row(children: [
+                      Expanded(child: _field(_interval, 'Poll every (seconds)')),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: _field(_timeout, 'Request timeout (seconds)'),
+                      ),
+                    ]),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: const Text('Repeat alerts for ongoing failures'),
+                      subtitle: const Text(
+                        'Off: a failure alerts once and stays quiet until it recovers and fails again.',
+                      ),
+                      value: _repeatOngoing,
+                      onChanged: (v) => setState(() => _repeatOngoing = v),
+                    ),
+                    if (_repeatOngoing)
+                      _field(
+                        _cooldown,
+                        'Repeat after (minutes, unless a rule overrides)',
                       ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                Row(
-                  children: [
-                    Expanded(
-                        child: _timeField(_startTime, 'Start time (24h)')),
-                    const SizedBox(width: 12),
-                    Expanded(
-                        child: _timeField(_endTime, 'End time (24h)')),
-                  ],
-                ),
-              ],
-              const Divider(height: 24),
-              _heading('Appearance'),
-
-              DropdownButtonFormField<String>(
-                initialValue: _theme,
-                decoration: const InputDecoration(labelText: 'Theme', isDense: true),
-                items: const [
-                  DropdownMenuItem(value: 'system', child: Text('Follow system')),
-                  DropdownMenuItem(value: 'light', child: Text('Light')),
-                  DropdownMenuItem(value: 'dark', child: Text('Dark')),
-                ],
-                onChanged: (v) => setState(() => _theme = v ?? _theme),
               ),
               const SizedBox(height: 12),
-              const Divider(height: 24),
-              _heading('Page scope'),
-              _field(_titleFilter, 'Table headings to read (comma-separated, any may match)'),
-              _field(_indexes, 'Table indexes to watch (blank = all matching)'),
-              const Divider(height: 24),
-              _heading('Alarm'),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Play alarm sound'),
-                subtitle: const Text(
-                  'Rules choose whether they use sound; this is the master switch.',
+              NeumorphicPanel(
+                depth: 3.0,
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _sectionHeading(
+                      context,
+                      np,
+                      Icons.schedule_outlined,
+                      'Run Schedule',
+                      _scheduleEnabled
+                          ? np.accentTeal
+                          : NeumorphicPalette.batterySlate,
+                      glow: _scheduleEnabled,
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: const Text('Run on schedule only'),
+                      subtitle: const Text(
+                        'When enabled, automated checks will only run during the configured days and hours window.',
+                      ),
+                      value: _scheduleEnabled,
+                      onChanged: (v) => setState(() => _scheduleEnabled = v),
+                    ),
+                    if (_scheduleEnabled) ...[
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          Text(
+                            'Active days:',
+                            style: Theme.of(context)
+                                .textTheme
+                                .bodySmall
+                                ?.copyWith(fontWeight: FontWeight.w600),
+                          ),
+                          const Spacer(),
+                          TextButton(
+                            style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact),
+                            onPressed: () =>
+                                setState(() => _scheduleDays = {1, 2, 3, 4, 5}),
+                            child: const Text('Weekdays'),
+                          ),
+                          TextButton(
+                            style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact),
+                            onPressed: () => setState(
+                              () => _scheduleDays = {1, 2, 3, 4, 5, 6, 7},
+                            ),
+                            child: const Text('All days'),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 6,
+                        children: [
+                          for (final (day, label) in const [
+                            (1, 'Mon'),
+                            (2, 'Tue'),
+                            (3, 'Wed'),
+                            (4, 'Thu'),
+                            (5, 'Fri'),
+                            (6, 'Sat'),
+                            (7, 'Sun'),
+                          ])
+                            FilterChip(
+                              label: Text(label),
+                              selected: _scheduleDays.contains(day),
+                              onSelected: (selected) {
+                                setState(() {
+                                  if (selected) {
+                                    _scheduleDays.add(day);
+                                  } else if (_scheduleDays.length > 1) {
+                                    _scheduleDays.remove(day);
+                                  }
+                                });
+                              },
+                            ),
+                        ],
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          Expanded(
+                              child: _timeField(_startTime, 'Start time (24h)')),
+                          const SizedBox(width: 12),
+                          Expanded(
+                              child: _timeField(_endTime, 'End time (24h)')),
+                        ],
+                      ),
+                    ],
+                  ],
                 ),
-                value: _sound,
-                onChanged: (v) => setState(() => _sound = v),
               ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Repeat until acknowledged (critical rules)'),
-                value: _alarmRepeat,
-                onChanged:
-                    _sound ? (v) => setState(() => _alarmRepeat = v) : null,
+              const SizedBox(height: 12),
+              NeumorphicPanel(
+                depth: 3.0,
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _sectionHeading(
+                      context,
+                      np,
+                      Icons.palette_outlined,
+                      'Appearance',
+                      np.accentTeal,
+                    ),
+                    DropdownButtonFormField<String>(
+                      initialValue: _theme,
+                      decoration:
+                          const InputDecoration(labelText: 'Theme', isDense: true),
+                      items: const [
+                        DropdownMenuItem(
+                            value: 'system', child: Text('Follow system')),
+                        DropdownMenuItem(value: 'light', child: Text('Light')),
+                        DropdownMenuItem(value: 'dark', child: Text('Dark')),
+                      ],
+                      onChanged: (v) => setState(() => _theme = v ?? _theme),
+                    ),
+                    const SizedBox(height: 14),
+                    _sectionHeading(
+                      context,
+                      np,
+                      Icons.table_rows_outlined,
+                      'Page scope',
+                      np.accentTeal,
+                    ),
+                    _field(_titleFilter,
+                        'Table headings to read (comma-separated, any may match)'),
+                    _field(_indexes, 'Table indexes to watch (blank = all matching)'),
+                  ],
+                ),
               ),
-              _field(_alarmEvery, 'Repeat every (seconds)'),
-              const Divider(height: 24),
-              _heading('Notifications'),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Desktop notifications'),
-                value: _desktop,
-                onChanged: (v) => setState(() => _desktop = v),
+              const SizedBox(height: 12),
+              NeumorphicPanel(
+                depth: 3.0,
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _sectionHeading(
+                      context,
+                      np,
+                      Icons.volume_up_outlined,
+                      'Alarm',
+                      _sound
+                          ? np.accentAmber
+                          : NeumorphicPalette.batterySlate,
+                      glow: _sound,
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: const Text('Play alarm sound'),
+                      subtitle: const Text(
+                        'Rules choose whether they use sound; this is the master switch.',
+                      ),
+                      value: _sound,
+                      onChanged: (v) => setState(() => _sound = v),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: const Text('Repeat until acknowledged (critical rules)'),
+                      value: _alarmRepeat,
+                      onChanged:
+                          _sound ? (v) => setState(() => _alarmRepeat = v) : null,
+                    ),
+                    const SizedBox(height: 4),
+                    _field(_alarmEvery, 'Repeat every (seconds)'),
+                  ],
+                ),
               ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Post to Teams'),
-                value: _teams,
-                onChanged: (v) => setState(() => _teams = v),
+              const SizedBox(height: 12),
+              NeumorphicPanel(
+                depth: 3.0,
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _sectionHeading(
+                      context,
+                      np,
+                      Icons.notifications_active_outlined,
+                      'Notifications',
+                      (_desktop || _teams)
+                          ? np.accentEmerald
+                          : NeumorphicPalette.batterySlate,
+                      glow: _desktop || _teams,
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: const Text('Desktop notifications'),
+                      value: _desktop,
+                      onChanged: (v) => setState(() => _desktop = v),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: const Text('Post to Teams'),
+                      value: _teams,
+                      onChanged: (v) => setState(() => _teams = v),
+                    ),
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: const Text('Alert when the page is unreachable'),
+                      value: _unreachable,
+                      onChanged: (v) => setState(() => _unreachable = v),
+                    ),
+                    const SizedBox(height: 8),
+                    _buildTeamsAlertDescriptionField(context),
+                    const SizedBox(height: 12),
+                    _buildTeamsWebhooksSection(context),
+                  ],
+                ),
               ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                title: const Text('Alert when the page is unreachable'),
-                value: _unreachable,
-                onChanged: (v) => setState(() => _unreachable = v),
-              ),
-              const SizedBox(height: 8),
-              // Gene - Nov, 19, 2026: Editable Teams alert description template field with preview and reset action.
-              _buildTeamsAlertDescriptionField(context),
-              const SizedBox(height: 8),
-              _buildTeamsWebhooksSection(context),
             ],
           ),
         ),
@@ -423,10 +737,68 @@ class _SettingsDialogState extends State<SettingsDialog> {
     );
   }
 
+  // Gene - Nov, 30, 2026: Shared carved header icon and Neumorphic section heading helpers for SettingsDialog cards.
+  static Widget _carvedHeaderIcon(
+    NeumorphicPalette np,
+    IconData icon,
+    Color color,
+  ) =>
+      Container(
+        padding: const EdgeInsets.all(6),
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [np.concaveTopLeft, np.concaveBottomRight],
+          ),
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(
+            color: np.shadowDark.withValues(alpha: np.isDark ? 0.85 : 0.65),
+            width: 0.9,
+          ),
+          boxShadow: [
+            BoxShadow(
+              color: np.shadowLight.withValues(alpha: np.isDark ? 0.35 : 0.85),
+              offset: const Offset(1, 1),
+              blurRadius: 1,
+            ),
+          ],
+        ),
+        child: Icon(icon, size: 18, color: color),
+      );
+
+  Widget _sectionHeading(
+    BuildContext context,
+    NeumorphicPalette np,
+    IconData icon,
+    String text,
+    Color ledColor, {
+    bool glow = true,
+  }) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Row(
+          children: [
+            NeumorphicLed(color: ledColor, size: 8.5, glow: glow),
+            const SizedBox(width: 8),
+            Icon(icon, size: 17, color: np.accentTeal),
+            const SizedBox(width: 7),
+            Text(
+              text,
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w800,
+                  ),
+            ),
+          ],
+        ),
+      );
+
+  /*
   Widget _heading(String text) => Padding(
         padding: const EdgeInsets.only(top: 4, bottom: 8),
         child: Text(text, style: Theme.of(context).textTheme.titleSmall),
       );
+  */
 
   // Gene - Nov, 13, 2026: Validates that the Broker URL is a non-empty http:// or https:// URL with a valid host.
   String? _validateBrokerUrl(String value) {
@@ -594,12 +966,26 @@ class _SettingsDialogState extends State<SettingsDialog> {
           ),
           if (preview.isNotEmpty) ...[
             const SizedBox(height: 6),
+            /*
             Text(
               'Preview: $preview',
               key: const ValueKey('teams_alert_description_preview'),
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     color: scheme.onSurfaceVariant,
                   ),
+            ),
+            */
+            // Gene - Nov, 30, 2026: Framed live Teams description preview inside a recessed NeumorphicInsetWell.
+            NeumorphicInsetWell(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+              borderRadius: 10,
+              child: Text(
+                'Preview: $preview',
+                key: const ValueKey('teams_alert_description_preview'),
+                style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+              ),
             ),
           ],
         ],
@@ -663,6 +1049,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
       child: Padding(
         padding: const EdgeInsets.all(12),
     */
+    /*
     // Gene - Nov, 12, 2026: Upgraded Teams webhooks container to SkeuoPanel.
     return SkeuoPanel(
       padding: const EdgeInsets.all(12),
@@ -760,11 +1147,116 @@ class _SettingsDialogState extends State<SettingsDialog> {
         ),
       ),
     );
+    */
+    // Gene - Nov, 30, 2026: Styled Teams Webhooks list inside a carved NeumorphicInsetWell with NeumorphicButton and per-item NeumorphicPanel cards.
+    final np = NeumorphicPalette.of(context);
+    return NeumorphicInsetWell(
+      padding: const EdgeInsets.all(12),
+      borderRadius: 14,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.forum_outlined, size: 19, color: np.accentTeal),
+                  const SizedBox(width: 8),
+                  Text(
+                    'Teams Webhooks & Chats',
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                  ),
+                  const SizedBox(width: 8),
+                  NeumorphicLcdDisplay(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 6, vertical: 1.5),
+                    borderRadius: 6,
+                    child: Text(
+                      '${_webhooks.length}',
+                      style: const TextStyle(
+                        fontFamily: 'monospace',
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: Color(0xFF5EEAD4),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              NeumorphicButton(
+                compact: true,
+                tone: NeumorphicButtonTone.primary,
+                onPressed: () => _openWebhookDialog(),
+                icon: const Icon(Icons.add),
+                label: 'Add Webhook',
+              ),
+            ],
+          ),
+          if (isMasterOff)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                'Teams notifications are disabled by the master switch above.',
+                style: TextStyle(
+                  fontSize: 11,
+                  fontStyle: FontStyle.italic,
+                  color: np.accentRose,
+                ),
+              ),
+            ),
+          const SizedBox(height: 10),
+          if (_webhooks.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              child: Center(
+                child: Column(
+                  children: [
+                    Icon(Icons.link_off, size: 32, color: scheme.outline),
+                    const SizedBox(height: 6),
+                    Text(
+                      'No Teams webhooks added yet.',
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      'Click "Add Webhook" to connect a chat or channel.',
+                      style: TextStyle(fontSize: 11, color: scheme.outline),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          else
+            for (int i = 0; i < _webhooks.length; i++) ...[
+              if (i > 0) const SizedBox(height: 8),
+              NeumorphicPanel(
+                depth: 2.0,
+                borderRadius: 12,
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+                child: _buildWebhookItem(context, _webhooks[i], i),
+              ),
+            ],
+        ],
+      ),
+    );
   }
 
   Widget _buildWebhookItem(
       BuildContext context, TeamsWebhook webhook, int index) {
     final scheme = Theme.of(context).colorScheme;
+    final np = NeumorphicPalette.of(context);
     final isTesting = _testingIds.contains(webhook.id);
     final testResult = _testResults[webhook.id];
     final isEnabled = webhook.isEnabled;
@@ -775,8 +1267,20 @@ class _SettingsDialogState extends State<SettingsDialog> {
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
+            /*
             // Enable / Disable switch toggle for this specific chat
             Switch.adaptive(
+              key: ValueKey('webhook_switch_${webhook.id}'),
+              value: isEnabled,
+              onChanged: (val) {
+                setState(() {
+                  _webhooks[index] = webhook.copyWith(isEnabled: val);
+                });
+              },
+            ),
+            */
+            // Gene - Nov, 30, 2026: Replaced Switch.adaptive with NeumorphicToggleSwitch (preserving webhook_switch_<id> ValueKey) and unified ACTIVE/PAUSED battery badges.
+            NeumorphicToggleSwitch(
               key: ValueKey('webhook_switch_${webhook.id}'),
               value: isEnabled,
               onChanged: (val) {
@@ -809,7 +1313,9 @@ class _SettingsDialogState extends State<SettingsDialog> {
                       const SizedBox(width: 6),
                       StatusBadge(
                         label: isEnabled ? 'ACTIVE' : 'PAUSED',
-                        color: isEnabled ? Colors.green : Colors.grey,
+                        color: isEnabled
+                            ? np.accentEmerald
+                            : NeumorphicPalette.batterySlate,
                         isPill: false,
                       ),
                     ],

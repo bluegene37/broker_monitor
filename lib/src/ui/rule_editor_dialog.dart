@@ -10,6 +10,8 @@ import '../notify/teams_notifier.dart';
 import '../rules/rule.dart';
 // Gene - Nov, 24, 2026: Imported RuleEvaluator to detect live-poll 0-match status conditions.
 import '../rules/rule_evaluator.dart';
+// Gene - Nov, 30, 2026: Imported Neumorphic widgets for grouped RuleEditorDialog cards, carved headers, and battery status LEDs.
+import 'neumorphic_widgets.dart';
 
 /// Edits one rule. Pops the edited [Rule] on Save, null on Cancel.
 class RuleEditorDialog extends StatefulWidget {
@@ -209,7 +211,17 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
         : const <BrokerRow>[];
     final source = widget.controller.previewName ?? 'the last poll';
     final titleStyle = Theme.of(context).textTheme.titleSmall;
+    // Gene - Nov, 30, 2026: Styled RuleEditorDialog header with live battery severity LED and grouped Rule Identity inside a NeumorphicPanel.
+    final np = NeumorphicPalette.of(context);
+    final ruleAccentColor = _kind == RuleKind.ignore
+        ? const Color(0xFF8B5CF6)
+        : switch (_severity) {
+            Severity.critical => np.accentRose,
+            Severity.warning => np.accentAmber,
+            Severity.info => np.accentTeal,
+          };
 
+    /*
     return AlertDialog(
       title: Text(widget.isNew ? 'New rule' : 'Edit rule'),
       content: SizedBox(
@@ -224,6 +236,59 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
                 onChanged: (_) => setState(() {}),
               ),
               const SizedBox(height: 12),
+    */
+    return AlertDialog(
+      title: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(6),
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: [np.concaveTopLeft, np.concaveBottomRight],
+              ),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: np.shadowDark.withValues(alpha: np.isDark ? 0.85 : 0.65),
+                width: 0.9,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: np.shadowLight.withValues(alpha: np.isDark ? 0.35 : 0.85),
+                  offset: const Offset(1, 1),
+                  blurRadius: 1,
+                ),
+              ],
+            ),
+            child: Icon(Icons.rule_outlined, size: 18, color: ruleAccentColor),
+          ),
+          const SizedBox(width: 10),
+          Expanded(child: Text(widget.isNew ? 'New rule' : 'Edit rule')),
+          NeumorphicLed(color: ruleAccentColor, size: 10),
+        ],
+      ),
+      content: SizedBox(
+        width: 680,
+        child: SingleChildScrollView(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              NeumorphicPanel(
+                depth: 3.0,
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    TextField(
+                      controller: _name,
+                      decoration: const InputDecoration(
+                        labelText: 'Rule name',
+                        isDense: true,
+                      ),
+                      onChanged: (_) => setState(() {}),
+                    ),
+                    const SizedBox(height: 12),
               /*
               Row(children: [
                 Expanded(
@@ -283,6 +348,7 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
                   ),
                 ),
               ]),
+              /*
               const SizedBox(height: 16),
               Text('Conditions (all must match)', style: titleStyle),
               const SizedBox(height: 4),
@@ -291,6 +357,35 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
                   padding: EdgeInsets.symmetric(vertical: 8),
                   child: Text('No conditions: this rule matches every row.'),
                 ),
+              */
+              // Gene - Nov, 30, 2026: Closed Rule Identity card and opened Conditions NeumorphicPanel card.
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              NeumorphicPanel(
+                depth: 3.0,
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(
+                          Icons.filter_alt_outlined,
+                          size: 17,
+                          color: np.accentTeal,
+                        ),
+                        const SizedBox(width: 7),
+                        Text('Conditions (all must match)', style: titleStyle),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    if (_conditions.isEmpty)
+                      const Padding(
+                        padding: EdgeInsets.symmetric(vertical: 8),
+                        child: Text('No conditions: this rule matches every row.'),
+                      ),
               /*
               for (var i = 0; i < _conditions.length; i++) _conditionRow(i),
               */
@@ -301,6 +396,7 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
                 icon: const Icon(Icons.add),
                 label: const Text('Add condition'),
               ),
+              /*
               const Divider(height: 24),
               if (isAlert) ...[
                 // Gene - Nov, 24, 2026: Added Final verification toggle for checking the matched App's Client Base URL before alerting.
@@ -391,6 +487,195 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
                 const Text('Nothing to test yet: poll once or open a preview file.')
               else ...[
                 Text('Matches ${matched.length} of ${sample.length} rows.'),
+              */
+              // Gene - Nov, 30, 2026: Closed Conditions card and grouped Final verification, Actions/Teams description, and Test preview inside NeumorphicPanel cards.
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              if (isAlert) ...[
+                NeumorphicPanel(
+                  depth: 3.0,
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          NeumorphicLed(
+                            color: _checkClientUrlDown
+                                ? np.accentTeal
+                                : NeumorphicPalette.batterySlate,
+                            size: 8.5,
+                            glow: _checkClientUrlDown,
+                          ),
+                          const SizedBox(width: 8),
+                          Icon(
+                            Icons.language_outlined,
+                            size: 17,
+                            color: np.accentTeal,
+                          ),
+                          const SizedBox(width: 7),
+                          Text('Final verification', style: titleStyle),
+                        ],
+                      ),
+                      SwitchListTile(
+                        key: const ValueKey('rule_check_client_url_toggle'),
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        title: const Text(
+                            'Check client base URL is down before alerting'),
+                        subtitle: const Text(
+                          "After broker conditions match, test the App's URL from Client URLs. "
+                          'Suppress alert if OK (busy); send alert only if down.',
+                        ),
+                        value: _checkClientUrlDown,
+                        onChanged: (v) =>
+                            setState(() => _checkClientUrlDown = v),
+                      ),
+                      if (_checkClientUrlDown) ...[
+                        const SizedBox(height: 8),
+                        Row(children: [
+                          Expanded(
+                            child: TextField(
+                              key: const ValueKey('rule_client_url_check_count'),
+                              controller: _clientUrlCheckCount,
+                              decoration: const InputDecoration(
+                                labelText: 'Checks (1-20)',
+                                hintText: 'e.g. 5',
+                                isDense: true,
+                              ),
+                              onChanged: (_) => setState(() {}),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: TextField(
+                              key: const ValueKey(
+                                  'rule_client_url_check_interval'),
+                              controller: _clientUrlCheckInterval,
+                              enabled: (int.tryParse(
+                                          _clientUrlCheckCount.text.trim()) ??
+                                      0) >
+                                  1,
+                              decoration: const InputDecoration(
+                                labelText: 'Interval (seconds)',
+                                hintText: 'e.g. 60',
+                                isDense: true,
+                              ),
+                              onChanged: (_) => setState(() {}),
+                            ),
+                          ),
+                        ]),
+                        const SizedBox(height: 6),
+                        Text(
+                          _clientUrlWatchHint(
+                            draft.clientUrlCheckCount,
+                            draft.clientUrlCheckIntervalSeconds,
+                          ),
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: Theme.of(context)
+                                        .colorScheme
+                                        .onSurfaceVariant,
+                                  ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+                NeumorphicPanel(
+                  depth: 3.0,
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.notifications_active_outlined,
+                            size: 17,
+                            color: np.accentTeal,
+                          ),
+                          const SizedBox(width: 7),
+                          Text('Actions', style: titleStyle),
+                        ],
+                      ),
+                      Row(children: [
+                        _check('Desktop notification', _desktop,
+                            (v) => _desktop = v),
+                        _check('Sound', _sound, (v) => _sound = v),
+                        _check('Teams', _teams, (v) => _teams = v),
+                      ]),
+                      TextField(
+                        controller: _cooldown,
+                        decoration: const InputDecoration(
+                          labelText:
+                              'Repeat alert after (minutes, blank = global setting)',
+                          isDense: true,
+                        ),
+                        onChanged: (_) => setState(() {}),
+                      ),
+                      ..._buildTeamsAlertDescriptionSection(
+                        context,
+                        draft,
+                        matched,
+                        sample,
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 12),
+              ],
+              NeumorphicPanel(
+                depth: 3.0,
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        NeumorphicLed(
+                          color: error != null
+                              ? np.accentRose
+                              : (matched.isNotEmpty
+                                  ? np.accentAmber
+                                  : np.accentEmerald),
+                          size: 8.5,
+                        ),
+                        const SizedBox(width: 8),
+                        Icon(
+                          Icons.science_outlined,
+                          size: 17,
+                          color: np.accentTeal,
+                        ),
+                        const SizedBox(width: 7),
+                        Text('Test against $source', style: titleStyle),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    NeumorphicInsetWell(
+                      padding: const EdgeInsets.all(10),
+                      borderRadius: 12,
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (error != null)
+                              Text(
+                                error,
+                                style: TextStyle(color: np.accentRose),
+                              )
+                            else if (sample.isEmpty)
+                              const Text(
+                                'Nothing to test yet: poll once or open a preview file.',
+                              )
+                            else ...[
+                              Text(
+                                'Matches ${matched.length} of ${sample.length} rows.',
+                              ),
                 for (final r in matched.take(20))
                   Text(
                     /*
@@ -413,6 +698,13 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
                   ..._buildBaseUrlPreviewLines(matched),
                 ],
               ],
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ],
           ),
         ),
@@ -501,6 +793,7 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
           onChanged: (_) => setState(() {}),
         ),
         const SizedBox(height: 6),
+        /*
         if (effectiveTemplate.isNotEmpty)
           Text(
             customTemplate.isEmpty
@@ -519,6 +812,32 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
                   color: scheme.onSurfaceVariant,
                 ),
           ),
+        */
+        // Gene - Nov, 30, 2026: Framed per-rule Teams alert description preview inside a recessed NeumorphicInsetWell.
+        NeumorphicInsetWell(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          borderRadius: 10,
+          child: SizedBox(
+            width: double.infinity,
+            child: effectiveTemplate.isNotEmpty
+                ? Text(
+                    customTemplate.isEmpty
+                        ? 'Preview (global default): ${formatTeamsAlertDescription(effectiveTemplate, previewRow)}'
+                        : 'Preview: ${formatTeamsAlertDescription(effectiveTemplate, previewRow)}',
+                    key: const ValueKey('rule_teams_alert_description_preview'),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                  )
+                : Text(
+                    'Global default is blank — enter a custom description above or set one in Settings.',
+                    key: const ValueKey('rule_teams_alert_description_preview'),
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                  ),
+          ),
+        ),
       ],
     ];
   }

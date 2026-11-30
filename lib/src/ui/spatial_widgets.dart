@@ -249,6 +249,7 @@ class SpatialAtmosphere extends StatelessWidget {
 
 /// Floating frosted glass panel with BackdropFilter Gaussian blur, specular top reflection,
 /// continuous rounded corners, and soft ambient drop shadow.
+/*
 class SpatialGlassPanel extends StatelessWidget {
   const SpatialGlassPanel({
     required this.child,
@@ -272,6 +273,33 @@ class SpatialGlassPanel extends StatelessWidget {
   final Color? accentBorderColor;
   final double blurSigma;
   final Color? glowColor;
+*/
+// Gene - Nov, 30, 2026: Added optional depth parameter to SpatialGlassPanel for forwarding to NeumorphicPanel.
+class SpatialGlassPanel extends StatelessWidget {
+  const SpatialGlassPanel({
+    required this.child,
+    this.padding = const EdgeInsets.all(16),
+    this.margin,
+    this.borderRadius = 18,
+    this.isAlert = false,
+    this.showScrews = false,
+    this.accentBorderColor,
+    this.blurSigma = 18.0,
+    this.glowColor,
+    this.depth = 6.0,
+    super.key,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final EdgeInsetsGeometry? margin;
+  final double borderRadius;
+  final bool isAlert;
+  final bool showScrews;
+  final Color? accentBorderColor;
+  final double blurSigma;
+  final Color? glowColor;
+  final double depth;
 
   @override
   Widget build(BuildContext context) {
@@ -363,6 +391,7 @@ class SpatialGlassPanel extends StatelessWidget {
       ),
     );
     */
+    /*
     // Gene - Nov, 12, 2026: Routed SpatialGlassPanel to NeumorphicPanel extruded convex Soft UI card with dual opposing shadows.
     return NeumorphicPanel(
       padding: padding,
@@ -370,6 +399,17 @@ class SpatialGlassPanel extends StatelessWidget {
       borderRadius: borderRadius,
       isAlert: isAlert,
       accentBorderColor: accentBorderColor,
+      child: child,
+    );
+    */
+    // Gene - Nov, 30, 2026: Forward depth to NeumorphicPanel.
+    return NeumorphicPanel(
+      padding: padding,
+      margin: margin,
+      borderRadius: borderRadius,
+      isAlert: isAlert,
+      accentBorderColor: accentBorderColor,
+      depth: depth,
       child: child,
     );
   }

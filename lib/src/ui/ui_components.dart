@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 // Gene - Nov, 12, 2026: Imported skeuomorphic hardware primitives for beveled KPI modules, jewel LED status badges, stamped metallic tags, and smoked-glass CRT log console.
 import 'skeuomorphic_widgets.dart';
 
+/*
 /// Clean KPI metric card for dashboard overview stats.
 class KpiMetricCard extends StatelessWidget {
   const KpiMetricCard({
@@ -24,6 +25,32 @@ class KpiMetricCard extends StatelessWidget {
   final String? subtitle;
   final Widget? trailing;
   final VoidCallback? onTap;
+*/
+// Gene - Nov, 30, 2026: Added optional batteryRatio and batteryColor parameters to KpiMetricCard for segmented battery health gauges.
+/// Clean KPI metric card for dashboard overview stats.
+class KpiMetricCard extends StatelessWidget {
+  const KpiMetricCard({
+    required this.title,
+    required this.value,
+    required this.icon,
+    this.accentColor,
+    this.subtitle,
+    this.trailing,
+    this.onTap,
+    this.batteryRatio,
+    this.batteryColor,
+    super.key,
+  });
+
+  final String title;
+  final String value;
+  final IconData icon;
+  final Color? accentColor;
+  final String? subtitle;
+  final Widget? trailing;
+  final VoidCallback? onTap;
+  final double? batteryRatio;
+  final Color? batteryColor;
 
   @override
   Widget build(BuildContext context) {
@@ -95,6 +122,7 @@ class KpiMetricCard extends StatelessWidget {
       ),
     );
     */
+    /*
     // Gene - Nov, 12, 2026: Redesigned KpiMetricCard as a skeuomorphic brushed-metal instrument gauge with jewel LED indicator and recessed smoked-glass LCD readout.
     final p = SkeuoPalette.of(context);
     final lcdValueColor = color == Colors.red
@@ -188,6 +216,126 @@ class KpiMetricCard extends StatelessWidget {
         ],
       ),
     );
+    */
+    // Gene - Nov, 30, 2026: Replaced SkeuoPalette references in KpiMetricCard with NeumorphicPalette carved sockets, unified battery colors, tabular digits, and optional NeumorphicBatteryBar.
+    final np = NeumorphicPalette.of(context);
+    final lcdValueColor = np.lcdAccentFor(color);
+
+    Widget panel = SkeuoPanel(
+      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
+      showScrews: true,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(5.5),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [np.concaveTopLeft, np.concaveBottomRight],
+                  ),
+                  borderRadius: BorderRadius.circular(9),
+                  border: Border.all(
+                    color: np.shadowDark.withValues(alpha: np.isDark ? 0.85 : 0.65),
+                    width: 0.9,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: np.shadowLight.withValues(alpha: np.isDark ? 0.35 : 0.85),
+                      offset: const Offset(1, 1),
+                      blurRadius: 1,
+                    ),
+                  ],
+                ),
+                child: Icon(icon, size: 15, color: color),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title.toUpperCase(),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    letterSpacing: 0.7,
+                    color: scheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              SkeuoLed(size: 8.5, color: color),
+              if (trailing != null) ...[
+                const SizedBox(width: 6),
+                trailing!,
+              ],
+            ],
+          ),
+          const SizedBox(height: 9),
+          SizedBox(
+            width: double.infinity,
+            child: SkeuoLcdDisplay(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          value,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontFamily: 'monospace',
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.4,
+                            color: lcdValueColor,
+                          ),
+                        ),
+                      ),
+                      if (subtitle != null) ...[
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            subtitle!,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.right,
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              color: Color(0xFF94A3B8),
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  if (batteryRatio != null) ...[
+                    const SizedBox(height: 6),
+                    NeumorphicBatteryBar(
+                      ratio: batteryRatio!,
+                      activeColor: batteryColor != null
+                          ? np.lcdAccentFor(batteryColor!)
+                          : lcdValueColor,
+                      height: 5,
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
 
     if (onTap != null) {
       panel = GestureDetector(onTap: onTap, child: panel);
@@ -247,6 +395,7 @@ class StatusBadge extends StatelessWidget {
       ),
     );
     */
+    /*
     // Gene - Nov, 12, 2026: Upgraded StatusBadge to a skeuomorphic anodized bezel housing a 3D jewel LED lamp and high-contrast status label.
     final p = SkeuoPalette.of(context);
     final effectiveTextColor = p.isDark
@@ -307,6 +456,72 @@ class StatusBadge extends StatelessWidget {
         ],
       ),
     );
+    */
+    // Gene - Nov, 30, 2026: Switched StatusBadge from SkeuoPalette to NeumorphicPalette with soft clay shadows and battery-slate inactive check.
+    final np = NeumorphicPalette.of(context);
+    final effectiveTextColor = np.isDark
+        ? HSLColor.fromColor(color)
+            .withLightness(
+              (HSLColor.fromColor(color).lightness + 0.18).clamp(0.65, 0.92),
+            )
+            .toColor()
+        : HSLColor.fromColor(color)
+            .withLightness(
+              (HSLColor.fromColor(color).lightness - 0.16).clamp(0.18, 0.40),
+            )
+            .toColor();
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3.5),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            color.withValues(alpha: np.isDark ? 0.22 : 0.16),
+            color.withValues(alpha: np.isDark ? 0.11 : 0.08),
+          ],
+        ),
+        borderRadius: BorderRadius.circular(isPill ? 16 : 8),
+        border: Border.all(color: color.withValues(alpha: 0.42), width: 1),
+        boxShadow: [
+          BoxShadow(
+            color: np.shadowDark.withValues(alpha: 0.45),
+            offset: const Offset(1.5, 1.5),
+            blurRadius: 3,
+          ),
+          BoxShadow(
+            color: np.shadowLight.withValues(alpha: np.isDark ? 0.35 : 0.75),
+            offset: const Offset(-1, -1),
+            blurRadius: 3,
+          ),
+        ],
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          SkeuoLed(
+            size: 7.5,
+            color: color,
+            glow: color != Colors.grey && color != NeumorphicPalette.batterySlate,
+          ),
+          if (icon != null) ...[
+            const SizedBox(width: 4),
+            Icon(icon, size: 12, color: effectiveTextColor),
+          ],
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.25,
+              color: effectiveTextColor,
+            ),
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -320,27 +535,10 @@ class TagPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final p = SkeuoPalette.of(context);
     /*
-    final c = color ?? scheme.outlineVariant;
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: 0.3),
-        borderRadius: BorderRadius.circular(4),
-        border: Border.all(color: c.withValues(alpha: 0.4)),
-      ),
-      child: Text(
-        text,
-        style: TextStyle(
-          fontFamily: 'monospace',
-          fontSize: 11,
-          color: scheme.onSurface,
-        ),
-      ),
-    );
+    final p = SkeuoPalette.of(context);
     */
+    /*
     // Gene - Nov, 12, 2026: Styled TagPill as an embossed metallic nameplate tag.
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2.5),
@@ -357,6 +555,46 @@ class TagPill extends StatelessWidget {
         text,
         style: TextStyle(
           fontFamily: 'monospace',
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: scheme.onSurface,
+        ),
+      ),
+    );
+    */
+    // Gene - Nov, 30, 2026: Upgraded TagPill to a soft convex Neumorphic clay pill with dual shadows and tabular figures.
+    final np = NeumorphicPalette.of(context);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [np.convexTopLeft, np.convexBottomRight],
+        ),
+        borderRadius: BorderRadius.circular(9),
+        border: Border.all(
+          color: color?.withValues(alpha: 0.55) ?? np.rimBorder,
+          width: 0.9,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: np.shadowDark.withValues(alpha: 0.65),
+            offset: const Offset(1.5, 1.5),
+            blurRadius: 3,
+          ),
+          BoxShadow(
+            color: np.shadowLight.withValues(alpha: np.isDark ? 0.45 : 0.85),
+            offset: const Offset(-1.5, -1.5),
+            blurRadius: 3,
+          ),
+        ],
+      ),
+      child: Text(
+        text,
+        style: TextStyle(
+          fontFamily: 'monospace',
+          fontFeatures: const [FontFeature.tabularFigures()],
           fontSize: 11,
           fontWeight: FontWeight.w600,
           color: scheme.onSurface,
@@ -410,7 +648,11 @@ class _TerminalLogCardState extends State<TerminalLogCard> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    /*
     final p = SkeuoPalette.of(context);
+    */
+    // Gene - Nov, 30, 2026: Switched TerminalLogCard recessed console viewport and log severity hues from SkeuoPalette to NeumorphicPalette.
+    final np = NeumorphicPalette.of(context);
     final displayLines = widget.lines.take(widget.maxLinesVisible).toList();
     /*
     return Card(
@@ -437,8 +679,8 @@ class _TerminalLogCardState extends State<TerminalLogCard> {
                   SkeuoLed(
                     size: 8.5,
                     color: widget.lines.isNotEmpty
-                        ? const Color(0xFF10B981)
-                        : const Color(0xFF64748B),
+                        ? np.accentEmerald
+                        : NeumorphicPalette.batterySlate,
                     glow: widget.lines.isNotEmpty,
                   ),
                   const SizedBox(width: 8),
@@ -489,6 +731,7 @@ class _TerminalLogCardState extends State<TerminalLogCard> {
               padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
               child: Container(
                 constraints: const BoxConstraints(maxHeight: 280),
+                /*
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
@@ -497,6 +740,24 @@ class _TerminalLogCardState extends State<TerminalLogCard> {
                   ),
                   borderRadius: BorderRadius.circular(9),
                   border: Border.all(color: p.lcdBorder, width: 1.2),
+                ),
+                */
+                // Gene - Nov, 30, 2026: Styled expanded TerminalLogCard bay with Neumorphic recessed LCD tones and soft outer catch-light.
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [np.lcdRecessedTop, np.lcdRecessedBottom],
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: np.shadowDark, width: 1.1),
+                  boxShadow: [
+                    BoxShadow(
+                      color: np.shadowLight.withValues(alpha: np.isDark ? 0.4 : 0.85),
+                      offset: const Offset(1.2, 1.2),
+                      blurRadius: 1.5,
+                    ),
+                  ],
                 ),
                 child: displayLines.isEmpty
                     ? Padding(
@@ -526,11 +787,11 @@ class _TerminalLogCardState extends State<TerminalLogCard> {
                             final isWarnLine = line.contains('⚠️');
                             final isOkLine = line.contains('🟢');
                             final lineColor = isAlertLine
-                                ? const Color(0xFFFCA5A5)
+                                ? np.lcdAccentFor(np.accentRose)
                                 : isWarnLine
-                                    ? const Color(0xFFFCD34D)
+                                    ? np.lcdAccentFor(np.accentAmber)
                                     : isOkLine
-                                        ? const Color(0xFF6EE7B7)
+                                        ? np.lcdAccentFor(np.accentEmerald)
                                         : const Color(0xFFCBD5E1);
                             return Padding(
                               padding: const EdgeInsets.symmetric(vertical: 2),

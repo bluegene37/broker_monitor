@@ -72,7 +72,11 @@ class _HomePageState extends State<HomePage> {
         final clientFailingCount = c.clientMonitor.downCount;
         final hasAlert = failing.isNotEmpty || clientFailingCount > 0;
         final scheme = Theme.of(context).colorScheme;
+        /*
         final p = SkeuoPalette.of(context);
+        */
+        // Gene - Nov, 30, 2026: Standardized HomePage theme lookup on NeumorphicPalette.
+        final np = NeumorphicPalette.of(context);
         final previewRows = c.previewRows;
 
         /*
@@ -125,6 +129,7 @@ class _HomePageState extends State<HomePage> {
           ),
           backgroundColor: Colors.transparent,
         */
+        /*
         // Gene - Nov, 12, 2026: Updated AppBar to a Neumorphic extruded soft-clay top header with subtle convex gradient and soft bottom shadow.
         final np = NeumorphicPalette.of(context);
         final appBar = AppBar(
@@ -195,6 +200,90 @@ class _HomePageState extends State<HomePage> {
                     : (!c.internetConnected || !c.clientMonitor.internetConnected)
                         ? const Color(0xFFF59E0B)
                         : const Color(0xFF10B981),
+              ),
+            ],
+          ),
+        */
+        // Gene - Nov, 30, 2026: Styled AppBar icon socket and status LED using NeumorphicPalette carved well and battery colors.
+        final appBar = AppBar(
+          flexibleSpace: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: hasAlert
+                    ? [np.alertConvexTopLeft, np.alertConvexBottomRight]
+                    : [np.convexTopLeft, np.convexBottomRight],
+              ),
+              border: Border(
+                top: BorderSide(
+                  color: np.lightShadow.withValues(alpha: np.isDark ? 0.65 : 0.95),
+                  width: 1.0,
+                ),
+                bottom: BorderSide(color: np.darkShadow.withValues(alpha: 0.7), width: 1.2),
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: np.darkShadow.withValues(alpha: np.isDark ? 0.6 : 0.45),
+                  offset: const Offset(0, 4),
+                  blurRadius: 10,
+                ),
+              ],
+            ),
+          ),
+          backgroundColor: Colors.transparent,
+          title: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(3),
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [np.concaveTopLeft, np.concaveBottomRight],
+                  ),
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(
+                    color: np.shadowDark.withValues(alpha: np.isDark ? 0.85 : 0.65),
+                    width: 0.9,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: np.shadowLight.withValues(alpha: np.isDark ? 0.35 : 0.85),
+                      offset: const Offset(1, 1),
+                      blurRadius: 1,
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(7),
+                  child: Image.asset(
+                    'assets/app_icon.png',
+                    width: 24,
+                    height: 24,
+                    fit: BoxFit.cover,
+                    errorBuilder: (context, error, stackTrace) =>
+                        const Icon(Icons.monitor_heart_outlined, size: 24),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              // Gene - Nov, 12, 2026: Wrapped AppBar title in Flexible with ellipsis so narrow desktop/test viewports (e.g. 800px) never overflow horizontally alongside console toolbar controls.
+              const Flexible(
+                child: Text(
+                  'Broker Monitor',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              const SizedBox(width: 10),
+              SkeuoLed(
+                size: 9,
+                color: hasAlert
+                    ? np.accentRose
+                    : (!c.internetConnected || !c.clientMonitor.internetConnected)
+                        ? np.accentAmber
+                        : np.accentEmerald,
               ),
             ],
           ),
@@ -409,10 +498,17 @@ class _HomePageState extends State<HomePage> {
                     title: '${failing.length} failing broker(s) - restart needed',
                     color: scheme.error,
                     */
+                    /*
                     title: hasCriticalFailing
                         ? '${failing.length} failing broker(s) - restart needed'
                         : '${failing.length} failing request(s) - non-critical warning',
                     color: hasCriticalFailing ? scheme.error : scheme.tertiary,
+                    */
+                    // Gene - Nov, 30, 2026: Unified failing section accent hue with battery rose/amber palette.
+                    title: hasCriticalFailing
+                        ? '${failing.length} failing broker(s) - restart needed'
+                        : '${failing.length} failing request(s) - non-critical warning',
+                    color: hasCriticalFailing ? np.accentRose : np.accentAmber,
                     trailing: SkeuoButton(
                       compact: true,
                       onPressed: () async {
@@ -514,7 +610,11 @@ class _EngineStatusBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = controller;
+    /*
     final scheme = Theme.of(context).colorScheme;
+    */
+    // Gene - Nov, 30, 2026: Unified _EngineStatusBar colors onto NeumorphicPalette battery hues.
+    final np = NeumorphicPalette.of(context);
 
     final isPaused = !c.settings.brokerCheckEnabled;
     final isOffline = !c.internetConnected;
@@ -546,6 +646,7 @@ class _EngineStatusBar extends StatelessWidget {
                         ? (hasWarning ? 'WARNING' : 'OPERATIONAL')
                         : (c.lastSuccess == null ? 'WAITING' : 'ALERT');
 
+    /*
     final statusColor = isPaused
         ? scheme.outline
         : isOffline
@@ -557,6 +658,19 @@ class _EngineStatusBar extends StatelessWidget {
                     : isOk
                         ? (hasWarning ? Colors.orange : Colors.green)
                         : scheme.error;
+    */
+    // Gene - Nov, 30, 2026: Map engine status badge colors to battery-health palette (emerald/amber/rose/teal/slate).
+    final statusColor = isPaused
+        ? NeumorphicPalette.batterySlate
+        : isOffline
+            ? np.accentAmber
+            : isOutsideSchedule
+                ? np.accentAmber
+                : c.polling
+                    ? np.accentTeal
+                    : isOk
+                        ? (hasWarning ? np.accentAmber : np.accentEmerald)
+                        : np.accentRose;
 
     final statusIcon = isPaused
         ? Icons.pause_circle_outline
@@ -624,11 +738,28 @@ class _EngineStatusBar extends StatelessWidget {
               overflow: TextOverflow.ellipsis,
             ),
           ),
+          /*
           const SizedBox(width: 12),
           SkeuoToggleSwitch(
             label: c.settings.brokerCheckEnabled ? 'Auto-check' : 'Disabled',
             value: c.settings.brokerCheckEnabled,
             onChanged: (val) => c.setBrokerCheckEnabled(val),
+          ),
+          */
+          // Gene - Nov, 30, 2026: Replaced duplicate Auto-check toggle (already in top AppBar) with a compact live Poll action button.
+          const SizedBox(width: 12),
+          SkeuoButton(
+            compact: true,
+            tooltip: 'Poll broker tables now',
+            onPressed: c.polling || isPaused ? null : () => c.pollNow(manual: true),
+            icon: c.polling
+                ? const SizedBox(
+                    width: 13,
+                    height: 13,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  )
+                : const Icon(Icons.refresh),
+            label: 'Poll',
           ),
         ],
       ),
@@ -652,6 +783,7 @@ class _DashboardKpiRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = controller;
+    /*
     final scheme = Theme.of(context).colorScheme;
     final failingCount = c.failingRows.length;
     final clientFailing = c.clientMonitor.downCount;
@@ -690,6 +822,83 @@ class _DashboardKpiRow extends StatelessWidget {
             icon: Icons.timer_outlined,
             accentColor: scheme.secondary,
             subtitle: c.lastSuccess == null ? 'No success yet' : 'Polled ${_ago(c.lastSuccess!)}',
+          ),
+        ];
+    */
+    // Gene - Nov, 30, 2026: Added battery-style health gauges and severity-aware Amber vs Rose colors across all 4 dashboard KPI cards.
+    final np = NeumorphicPalette.of(context);
+    final failingCount = c.failingRows.length;
+    final clientFailing = c.clientMonitor.downCount;
+    final hasCriticalFailing = c.matches.any(
+      (m) => !c.isIncidentDismissed(m.row) && m.rule.severity == Severity.critical,
+    );
+    final enabledClients =
+        c.clientMonitor.endpoints.where((e) => e.isEnabled).length;
+    final clientUpRatio = enabledClients == 0
+        ? 1.0
+        : (c.clientMonitor.upCount / enabledClients).clamp(0.0, 1.0);
+    final healthyBrokerRatio = c.allRows.isEmpty
+        ? 1.0
+        : ((c.allRows.length - failingCount) / c.allRows.length).clamp(0.0, 1.0);
+
+    final uniqueTables = c.allRows.map((r) => r.tableTitle).toSet().length;
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final isWide = constraints.maxWidth > 700;
+
+        final cards = [
+          KpiMetricCard(
+            title: 'Watched Brokers',
+            value: '${c.allRows.length}',
+            icon: Icons.dns_outlined,
+            accentColor: np.accentTeal,
+            subtitle: uniqueTables > 0
+                ? 'Across $uniqueTables table(s)'
+                : 'No active tables',
+            batteryRatio: healthyBrokerRatio,
+            batteryColor: failingCount == 0
+                ? np.accentEmerald
+                : (hasCriticalFailing ? np.accentRose : np.accentAmber),
+          ),
+          KpiMetricCard(
+            title: 'Broker Alerts',
+            value: '$failingCount',
+            icon: Icons.warning_amber_rounded,
+            accentColor: failingCount == 0
+                ? np.accentEmerald
+                : (hasCriticalFailing ? np.accentRose : np.accentAmber),
+            subtitle: failingCount == 0
+                ? 'All healthy'
+                : (hasCriticalFailing ? 'Restart required' : 'Warning active'),
+            batteryRatio: failingCount == 0
+                ? 1.0
+                : (hasCriticalFailing ? 0.15 : 0.5),
+          ),
+          KpiMetricCard(
+            title: 'Client URLs',
+            value: '${c.clientMonitor.endpoints.length}',
+            icon: Icons.language_outlined,
+            accentColor: clientFailing == 0 ? np.accentEmerald : np.accentRose,
+            subtitle: '${c.clientMonitor.upCount} up • $clientFailing down',
+            batteryRatio: clientUpRatio,
+            batteryColor: clientFailing == 0
+                ? np.accentEmerald
+                : np.batteryColorForRatio(clientUpRatio),
+          ),
+          KpiMetricCard(
+            title: 'Poll Interval',
+            value: c.settings.brokerCheckEnabled
+                ? '${c.settings.pollIntervalSeconds}s'
+                : 'Paused',
+            icon: Icons.timer_outlined,
+            accentColor: c.settings.brokerCheckEnabled
+                ? np.accentTeal
+                : NeumorphicPalette.batterySlate,
+            subtitle: c.lastSuccess == null
+                ? 'No success yet'
+                : 'Polled ${_ago(c.lastSuccess!)}',
+            batteryRatio: c.settings.brokerCheckEnabled ? 1.0 : 0.0,
           ),
         ];
 
@@ -747,6 +956,7 @@ class _HealthyBrokersBanner extends StatelessWidget {
       ...
     );
     */
+    /*
     // Gene - Nov, 12, 2026: Styled _HealthyBrokersBanner as a skeuomorphic anodized emerald status module.
     return SkeuoPanel(
       showScrews: true,
@@ -787,6 +997,48 @@ class _HealthyBrokersBanner extends StatelessWidget {
         ],
       ),
     );
+    */
+    // Gene - Nov, 30, 2026: Aligned _HealthyBrokersBanner emerald accent with NeumorphicPalette.
+    final np = NeumorphicPalette.of(context);
+    return SkeuoPanel(
+      showScrews: true,
+      accentBorderColor: np.accentEmerald.withValues(alpha: 0.55),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      child: Row(
+        children: [
+          SkeuoLed(color: np.accentEmerald, size: 14),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'All Watched Brokers Operational',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14,
+                    color: scheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'No broker rows currently match an active alert rule.',
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          StatusBadge(
+            label: 'HEALTHY',
+            color: np.accentEmerald,
+            icon: Icons.verified_outlined,
+          ),
+        ],
+      ),
+    );
   }
 }
 
@@ -819,6 +1071,8 @@ class _WatchedBrokerRowsPanelState extends State<_WatchedBrokerRowsPanel> {
   Widget build(BuildContext context) {
     final c = widget.controller;
     final scheme = Theme.of(context).colorScheme;
+    // Gene - Nov, 30, 2026: Use NeumorphicPalette battery colors for All Watched Rows filter pills.
+    final np = NeumorphicPalette.of(context);
     final matchedKeys = {for (final m in c.matches) m.row.key};
     final rulesByRow = <String, List<Rule>>{};
     for (final m in c.matches) {
@@ -916,6 +1170,7 @@ class _WatchedBrokerRowsPanelState extends State<_WatchedBrokerRowsPanel> {
                           spacing: 8,
                           runSpacing: 8,
                           children: [
+                            /*
                             SkeuoFilterPill(
                               label: 'All',
                               count: c.allRows.length,
@@ -938,6 +1193,34 @@ class _WatchedBrokerRowsPanelState extends State<_WatchedBrokerRowsPanel> {
                               count: c.allRows.length - matchingCount,
                               selected: _filter == _BrokerRowFilter.normal,
                               ledColor: const Color(0xFF10B981),
+                              onTap: () => setState(
+                                () => _filter = _BrokerRowFilter.normal,
+                              ),
+                            ),
+                            */
+                            // Gene - Nov, 30, 2026: Unified filter pill LED colors onto NeumorphicPalette battery hues.
+                            SkeuoFilterPill(
+                              label: 'All',
+                              count: c.allRows.length,
+                              selected: _filter == _BrokerRowFilter.all,
+                              ledColor: np.accentTeal,
+                              onTap: () =>
+                                  setState(() => _filter = _BrokerRowFilter.all),
+                            ),
+                            SkeuoFilterPill(
+                              label: 'Matching Rules',
+                              count: matchingCount,
+                              selected: _filter == _BrokerRowFilter.matching,
+                              ledColor: np.accentRose,
+                              onTap: () => setState(
+                                () => _filter = _BrokerRowFilter.matching,
+                              ),
+                            ),
+                            SkeuoFilterPill(
+                              label: 'Healthy',
+                              count: c.allRows.length - matchingCount,
+                              selected: _filter == _BrokerRowFilter.normal,
+                              ledColor: np.accentEmerald,
                               onTap: () => setState(
                                 () => _filter = _BrokerRowFilter.normal,
                               ),
@@ -989,10 +1272,23 @@ class _Section extends StatelessWidget {
       ...
     );
     */
+    /*
     // Gene - Nov, 12, 2026: Upgraded _Section to a skeuomorphic beveled rack module.
     final isAlertSection = color == scheme.error;
     return SkeuoPanel(
       isAlert: isAlertSection,
+      showScrews: true,
+      padding: const EdgeInsets.all(15),
+    */
+    // Gene - Nov, 30, 2026: Highlight critical alert sections with rose panel tint and warning sections with amber accent border.
+    final np = NeumorphicPalette.of(context);
+    final isAlertSection = color == scheme.error || color == np.accentRose;
+    final isWarnSection = !isAlertSection && color == np.accentAmber;
+    return SkeuoPanel(
+      isAlert: isAlertSection,
+      accentBorderColor: isWarnSection
+          ? np.accentAmber.withValues(alpha: np.isDark ? 0.55 : 0.65)
+          : null,
       showScrews: true,
       padding: const EdgeInsets.all(15),
       child: Column(
@@ -1169,14 +1465,30 @@ class _RowsTable extends StatelessWidget {
     }
   }
 
+  // Gene - Nov, 30, 2026: Map broker request status labels to battery-health colors.
+  static Color? _statusChipColor(String status, NeumorphicPalette np) {
+    final s = status.trim().toLowerCase();
+    if (s.contains('fail') || s.contains('err')) return np.accentRose;
+    if (s.contains('in_progress') || s.contains('warn') || s.contains('timeout')) {
+      return np.accentAmber;
+    }
+    if (s == 'ok' || s.contains('done') || s.contains('success')) {
+      return np.accentEmerald;
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    // Gene - Nov, 30, 2026: Unified row highlight, full-width DataTable, Neumorphic row actions, and battery-colored status/elapse cells.
+    final np = NeumorphicPalette.of(context);
     final byRow = <String, List<Rule>>{};
     for (final m in matches) {
       byRow.putIfAbsent(m.row.key, () => []).add(m.rule);
     }
 
+    /*
     Color? rowColor(List<Rule>? rules) {
       if (rules == null || rules.isEmpty) return null;
       final worst = rules.map((r) => r.severity.index).reduce((a, b) => a < b ? a : b);
@@ -1184,6 +1496,17 @@ class _RowsTable extends StatelessWidget {
         Severity.critical => scheme.errorContainer.withValues(alpha: 0.35),
         Severity.warning => scheme.tertiaryContainer.withValues(alpha: 0.35),
         Severity.info => scheme.secondaryContainer.withValues(alpha: 0.35),
+      };
+    }
+    */
+    Color? rowColor(List<Rule>? rules) {
+      if (rules == null || rules.isEmpty) return null;
+      final worst = rules.map((r) => r.severity.index).reduce((a, b) => a < b ? a : b);
+      final alpha = np.isDark ? 0.16 : 0.12;
+      return switch (Severity.values[worst]) {
+        Severity.critical => np.accentRose.withValues(alpha: alpha),
+        Severity.warning => np.accentAmber.withValues(alpha: alpha),
+        Severity.info => np.accentTeal.withValues(alpha: alpha),
       };
     }
 
@@ -1198,6 +1521,16 @@ class _RowsTable extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       child: SingleChildScrollView(
     */
+    /*
+    // Gene - Nov, 19, 2026: One-click Copy button to copy formatted alert description for pasting into another chat group.
+    IconButton(
+      key: ValueKey('copy_alert_message_${r.key}'),
+      icon: const Icon(Icons.copy_outlined, size: 18),
+      tooltip: 'Copy alert message',
+      onPressed: () => _handleCopyAlertMessage(context, r),
+    ),
+    */
+    /*
     // Gene - Nov, 12, 2026: Enclosed _RowsTable inside a recessed SkeuoInsetWell bay.
     return SkeuoInsetWell(
       padding: EdgeInsets.zero,
@@ -1235,15 +1568,6 @@ class _RowsTable extends StatelessWidget {
                             tooltip: 'Check if recovered',
                             onPressed: () => _handleCheckRecovery(context, r),
                           ),
-                          /*
-                          // Gene - Nov, 19, 2026: One-click Copy button to copy formatted alert description for pasting into another chat group.
-                          IconButton(
-                            key: ValueKey('copy_alert_message_${r.key}'),
-                            icon: const Icon(Icons.copy_outlined, size: 18),
-                            tooltip: 'Copy alert message',
-                            onPressed: () => _handleCopyAlertMessage(context, r),
-                          ),
-                          */
                           // Gene - Nov, 30, 2026: Pass matching rules for this row so Copy alert message uses any per-rule template override.
                           IconButton(
                             key: ValueKey('copy_alert_message_${r.key}'),
@@ -1360,6 +1684,306 @@ class _RowsTable extends StatelessWidget {
                 ],
               ),
           ],
+        ),
+      ),
+    );
+    */
+    // Gene - Nov, 30, 2026: Full-width Neumorphic DataTable inside SkeuoInsetWell with battery-semantic row highlights, status chips, elapse colors, and compact NeumorphicButton actions.
+    return SkeuoInsetWell(
+      padding: EdgeInsets.zero,
+      borderRadius: 12,
+      child: LayoutBuilder(
+        builder: (context, constraints) => SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minWidth: constraints.maxWidth),
+            child: DataTable(
+              columnSpacing: 18,
+              headingRowHeight: 40,
+              dataRowMinHeight: 36,
+              dataRowMaxHeight: 46,
+              columns: [
+                if (showActions) const DataColumn(label: Text('Actions')),
+                const DataColumn(label: Text('Rule')),
+                const DataColumn(label: Text('Table')),
+                const DataColumn(label: Text('App')),
+                const DataColumn(label: Text('Program')),
+                const DataColumn(label: Text('Server')),
+                const DataColumn(label: Text('Time')),
+                const DataColumn(label: Text('Elapse'), numeric: true),
+                const DataColumn(label: Text('Status')),
+              ],
+              rows: [
+                for (final r in rows)
+                  DataRow(
+                    color: WidgetStatePropertyAll(rowColor(byRow[r.key])),
+                    cells: [
+                      if (showActions)
+                        DataCell(
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              NeumorphicButton(
+                                compact: true,
+                                icon: const Icon(Icons.sync),
+                                tooltip: 'Check if recovered',
+                                onPressed: () => _handleCheckRecovery(context, r),
+                              ),
+                              const SizedBox(width: 6),
+                              NeumorphicButton(
+                                key: ValueKey('copy_alert_message_${r.key}'),
+                                compact: true,
+                                icon: const Icon(Icons.copy_outlined),
+                                tooltip: 'Copy alert message',
+                                onPressed: () => _handleCopyAlertMessage(
+                                  context,
+                                  r,
+                                  matchingRules: byRow[r.key],
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  borderRadius: BorderRadius.circular(12),
+                                  gradient: LinearGradient(
+                                    begin: Alignment.topLeft,
+                                    end: Alignment.bottomRight,
+                                    colors: [
+                                      np.convexTopLeft,
+                                      np.convexBottomRight,
+                                    ],
+                                  ),
+                                  border: Border.all(
+                                    color: np.rimBorder,
+                                    width: 0.9,
+                                  ),
+                                  boxShadow: [
+                                    BoxShadow(
+                                      color: np.shadowDark,
+                                      offset: const Offset(2.5, 2.5),
+                                      blurRadius: 5,
+                                    ),
+                                    BoxShadow(
+                                      color: np.shadowLight,
+                                      offset: const Offset(-2.5, -2.5),
+                                      blurRadius: 5,
+                                    ),
+                                  ],
+                                ),
+                                /*
+                                child: PopupMenuButton<String>(
+                                  tooltip: 'Disable or mute alert',
+                                  padding: const EdgeInsets.all(6),
+                                  constraints: const BoxConstraints(
+                                    minWidth: 31,
+                                    minHeight: 27,
+                                  ),
+                                  icon: Icon(
+                                    Icons.notifications_off_outlined,
+                                    size: 15,
+                                    color: scheme.onSurface,
+                                  ),
+                                */
+                                /*
+                                // Gene - Nov, 30, 2026: Shrink-wrap PopupMenuButton tap target so its height matches adjacent compact NeumorphicButtons inside DataRow.
+                                child: Theme(
+                                  data: Theme.of(context).copyWith(
+                                    materialTapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  child: PopupMenuButton<String>(
+                                    tooltip: 'Disable or mute alert',
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 6,
+                                    ),
+                                    constraints: const BoxConstraints(
+                                      minWidth: 31,
+                                      minHeight: 27,
+                                    ),
+                                    icon: Icon(
+                                      Icons.notifications_off_outlined,
+                                      size: 15,
+                                      color: scheme.onSurface,
+                                    ),
+                                */
+                                // Gene - Nov, 30, 2026: Use child Padding+Icon on PopupMenuButton so it renders a compact InkWell matching the 27px height of adjacent NeumorphicButtons.
+                                child: PopupMenuButton<String>(
+                                  tooltip: 'Disable or mute alert',
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 8,
+                                      vertical: 6,
+                                    ),
+                                    child: Icon(
+                                      Icons.notifications_off_outlined,
+                                      size: 15,
+                                      color: scheme.onSurface,
+                                    ),
+                                  ),
+                                  onSelected: (val) =>
+                                      _handleDisableAlert(context, r, val),
+                                  itemBuilder: (ctx) => [
+                                    const PopupMenuItem(
+                                      value: 'dismiss',
+                                      child: Row(
+                                        children: [
+                                          Icon(Icons.close, size: 16),
+                                          SizedBox(width: 8),
+                                          Text('Dismiss this alert'),
+                                        ],
+                                      ),
+                                    ),
+                                    if (r.server.isNotEmpty)
+                                      PopupMenuItem(
+                                        value: 'mute_server',
+                                        child: Row(
+                                          children: [
+                                            const Icon(
+                                              Icons.volume_off_outlined,
+                                              size: 16,
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Text('Mute server ${r.server}'),
+                                          ],
+                                        ),
+                                      ),
+                                    if (r.app.isNotEmpty)
+                                      PopupMenuItem(
+                                        value: 'mute_app',
+                                        child: Row(
+                                          children: [
+                                            const Icon(
+                                              Icons.block_outlined,
+                                              size: 16,
+                                            ),
+                                            const SizedBox(width: 8),
+                                            Text('Mute app ${r.app}'),
+                                          ],
+                                        ),
+                                      ),
+                                  ],
+                                ),
+                                /* ), */
+                              ),
+                            ],
+                          ),
+                        ),
+                      DataCell(
+                        byRow[r.key] != null && byRow[r.key]!.isNotEmpty
+                            ? Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  for (final rule in byRow[r.key]!) ...[
+                                    StatusBadge(
+                                      label: rule.name,
+                                      color: switch (rule.severity) {
+                                        Severity.critical => np.accentRose,
+                                        Severity.warning => np.accentAmber,
+                                        Severity.info => np.accentTeal,
+                                      },
+                                      isPill: false,
+                                    ),
+                                    const SizedBox(width: 4),
+                                  ],
+                                ],
+                              )
+                            : const Text('-'),
+                      ),
+                      DataCell(
+                        Text(
+                          r.tableTitle,
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                      ),
+                      DataCell(TagPill(text: r.app)),
+                      DataCell(TagPill(text: r.program)),
+                      DataCell(TagPill(text: r.server)),
+                      DataCell(
+                        Text(
+                          r.time,
+                          style: const TextStyle(
+                            fontFamily: 'monospace',
+                            fontFeatures: [FontFeature.tabularFigures()],
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                      DataCell(
+                        Text(
+                          '${r.elapse ?? '?'}${r.elapse != null ? 's' : ''}',
+                          style: TextStyle(
+                            fontFamily: 'monospace',
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                            color: (r.elapse != null && r.elapse! <= 1)
+                                ? np.accentRose
+                                : (r.elapse != null && r.elapse! >= 600)
+                                    ? np.accentAmber
+                                    : null,
+                          ),
+                        ),
+                      ),
+                      DataCell(
+                        Builder(
+                          builder: (context) {
+                            final statusColor = _statusChipColor(r.status, np);
+                            final textColor = statusColor == null
+                                ? scheme.onSurface
+                                : (np.isDark
+                                    ? HSLColor.fromColor(statusColor)
+                                        .withLightness(
+                                          (HSLColor.fromColor(statusColor)
+                                                      .lightness +
+                                                  0.18)
+                                              .clamp(0.65, 0.92),
+                                        )
+                                        .toColor()
+                                    : HSLColor.fromColor(statusColor)
+                                        .withLightness(
+                                          (HSLColor.fromColor(statusColor)
+                                                      .lightness -
+                                                  0.16)
+                                              .clamp(0.18, 0.40),
+                                        )
+                                        .toColor());
+                            return Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 3,
+                              ),
+                              decoration: BoxDecoration(
+                                color: statusColor != null
+                                    ? statusColor.withValues(
+                                        alpha: np.isDark ? 0.2 : 0.14,
+                                      )
+                                    : np.concaveTopLeft.withValues(alpha: 0.6),
+                                borderRadius: BorderRadius.circular(8),
+                                border: Border.all(
+                                  color: statusColor != null
+                                      ? statusColor.withValues(alpha: 0.45)
+                                      : np.shadowDark.withValues(alpha: 0.45),
+                                  width: 0.9,
+                                ),
+                              ),
+                              child: Text(
+                                r.status,
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: textColor,
+                                ),
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+          ),
         ),
       ),
     );

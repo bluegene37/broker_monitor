@@ -10,6 +10,8 @@ import '../rules/rules_store.dart';
 import 'rule_editor_dialog.dart';
 // Gene - Nov, 12, 2026: Imported skeuomorphic hardware widgets for beveled rule modules and jewel severity LEDs.
 import 'skeuomorphic_widgets.dart';
+// Gene - Nov, 30, 2026: Imported ui_components for battery-colored StatusBadge severity pills on RulesPage.
+import 'ui_components.dart';
 
 class RulesPage extends StatelessWidget {
   const RulesPage({required this.controller, super.key});
@@ -133,6 +135,7 @@ class RulesPage extends StatelessWidget {
       builder: (context, _) {
         final rules = controller.rules;
         final invalid = controller.invalidRules;
+        /*
         return Scaffold(
           appBar: AppBar(
             title: const Text('Rules'),
@@ -156,6 +159,108 @@ class RulesPage extends StatelessWidget {
           ),
           body: rules.isEmpty
               ? const Center(child: Text('No rules. Click + to add one.'))
+        */
+        // Gene - Nov, 30, 2026: Upgraded RulesPage to NeumorphicBackground, extruded clay AppBar with NeumorphicButtons, and Neumorphic empty state.
+        final np = NeumorphicPalette.of(context);
+        return NeumorphicBackground(
+          child: Scaffold(
+            backgroundColor: Colors.transparent,
+            appBar: AppBar(
+              backgroundColor: Colors.transparent,
+              flexibleSpace: DecoratedBox(
+                decoration: BoxDecoration(
+                  gradient: LinearGradient(
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    colors: [np.convexTopLeft, np.convexBottomRight],
+                  ),
+                  border: Border(
+                    top: BorderSide(
+                      color: np.lightShadow.withValues(alpha: np.isDark ? 0.65 : 0.95),
+                      width: 1.0,
+                    ),
+                    bottom: BorderSide(
+                      color: np.darkShadow.withValues(alpha: 0.7),
+                      width: 1.2,
+                    ),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: np.darkShadow.withValues(alpha: np.isDark ? 0.6 : 0.45),
+                      offset: const Offset(0, 4),
+                      blurRadius: 10,
+                    ),
+                  ],
+                ),
+              ),
+              title: const Text('Rules'),
+              actions: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: NeumorphicButton(
+                    compact: true,
+                    tooltip: 'Import rules from JSON',
+                    onPressed: () => _import(context),
+                    icon: const Icon(Icons.file_upload_outlined),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 3),
+                  child: NeumorphicButton(
+                    compact: true,
+                    tooltip: 'Export rules to JSON',
+                    onPressed: rules.isEmpty ? null : () => _export(context),
+                    icon: const Icon(Icons.file_download_outlined),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(left: 3, right: 12),
+                  child: NeumorphicButton(
+                    compact: true,
+                    tone: NeumorphicButtonTone.primary,
+                    tooltip: 'New rule',
+                    onPressed: () => _add(context),
+                    icon: const Icon(Icons.add),
+                    label: 'New rule',
+                  ),
+                ),
+              ],
+            ),
+            body: rules.isEmpty
+                ? Center(
+                    child: NeumorphicPanel(
+                      depth: 4,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 32,
+                        vertical: 28,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.rule_folder_outlined,
+                            size: 40,
+                            color: np.accentTeal,
+                          ),
+                          const SizedBox(height: 12),
+                          const Text(
+                            'No rules. Click + to add one.',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                          const SizedBox(height: 14),
+                          NeumorphicButton(
+                            tone: NeumorphicButtonTone.primary,
+                            icon: const Icon(Icons.add),
+                            label: 'New rule',
+                            onPressed: () => _add(context),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
               /*
               : ListView.separated(
                   padding: const EdgeInsets.symmetric(vertical: 8),
@@ -176,6 +281,7 @@ class RulesPage extends StatelessWidget {
                     final warning = error == null ? r.validationWarning : null;
                     final scheme = Theme.of(context).colorScheme;
                     final isDark = Theme.of(context).brightness == Brightness.dark;
+                    /*
                     final warningColor =
                         isDark ? const Color(0xFFF59E0B) : const Color(0xFFD97706);
                     final ledColor = !r.enabled
@@ -198,6 +304,42 @@ class RulesPage extends StatelessWidget {
                             const SizedBox(width: 8),
                             Switch(
                               value: r.enabled,
+                              onChanged: (v) => _toggle(r, v),
+                            ),
+                          ],
+                        ),
+                    */
+                    // Gene - Nov, 30, 2026: Applied Neumorphic card depth, battery-color severity accents, and NeumorphicToggleSwitch on RulesPage.
+                    final warningColor =
+                        isDark ? np.accentAmber : const Color(0xFFD97706);
+                    final severityColor = switch (r.severity) {
+                      Severity.critical => np.accentRose,
+                      Severity.warning => np.accentAmber,
+                      Severity.info => np.accentTeal,
+                    };
+                    final ledColor = !r.enabled
+                        ? NeumorphicPalette.batterySlate
+                        : r.kind == RuleKind.ignore
+                            ? const Color(0xFF8B5CF6)
+                            : severityColor;
+                    return SkeuoPanel(
+                      depth: 3.5,
+                      isAlert: error != null,
+                      accentBorderColor: error != null
+                          ? null
+                          : (r.enabled && r.kind == RuleKind.alert
+                              ? severityColor.withValues(alpha: isDark ? 0.42 : 0.48)
+                              : null),
+                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      child: ListTile(
+                        leading: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SkeuoLed(color: ledColor, size: 9, glow: r.enabled),
+                            const SizedBox(width: 10),
+                            NeumorphicToggleSwitch(
+                              value: r.enabled,
+                              tooltip: r.enabled ? 'Disable rule' : 'Enable rule',
                               onChanged: (v) => _toggle(r, v),
                             ),
                           ],
@@ -242,9 +384,19 @@ class RulesPage extends StatelessWidget {
                           crossAxisAlignment: WrapCrossAlignment.center,
                           children: [
                             if (r.kind == RuleKind.alert) ...[
+                              /*
                               Chip(
                                 label: Text(r.severity.name),
                                 visualDensity: VisualDensity.compact,
+                              ),
+                              */
+                              // Gene - Nov, 30, 2026: Replaced flat Material Chip with battery-colored StatusBadge severity pill.
+                              StatusBadge(
+                                label: r.severity.name,
+                                color: r.enabled
+                                    ? severityColor
+                                    : NeumorphicPalette.batterySlate,
+                                isPill: true,
                               ),
                               // Gene - Nov, 24, 2026: Show language icon indicator on RulesPage when a rule also verifies Client Base URL down status.
                               if (r.checkClientUrlDown)
@@ -307,6 +459,7 @@ class RulesPage extends StatelessWidget {
                     );
                   },
                 ),
+          ),
         );
       },
     );

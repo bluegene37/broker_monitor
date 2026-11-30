@@ -15,6 +15,10 @@ import 'package:broker_monitor/src/rules/rules_store.dart';
 import 'package:broker_monitor/src/settings/settings_store.dart';
 import 'package:broker_monitor/src/ui/app_theme.dart';
 import 'package:broker_monitor/src/ui/neumorphic_widgets.dart';
+// Gene - Nov, 30, 2026: Imported RulesPage, SettingsDialog, and ui_components to verify battery-color KPIs, RulesPage Neumorphic controls, and SettingsDialog cards.
+import 'package:broker_monitor/src/ui/rules_page.dart';
+import 'package:broker_monitor/src/ui/settings_dialog.dart';
+import 'package:broker_monitor/src/ui/ui_components.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -217,6 +221,196 @@ void main() {
 
       await tester.tap(find.byType(NeumorphicToggleSwitch));
       expect(toggled, isTrue);
+    },
+  );
+
+  // Gene - Nov, 30, 2026: Verify battery-gauge KPI bars, warning vs critical severity colors, RulesPage Neumorphic controls, and SettingsDialog cards + capture Light/Dark screenshots.
+  testWidgets(
+    'Neumorphic battery dashboard, RulesPage, and SettingsDialog render cleanly in Light & Dark modes',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 860);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      Future<void> captureScreenshot(
+        GlobalKey key,
+        String filename,
+      ) async {
+        await tester.runAsync(() async {
+          final boundary =
+              key.currentContext?.findRenderObject() as RenderRepaintBoundary?;
+          if (boundary != null) {
+            final img = await boundary.toImage(pixelRatio: 1.5);
+            final byteData =
+                await img.toByteData(format: ui.ImageByteFormat.png);
+            if (byteData != null) {
+              final dir = Directory(
+                '${Platform.environment['HOME']}/Documents/personal_projects/screenshots/broker_monitor',
+              );
+              if (!dir.existsSync()) dir.createSync(recursive: true);
+              await File('${dir.path}/$filename')
+                  .writeAsBytes(byteData.buffer.asUint8List());
+            }
+          }
+        });
+      }
+
+      const warningOnlyHtml = '''
+      <html><body>
+        <h3>Last hour Failed requests</h3>
+        <table>
+          <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB2</td><td>10:01:00</td><td>0</td><td>FAIL</td></tr>
+            <tr><td>WaterBrothers</td><td>GetJobs</td><td>WEB3</td><td>10:02:00</td><td>14</td><td>OK</td></tr>
+          </tbody>
+        </table>
+        <h3>Long Requests (>10 secs)</h3>
+        <table>
+          <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
+          <tbody>
+            <tr><td>ClientPortal</td><td>SyncLedger</td><td>WEB4</td><td>09:50:00</td><td>640</td><td>IN_PROGRESS</td></tr>
+          </tbody>
+        </table>
+      </body></html>
+      ''';
+
+      final mockHttp = MockClient((req) async {
+        if (req.url.host.startsWith('down')) {
+          return http.Response('Bad Gateway', 502);
+        }
+        return http.Response('OK', 200);
+      });
+      final settingsStore = SettingsStore();
+      final desktop = _FakeDesktopNotifier();
+      final connectivity = _FakeConnectivity();
+
+      final epUp = ClientEndpoint(url: 'https://propest.example.com/');
+      final epDown = ClientEndpoint(url: 'https://downclient.example.com/');
+      final clientCtrl = ClientMonitorController(
+        store: ClientUrlStore(),
+        checker: ClientUrlChecker(client: mockHttp),
+        settingsStore: settingsStore,
+        desktop: desktop,
+        teams: TeamsNotifier(client: mockHttp),
+        connectivityChecker: connectivity,
+        retryDelay: Duration.zero,
+      )
+        ..endpoints = [epUp, epDown]
+        ..latestResults = {
+          epUp.url: ClientCheckResult(
+            endpoint: epUp,
+            isUp: true,
+            statusCode: 200,
+            latencyMs: 42,
+            checkedAt: DateTime(2026, 11, 30, 9, 0),
+          ),
+          epDown.url: ClientCheckResult(
+            endpoint: epDown,
+            isUp: false,
+            statusCode: 502,
+            latencyMs: 210,
+            error: 'HTTP 502',
+            checkedAt: DateTime(2026, 11, 30, 9, 0),
+          ),
+        }
+        ..failingUrls = {epDown.url};
+
+      final controller = MonitorController(
+        store: settingsStore,
+        rulesStore: RulesStore(),
+        desktop: desktop,
+        teams: TeamsNotifier(client: mockHttp),
+        connectivityChecker: connectivity,
+        clientMonitor: clientCtrl,
+        fetcher: (_, _) async => warningOnlyHtml,
+      );
+      addTearDown(controller.dispose);
+
+      await controller.updateRules(await RulesStore().load());
+      await controller.pollNow(manual: true);
+
+      final dashKey = GlobalKey();
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: dashKey,
+          child: BrokerMonitorApp(controller: controller, showSplash: false),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // All 4 KPI cards display NeumorphicBatteryBar, and Warning-only rules show Warning active (Amber) rather than Restart required (Red).
+      expect(find.byType(NeumorphicBatteryBar), findsNWidgets(4));
+      expect(find.text('Warning active'), findsOneWidget);
+      expect(find.text('Restart required'), findsNothing);
+      final alertsCard = tester.widget<KpiMetricCard>(
+        find.widgetWithText(KpiMetricCard, 'BROKER ALERTS'),
+      );
+      expect(alertsCard.accentColor, NeumorphicPalette.light.accentAmber);
+      expect(alertsCard.batteryRatio, 0.5);
+
+      await captureScreenshot(dashKey, 'neumorphic_battery_dashboard_light.png');
+
+      await tester.tap(find.byTooltip('Switch to Dark mode'));
+      await tester.pumpAndSettle();
+      await captureScreenshot(dashKey, 'neumorphic_battery_dashboard_dark.png');
+
+      // Verify SettingsDialog renders grouped NeumorphicPanel cards cleanly.
+      await tester.tap(find.byTooltip('Settings'));
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byType(SettingsDialog),
+          matching: find.byType(NeumorphicPanel),
+        ),
+        findsWidgets,
+      );
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await tester.pumpAndSettle();
+
+      // Verify RulesPage renders NeumorphicToggleSwitch + battery-colored StatusBadge and capture screenshots.
+      final rulesKey = GlobalKey();
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: rulesKey,
+          child: MaterialApp(
+            theme: AppTheme.lightTheme,
+            home: RulesPage(controller: controller),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(
+        find.descendant(
+          of: find.byType(RulesPage),
+          matching: find.byType(NeumorphicToggleSwitch),
+        ),
+        findsNWidgets(controller.rules.length),
+      );
+      expect(
+        find.descendant(
+          of: find.byType(RulesPage),
+          matching: find.byType(StatusBadge),
+        ),
+        findsWidgets,
+      );
+      await captureScreenshot(rulesKey, 'neumorphic_rules_light.png');
+
+      await tester.pumpWidget(
+        RepaintBoundary(
+          key: rulesKey,
+          child: MaterialApp(
+            theme: AppTheme.darkTheme,
+            home: RulesPage(controller: controller),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await captureScreenshot(rulesKey, 'neumorphic_rules_dark.png');
     },
   );
 }

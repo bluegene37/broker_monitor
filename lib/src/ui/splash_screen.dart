@@ -70,9 +70,15 @@ class _SplashScreenState extends State<SplashScreen>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-
+    /*
     return Scaffold(
       backgroundColor: theme.scaffoldBackgroundColor,
+    */
+    // Gene - Nov, 30, 2026: Wrapped SplashScreen inside NeumorphicBackground and aligned accents with NeumorphicPalette battery hues.
+    final np = NeumorphicPalette.of(context);
+    return NeumorphicBackground(
+      child: Scaffold(
+        backgroundColor: Colors.transparent,
       body: Center(
         // Gene - Nov, 12, 2026: Wrapped SplashScreen inside a skeuomorphic brushed-metal rackmount startup plaque with corner screws and glowing LED status lamp.
         child: SkeuoPanel(
@@ -126,7 +132,11 @@ class _SplashScreenState extends State<SplashScreen>
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  /*
                   const SkeuoLed(color: Color(0xFF10B981), size: 10),
+                  */
+                  // Gene - Nov, 30, 2026: Use NeumorphicPalette emerald accent for startup status LED.
+                  SkeuoLed(color: np.accentEmerald, size: 10),
                   const SizedBox(width: 10),
                   Text(
                     'Broker Monitor',
@@ -176,6 +186,7 @@ class _SplashScreenState extends State<SplashScreen>
             ],
           ),
         ),
+      ),
       ),
     );
   }

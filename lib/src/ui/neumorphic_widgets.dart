@@ -60,6 +60,37 @@ class NeumorphicPalette extends ThemeExtension<NeumorphicPalette> {
   Color get alertConvexTopLeft => alertTopLeft;
   Color get alertConvexBottomRight => alertBottomRight;
 
+  // Gene - Nov, 30, 2026: Unified battery-health slate color and ratio/LCD accent helpers.
+  static const Color batterySlate = Color(0xFF64748B);
+
+  Color batteryColorForRatio(double ratio) {
+    if (ratio >= 0.99) return accentEmerald;
+    if (ratio >= 0.70) return accentAmber;
+    return accentRose;
+  }
+
+  Color lcdAccentFor(Color accent) {
+    if (accent == accentRose ||
+        accent == Colors.red ||
+        accent == const Color(0xFFEF4444)) {
+      return const Color(0xFFFF6B7A);
+    }
+    if (accent == accentAmber ||
+        accent == Colors.orange ||
+        accent == Colors.amber ||
+        accent == Colors.amber.shade800) {
+      return const Color(0xFFFBBF24);
+    }
+    if (accent == accentEmerald || accent == Colors.green) {
+      return const Color(0xFF34D399);
+    }
+    if (accent == batterySlate || accent == Colors.grey) {
+      return const Color(0xFF94A3B8);
+    }
+    return const Color(0xFF5EEAD4);
+  }
+
+  /*
   /// Light Mode: Porcelain Alabaster Soft Clay
   static const light = NeumorphicPalette(
     isDark: false,
@@ -75,6 +106,32 @@ class NeumorphicPalette extends ThemeExtension<NeumorphicPalette> {
     rimBorder: Color(0x66FFFFFF),
     lcdRecessedTop: Color(0xFF161C26),
     lcdRecessedBottom: Color(0xFF1F2836),
+    primaryTopLeft: Color(0xFF14B8A6),
+    primaryBottomRight: Color(0xFF0D9488),
+    dangerTopLeft: Color(0xFFF43F5E),
+    dangerBottomRight: Color(0xFFE11D48),
+    accentEmerald: Color(0xFF10B981),
+    accentRose: Color(0xFFF43F5E),
+    accentAmber: Color(0xFFF59E0B),
+    accentTeal: Color(0xFF0D9488),
+  );
+  */
+  // Gene - Nov, 30, 2026: Softened Light-mode LCD bay tones to harmonize with Porcelain Alabaster soft clay while preserving baseClay/shadow invariants.
+  /// Light Mode: Porcelain Alabaster Soft Clay
+  static const light = NeumorphicPalette(
+    isDark: false,
+    baseBg: Color(0xFFE4EBF5),
+    convexTopLeft: Color(0xFFEDF3FC),
+    convexBottomRight: Color(0xFFDCE4F0),
+    concaveTopLeft: Color(0xFFD0DAE8),
+    concaveBottomRight: Color(0xFFF4F8FD),
+    shadowLight: Color(0xFFFFFFFF),
+    shadowDark: Color(0xFFBCC7D6),
+    alertTopLeft: Color(0xFFFAE6E9),
+    alertBottomRight: Color(0xFFF3D2D7),
+    rimBorder: Color(0x66FFFFFF),
+    lcdRecessedTop: Color(0xFF1E293B),
+    lcdRecessedBottom: Color(0xFF273449),
     primaryTopLeft: Color(0xFF14B8A6),
     primaryBottomRight: Color(0xFF0D9488),
     dangerTopLeft: Color(0xFFF43F5E),
@@ -797,6 +854,7 @@ class NeumorphicSearchField extends StatelessWidget {
                 color: scheme.onSurface,
                 fontWeight: FontWeight.w500,
               ),
+              /*
               decoration: InputDecoration(
                 hintText: hintText,
                 hintStyle: TextStyle(
@@ -804,6 +862,21 @@ class NeumorphicSearchField extends StatelessWidget {
                   color: scheme.onSurfaceVariant.withValues(alpha: 0.72),
                 ),
                 border: InputBorder.none,
+                isDense: true,
+                contentPadding: const EdgeInsets.symmetric(vertical: 8),
+              ),
+              */
+              // Gene - Nov, 30, 2026: Explicitly disable filled background inside NeumorphicInsetWell so AppTheme inputDecorationTheme does not paint a nested box.
+              decoration: InputDecoration(
+                filled: false,
+                hintText: hintText,
+                hintStyle: TextStyle(
+                  fontSize: 12.5,
+                  color: scheme.onSurfaceVariant.withValues(alpha: 0.72),
+                ),
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
                 isDense: true,
                 contentPadding: const EdgeInsets.symmetric(vertical: 8),
               ),
@@ -887,6 +960,87 @@ class NeumorphicHistoryStrip extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+// Gene - Nov, 30, 2026: Segmented battery-style health bar with glowing lit cells and terminal cap for Neumorphic KPI displays.
+/// Compact segmented battery gauge showing health ratio inside recessed LCD bays.
+class NeumorphicBatteryBar extends StatelessWidget {
+  const NeumorphicBatteryBar({
+    required this.ratio,
+    this.activeColor,
+    this.segments = 10,
+    this.height = 5.0,
+    super.key,
+  });
+
+  final double ratio;
+  final Color? activeColor;
+  final int segments;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = NeumorphicPalette.of(context);
+    final clamped = ratio.clamp(0.0, 1.0);
+    final litCount = (clamped * segments).round();
+    final litColor = activeColor ?? p.lcdAccentFor(p.batteryColorForRatio(clamped));
+
+    return Row(
+      children: [
+        Expanded(
+          child: Container(
+            padding: const EdgeInsets.all(2),
+            decoration: BoxDecoration(
+              color: const Color(0xFF0B1120).withValues(alpha: 0.55),
+              borderRadius: BorderRadius.circular(5),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.08),
+                width: 0.7,
+              ),
+            ),
+            child: Row(
+              children: [
+                for (int i = 0; i < segments; i++) ...[
+                  if (i > 0) const SizedBox(width: 2),
+                  Expanded(
+                    child: Container(
+                      height: height,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(2),
+                        color: i < litCount
+                            ? litColor
+                            : const Color(0xFF334155).withValues(alpha: 0.45),
+                        boxShadow: i < litCount
+                            ? [
+                                BoxShadow(
+                                  color: litColor.withValues(alpha: 0.45),
+                                  blurRadius: 3,
+                                ),
+                              ]
+                            : null,
+                      ),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 1.5),
+        Container(
+          width: 2.5,
+          height: height + 1,
+          decoration: BoxDecoration(
+            color: (litCount == segments ? litColor : const Color(0xFF475569))
+                .withValues(alpha: 0.75),
+            borderRadius: const BorderRadius.horizontal(
+              right: Radius.circular(1.5),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

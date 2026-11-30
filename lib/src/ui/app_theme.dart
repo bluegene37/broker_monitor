@@ -240,6 +240,7 @@ class AppTheme {
         shape: const StadiumBorder(),
         side: BorderSide(color: NeumorphicPalette.light.lightShadow),
       ),
+      /*
       dataTableTheme: DataTableThemeData(
         headingRowColor: WidgetStatePropertyAll(NeumorphicPalette.light.concaveCenter),
         headingTextStyle: TextStyle(
@@ -252,6 +253,24 @@ class AppTheme {
           fontSize: 12.5,
         ),
       ),
+    );
+      */
+      // Gene - Nov, 30, 2026: Added unified Neumorphic input, switch, and checkbox themes alongside dataTableTheme in Light mode.
+      dataTableTheme: DataTableThemeData(
+        headingRowColor: WidgetStatePropertyAll(NeumorphicPalette.light.concaveCenter),
+        headingTextStyle: TextStyle(
+          fontWeight: FontWeight.w700,
+          color: colorScheme.onSurface,
+          fontSize: 12.5,
+        ),
+        dataTextStyle: TextStyle(
+          color: colorScheme.onSurface,
+          fontSize: 12.5,
+        ),
+      ),
+      inputDecorationTheme: _inputDecorationTheme(NeumorphicPalette.light),
+      switchTheme: _switchTheme(NeumorphicPalette.light),
+      checkboxTheme: _checkboxTheme(NeumorphicPalette.light),
     );
   }
 
@@ -482,6 +501,7 @@ class AppTheme {
         shape: const StadiumBorder(),
         side: BorderSide(color: NeumorphicPalette.dark.lightShadow),
       ),
+      /*
       dataTableTheme: DataTableThemeData(
         headingRowColor: WidgetStatePropertyAll(NeumorphicPalette.dark.concaveCenter),
         headingTextStyle: TextStyle(
@@ -495,5 +515,88 @@ class AppTheme {
         ),
       ),
     );
+      */
+      // Gene - Nov, 30, 2026: Added unified Neumorphic input, switch, and checkbox themes alongside dataTableTheme in Dark mode.
+      dataTableTheme: DataTableThemeData(
+        headingRowColor: WidgetStatePropertyAll(NeumorphicPalette.dark.concaveCenter),
+        headingTextStyle: TextStyle(
+          fontWeight: FontWeight.w700,
+          color: colorScheme.onSurface,
+          fontSize: 12.5,
+        ),
+        dataTextStyle: TextStyle(
+          color: colorScheme.onSurface,
+          fontSize: 12.5,
+        ),
+      ),
+      inputDecorationTheme: _inputDecorationTheme(NeumorphicPalette.dark),
+      switchTheme: _switchTheme(NeumorphicPalette.dark),
+      checkboxTheme: _checkboxTheme(NeumorphicPalette.dark),
+    );
   }
+
+  // Gene - Nov, 30, 2026: Shared Neumorphic concave input, switch, and checkbox themes for dialogs and forms.
+  static InputDecorationTheme _inputDecorationTheme(NeumorphicPalette np) {
+    final baseBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide(
+        color: np.darkShadow.withValues(alpha: np.isDark ? 0.9 : 0.7),
+      ),
+    );
+    return InputDecorationTheme(
+      filled: true,
+      fillColor: np.isDark
+          ? np.concaveTopLeft.withValues(alpha: 0.72)
+          : np.concaveTopLeft.withValues(alpha: 0.35),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      border: baseBorder,
+      enabledBorder: baseBorder,
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: np.accentTeal, width: 1.5),
+      ),
+      errorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: np.accentRose, width: 1.2),
+      ),
+      focusedErrorBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide(color: np.accentRose, width: 1.5),
+      ),
+    );
+  }
+
+  static SwitchThemeData _switchTheme(NeumorphicPalette np) => SwitchThemeData(
+        thumbColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return np.isDark ? const Color(0xFFF8FAFC) : Colors.white;
+          }
+          return np.isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+        }),
+        trackColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return np.accentTeal.withValues(alpha: np.isDark ? 0.55 : 0.45);
+          }
+          return np.concaveTopLeft;
+        }),
+        trackOutlineColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return np.accentTeal.withValues(alpha: 0.8);
+          }
+          return np.darkShadow.withValues(alpha: 0.8);
+        }),
+      );
+
+  static CheckboxThemeData _checkboxTheme(NeumorphicPalette np) =>
+      CheckboxThemeData(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(4.5)),
+        fillColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.selected)) {
+            return np.accentTeal;
+          }
+          return Colors.transparent;
+        }),
+        checkColor: const WidgetStatePropertyAll(Colors.white),
+        side: BorderSide(color: np.darkShadow, width: 1.3),
+      );
 }

@@ -263,6 +263,7 @@ class SkeuoPalette extends ThemeExtension<SkeuoPalette> {
 
 /// Raised 3D brushed-metal hardware panel with top specular bevel, machined border,
 /// layered drop shadow, and optional corner rackmount screw heads.
+/*
 class SkeuoPanel extends StatelessWidget {
   const SkeuoPanel({
     required this.child,
@@ -282,6 +283,29 @@ class SkeuoPanel extends StatelessWidget {
   final bool isAlert;
   final bool showScrews;
   final Color? accentBorderColor;
+*/
+// Gene - Nov, 30, 2026: Added optional depth parameter to SkeuoPanel so nested row cards avoid shadow clipping.
+class SkeuoPanel extends StatelessWidget {
+  const SkeuoPanel({
+    required this.child,
+    this.padding = const EdgeInsets.all(14),
+    this.margin,
+    this.borderRadius = 12,
+    this.isAlert = false,
+    this.showScrews = false,
+    this.accentBorderColor,
+    this.depth = 6.0,
+    super.key,
+  });
+
+  final Widget child;
+  final EdgeInsetsGeometry padding;
+  final EdgeInsetsGeometry? margin;
+  final double borderRadius;
+  final bool isAlert;
+  final bool showScrews;
+  final Color? accentBorderColor;
+  final double depth;
 
   @override
   Widget build(BuildContext context) {
@@ -348,6 +372,7 @@ class SkeuoPanel extends StatelessWidget {
       ),
     );
     */
+    /*
     // Gene - Nov, 12, 2026: Upgraded SkeuoPanel to SpatialGlassPanel floating visionOS frosted glass plate with BackdropFilter blur, top specular light reflection, and ambient atmospheric drop shadow.
     return SpatialGlassPanel(
       padding: padding,
@@ -356,6 +381,18 @@ class SkeuoPanel extends StatelessWidget {
       isAlert: isAlert,
       showScrews: showScrews,
       accentBorderColor: accentBorderColor,
+      child: child,
+    );
+    */
+    // Gene - Nov, 30, 2026: Forward depth to SpatialGlassPanel/NeumorphicPanel.
+    return SpatialGlassPanel(
+      padding: padding,
+      margin: margin,
+      borderRadius: borderRadius,
+      isAlert: isAlert,
+      showScrews: showScrews,
+      accentBorderColor: accentBorderColor,
+      depth: depth,
       child: child,
     );
   }
