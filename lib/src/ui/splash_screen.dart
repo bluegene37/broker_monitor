@@ -170,6 +170,7 @@ class _SplashScreenState extends State<SplashScreen>
                       ),
                     ),
                     const SizedBox(width: 10),
+                    /*
                     const Text(
                       'INITIALIZING TELEMETRY...',
                       style: TextStyle(
@@ -178,6 +179,19 @@ class _SplashScreenState extends State<SplashScreen>
                         fontWeight: FontWeight.w700,
                         letterSpacing: 0.8,
                         color: Color(0xFF5EEAD4),
+                      ),
+                    ),
+                    */
+                    // Gene - Nov, 30, 2026: Use JetBrains Mono and Sky-Blue LCD accent in SplashScreen telemetry status badge.
+                    Text(
+                      'INITIALIZING TELEMETRY...',
+                      style: TextStyle(
+                        fontFamily: kMonoFontFamily,
+                        fontFamilyFallback: kMonoFontFallback,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        letterSpacing: 0.8,
+                        color: np.lcdPrimaryAccent,
                       ),
                     ),
                   ],

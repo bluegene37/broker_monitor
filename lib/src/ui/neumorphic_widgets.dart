@@ -3,6 +3,12 @@ import 'package:flutter/material.dart';
 
 import '../models/client_endpoint.dart';
 
+// Gene - Nov, 30, 2026: Bundled UI and telemetry monospace font family constants.
+const String kUiFontFamily = 'PlusJakartaSans';
+const List<String> kUiFontFallback = ['.SF Pro Text', 'Helvetica Neue', 'Segoe UI'];
+const String kMonoFontFamily = 'JetBrainsMono';
+const List<String> kMonoFontFallback = ['SF Mono', 'Menlo', 'Consolas', 'monospace'];
+
 /// Theme extension defining the Neumorphic (Soft UI) surface, shadow, and extrusion tokens.
 @immutable
 class NeumorphicPalette extends ThemeExtension<NeumorphicPalette> {
@@ -60,8 +66,11 @@ class NeumorphicPalette extends ThemeExtension<NeumorphicPalette> {
   Color get alertConvexTopLeft => alertTopLeft;
   Color get alertConvexBottomRight => alertBottomRight;
 
-  // Gene - Nov, 30, 2026: Unified battery-health slate color and ratio/LCD accent helpers.
+  // Gene - Nov, 30, 2026: Unified battery-health slate color and Crisp Cobalt/Sky-Blue semantic aliases & LCD accent helpers.
   static const Color batterySlate = Color(0xFF64748B);
+  Color get accentPrimary => accentTeal;
+  Color get accentBlue => accentTeal;
+  Color get lcdPrimaryAccent => const Color(0xFF38BDF8);
 
   Color batteryColorForRatio(double ratio) {
     if (ratio >= 0.99) return accentEmerald;
@@ -69,6 +78,7 @@ class NeumorphicPalette extends ThemeExtension<NeumorphicPalette> {
     return accentRose;
   }
 
+  /*
   Color lcdAccentFor(Color accent) {
     if (accent == accentRose ||
         accent == Colors.red ||
@@ -88,6 +98,27 @@ class NeumorphicPalette extends ThemeExtension<NeumorphicPalette> {
       return const Color(0xFF94A3B8);
     }
     return const Color(0xFF5EEAD4);
+  }
+  */
+  Color lcdAccentFor(Color accent) {
+    if (accent == accentRose ||
+        accent == Colors.red ||
+        accent == const Color(0xFFEF4444)) {
+      return const Color(0xFFFF6B7A);
+    }
+    if (accent == accentAmber ||
+        accent == Colors.orange ||
+        accent == Colors.amber ||
+        accent == Colors.amber.shade800) {
+      return const Color(0xFFFBBF24);
+    }
+    if (accent == accentEmerald || accent == Colors.green) {
+      return const Color(0xFF34D399);
+    }
+    if (accent == batterySlate || accent == Colors.grey) {
+      return const Color(0xFF94A3B8);
+    }
+    return lcdPrimaryAccent;
   }
 
   /*
@@ -116,6 +147,7 @@ class NeumorphicPalette extends ThemeExtension<NeumorphicPalette> {
     accentTeal: Color(0xFF0D9488),
   );
   */
+  /*
   // Gene - Nov, 30, 2026: Softened Light-mode LCD bay tones to harmonize with Porcelain Alabaster soft clay while preserving baseClay/shadow invariants.
   /// Light Mode: Porcelain Alabaster Soft Clay
   static const light = NeumorphicPalette(
@@ -165,6 +197,57 @@ class NeumorphicPalette extends ThemeExtension<NeumorphicPalette> {
     accentRose: Color(0xFFF43F5E),
     accentAmber: Color(0xFFF59E0B),
     accentTeal: Color(0xFF14B8A6),
+  );
+  */
+  // Gene - Nov, 30, 2026: Switched Neumorphic Light & Dark primary/LCD palettes to Crisp Cobalt Blue while preserving Porcelain Alabaster/Obsidian Slate base clay & battery health colors.
+  /// Light Mode: Porcelain Alabaster Soft Clay with Crisp Cobalt Blue
+  static const light = NeumorphicPalette(
+    isDark: false,
+    baseBg: Color(0xFFE4EBF5),
+    convexTopLeft: Color(0xFFEDF3FC),
+    convexBottomRight: Color(0xFFDCE4F0),
+    concaveTopLeft: Color(0xFFD0DAE8),
+    concaveBottomRight: Color(0xFFF4F8FD),
+    shadowLight: Color(0xFFFFFFFF),
+    shadowDark: Color(0xFFBCC7D6),
+    alertTopLeft: Color(0xFFFAE6E9),
+    alertBottomRight: Color(0xFFF3D2D7),
+    rimBorder: Color(0x66FFFFFF),
+    lcdRecessedTop: Color(0xFF172033),
+    lcdRecessedBottom: Color(0xFF202C45),
+    primaryTopLeft: Color(0xFF3B82F6),
+    primaryBottomRight: Color(0xFF2563EB),
+    dangerTopLeft: Color(0xFFF43F5E),
+    dangerBottomRight: Color(0xFFE11D48),
+    accentEmerald: Color(0xFF10B981),
+    accentRose: Color(0xFFF43F5E),
+    accentAmber: Color(0xFFF59E0B),
+    accentTeal: Color(0xFF2563EB),
+  );
+
+  /// Dark Mode: Matte Obsidian Slate Soft Clay with Crisp Cobalt Blue
+  static const dark = NeumorphicPalette(
+    isDark: true,
+    baseBg: Color(0xFF1E232E),
+    convexTopLeft: Color(0xFF232936),
+    convexBottomRight: Color(0xFF191E28),
+    concaveTopLeft: Color(0xFF141820),
+    concaveBottomRight: Color(0xFF262C3A),
+    shadowLight: Color(0xFF2A3140),
+    shadowDark: Color(0xFF12151C),
+    alertTopLeft: Color(0xFF361B22),
+    alertBottomRight: Color(0xFF261217),
+    rimBorder: Color(0x14FFFFFF),
+    lcdRecessedTop: Color(0xFF0E1422),
+    lcdRecessedBottom: Color(0xFF151E31),
+    primaryTopLeft: Color(0xFF3B82F6),
+    primaryBottomRight: Color(0xFF1D4ED8),
+    dangerTopLeft: Color(0xFFF43F5E),
+    dangerBottomRight: Color(0xFFBE123C),
+    accentEmerald: Color(0xFF10B981),
+    accentRose: Color(0xFFF43F5E),
+    accentAmber: Color(0xFFF59E0B),
+    accentTeal: Color(0xFF3B82F6),
   );
 
   static NeumorphicPalette of(BuildContext context) {
@@ -808,8 +891,18 @@ class NeumorphicFilterPill extends StatelessWidget {
         ),
         child: Text(
           '$count',
+          /*
           style: const TextStyle(
             fontFamily: 'monospace',
+            fontSize: 10.5,
+            fontWeight: FontWeight.w700,
+            color: Color(0xFFE2E8F0),
+          ),
+          */
+          // Gene - Nov, 30, 2026: Use bundled JetBrains Mono font family on filter pill counters.
+          style: const TextStyle(
+            fontFamily: kMonoFontFamily,
+            fontFamilyFallback: kMonoFontFallback,
             fontSize: 10.5,
             fontWeight: FontWeight.w700,
             color: Color(0xFFE2E8F0),

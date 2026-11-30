@@ -683,7 +683,15 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
                     */
                     // Gene - Nov, 19, 2026: Display occurrence multiplier (e.g. x6) in RuleEditorDialog test preview when duplicate rows exist.
                     '  ${r.program} on ${r.server}  (${r.tableTitle}, elapse ${r.elapse ?? '?'}, ${r.status}${r.occurrences > 1 ? ', x${r.occurrences}' : ''})',
+                    /*
                     style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                    */
+                    // Gene - Nov, 30, 2026: Use bundled JetBrains Mono font in RuleEditorDialog match preview.
+                    style: const TextStyle(
+                      fontFamily: kMonoFontFamily,
+                      fontFamilyFallback: kMonoFontFallback,
+                      fontSize: 12,
+                    ),
                   ),
                 if (matched.length > 20) Text('  ... and ${matched.length - 20} more'),
                 // Gene - Nov, 24, 2026: Zero-network preview of Client URL mappings and last-known statuses when Final verification is enabled.
@@ -885,7 +893,15 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
       lines.add(
         Text(
           line,
+          /*
           style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+          */
+          // Gene - Nov, 30, 2026: Use JetBrains Mono font in base URL verification preview lines.
+          style: const TextStyle(
+            fontFamily: kMonoFontFamily,
+            fontFamilyFallback: kMonoFontFallback,
+            fontSize: 12,
+          ),
         ),
       );
       if (lines.length >= 10) break;

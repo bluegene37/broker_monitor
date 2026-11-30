@@ -1180,11 +1180,21 @@ class _SettingsDialogState extends State<SettingsDialog> {
                     borderRadius: 6,
                     child: Text(
                       '${_webhooks.length}',
+                      /*
                       style: const TextStyle(
                         fontFamily: 'monospace',
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
                         color: Color(0xFF5EEAD4),
+                      ),
+                      */
+                      // Gene - Nov, 30, 2026: Switched Teams Webhooks LCD counter to JetBrains Mono and Sky-Blue LCD accent.
+                      style: TextStyle(
+                        fontFamily: kMonoFontFamily,
+                        fontFamilyFallback: kMonoFontFallback,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: np.lcdPrimaryAccent,
                       ),
                     ),
                   ),
@@ -1325,8 +1335,19 @@ class _SettingsDialogState extends State<SettingsDialog> {
                     webhook.url,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    /*
                     style: TextStyle(
                       fontFamily: 'monospace',
+                      fontSize: 11,
+                      color: isEnabled
+                          ? scheme.outline
+                          : scheme.outline.withValues(alpha: 0.5),
+                    ),
+                    */
+                    // Gene - Nov, 30, 2026: Use JetBrains Mono font for Teams webhook URL preview.
+                    style: TextStyle(
+                      fontFamily: kMonoFontFamily,
+                      fontFamilyFallback: kMonoFontFallback,
                       fontSize: 11,
                       color: isEnabled
                           ? scheme.outline
@@ -1472,7 +1493,15 @@ class _WebhookEditDialogState extends State<_WebhookEditDialog> {
                 controller: _urlCtrl,
                 minLines: 2,
                 maxLines: 4,
+                /*
                 style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                */
+                // Gene - Nov, 30, 2026: Use JetBrains Mono font for Teams webhook URL input.
+                style: const TextStyle(
+                  fontFamily: kMonoFontFamily,
+                  fontFamilyFallback: kMonoFontFallback,
+                  fontSize: 12,
+                ),
                 decoration: const InputDecoration(
                   labelText: 'Webhook URL',
                   hintText: 'https://...',

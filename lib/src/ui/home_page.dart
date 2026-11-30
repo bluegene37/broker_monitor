@@ -1126,11 +1126,21 @@ class _WatchedBrokerRowsPanelState extends State<_WatchedBrokerRowsPanel> {
                     borderRadius: 6,
                     child: Text(
                       '${filtered.length}/${c.allRows.length}',
+                      /*
                       style: const TextStyle(
                         fontFamily: 'monospace',
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
                         color: Color(0xFF5EEAD4),
+                      ),
+                      */
+                      // Gene - Nov, 30, 2026: Switched watched rows LCD counter to JetBrains Mono and Sky-Blue LCD accent.
+                      style: TextStyle(
+                        fontFamily: kMonoFontFamily,
+                        fontFamilyFallback: kMonoFontFallback,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: np.lcdPrimaryAccent,
                       ),
                     ),
                   ),
@@ -1902,8 +1912,17 @@ class _RowsTable extends StatelessWidget {
                       DataCell(
                         Text(
                           r.time,
+                          /*
                           style: const TextStyle(
                             fontFamily: 'monospace',
+                            fontFeatures: [FontFeature.tabularFigures()],
+                            fontSize: 12,
+                          ),
+                          */
+                          // Gene - Nov, 30, 2026: Use JetBrains Mono tabular numerals for table Time and Elapse cells.
+                          style: const TextStyle(
+                            fontFamily: kMonoFontFamily,
+                            fontFamilyFallback: kMonoFontFallback,
                             fontFeatures: [FontFeature.tabularFigures()],
                             fontSize: 12,
                           ),
@@ -1912,8 +1931,22 @@ class _RowsTable extends StatelessWidget {
                       DataCell(
                         Text(
                           '${r.elapse ?? '?'}${r.elapse != null ? 's' : ''}',
+                          /*
                           style: TextStyle(
                             fontFamily: 'monospace',
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            fontWeight: FontWeight.bold,
+                            fontSize: 12,
+                            color: (r.elapse != null && r.elapse! <= 1)
+                                ? np.accentRose
+                                : (r.elapse != null && r.elapse! >= 600)
+                                    ? np.accentAmber
+                                    : null,
+                          ),
+                          */
+                          style: TextStyle(
+                            fontFamily: kMonoFontFamily,
+                            fontFamilyFallback: kMonoFontFallback,
                             fontFeatures: const [FontFeature.tabularFigures()],
                             fontWeight: FontWeight.bold,
                             fontSize: 12,

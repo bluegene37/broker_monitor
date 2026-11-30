@@ -352,6 +352,13 @@ void main() {
       expect(alertsCard.accentColor, NeumorphicPalette.light.accentAmber);
       expect(alertsCard.batteryRatio, 0.5);
 
+      // Gene - Nov, 30, 2026: Verify Crisp Cobalt Blue accent/LCD tokens and bundled Plus Jakarta Sans typography.
+      expect(NeumorphicPalette.light.accentPrimary, const Color(0xFF2563EB));
+      expect(NeumorphicPalette.dark.accentPrimary, const Color(0xFF3B82F6));
+      expect(NeumorphicPalette.light.lcdPrimaryAccent, const Color(0xFF38BDF8));
+      expect(AppTheme.lightTheme.textTheme.bodyMedium?.fontFamily, kUiFontFamily);
+      expect(AppTheme.darkTheme.textTheme.bodyMedium?.fontFamily, kUiFontFamily);
+
       await captureScreenshot(dashKey, 'neumorphic_battery_dashboard_light.png');
 
       await tester.tap(find.byTooltip('Switch to Dark mode'));

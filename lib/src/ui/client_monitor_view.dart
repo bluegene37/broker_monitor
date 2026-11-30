@@ -229,8 +229,18 @@ class _SummaryBar extends StatelessWidget {
                   borderRadius: 6,
                   child: Text(
                     'CHECKED: ${lastCheckedStr.toUpperCase()}',
+                    /*
                     style: const TextStyle(
                       fontFamily: 'monospace',
+                      fontSize: 11,
+                      color: Color(0xFF94A3B8),
+                      fontWeight: FontWeight.w700,
+                    ),
+                    */
+                    // Gene - Nov, 30, 2026: Use bundled JetBrains Mono font in ClientMonitorView last-checked badge.
+                    style: const TextStyle(
+                      fontFamily: kMonoFontFamily,
+                      fontFamilyFallback: kMonoFontFallback,
                       fontSize: 11,
                       color: Color(0xFF94A3B8),
                       fontWeight: FontWeight.w700,
@@ -438,8 +448,17 @@ class _FailingClientsSection extends StatelessWidget {
                 const SizedBox(height: 3),
                 Text(
                   '${item.url}  •  Latency: ${item.latencyMs}ms',
+                  /*
                   style: TextStyle(
                     fontFamily: 'monospace',
+                    fontSize: 11,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                  */
+                  // Gene - Nov, 30, 2026: Use bundled JetBrains Mono font for failing endpoint URL/latency metadata.
+                  style: TextStyle(
+                    fontFamily: kMonoFontFamily,
+                    fontFamilyFallback: kMonoFontFallback,
                     fontSize: 11,
                     color: scheme.onSurfaceVariant,
                   ),
@@ -673,11 +692,21 @@ class _AllClientsSectionState extends State<_AllClientsSection> {
                     borderRadius: 6,
                     child: Text(
                       '${visibleEndpoints.length}/${c.endpoints.length}',
+                      /*
                       style: const TextStyle(
                         fontFamily: 'monospace',
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
                         color: Color(0xFF5EEAD4),
+                      ),
+                      */
+                      // Gene - Nov, 30, 2026: Switched ClientMonitorView endpoints LCD counter to JetBrains Mono and Sky-Blue LCD accent.
+                      style: TextStyle(
+                        fontFamily: kMonoFontFamily,
+                        fontFamilyFallback: kMonoFontFallback,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: np.lcdPrimaryAccent,
                       ),
                     ),
                   ),
@@ -1018,8 +1047,23 @@ class _AllClientsSectionState extends State<_AllClientsSection> {
                         borderRadius: 5,
                         child: Text(
                           '${uptime.toStringAsFixed(0)}% UP',
+                          /*
                           style: TextStyle(
                             fontFamily: 'monospace',
+                            fontSize: 10,
+                            fontWeight: FontWeight.w700,
+                            color: uptime >= 99
+                                ? const Color(0xFF34D399)
+                                : uptime >= 80
+                                    ? const Color(0xFFFBBF24)
+                                    : const Color(0xFFF87171),
+                          ),
+                          */
+                          // Gene - Nov, 30, 2026: Use JetBrains Mono tabular figures for endpoint uptime percentage and URL subtitle.
+                          style: TextStyle(
+                            fontFamily: kMonoFontFamily,
+                            fontFamilyFallback: kMonoFontFallback,
+                            fontFeatures: const [FontFeature.tabularFigures()],
                             fontSize: 10,
                             fontWeight: FontWeight.w700,
                             color: uptime >= 99
@@ -1035,8 +1079,16 @@ class _AllClientsSectionState extends State<_AllClientsSection> {
                 const SizedBox(height: 3),
                 Text(
                   endpoint.url,
+                  /*
                   style: TextStyle(
                     fontFamily: 'monospace',
+                    fontSize: 11,
+                    color: scheme.outline,
+                  ),
+                  */
+                  style: TextStyle(
+                    fontFamily: kMonoFontFamily,
+                    fontFamilyFallback: kMonoFontFallback,
                     fontSize: 11,
                     color: scheme.outline,
                   ),

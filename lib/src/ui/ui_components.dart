@@ -291,8 +291,20 @@ class KpiMetricCard extends StatelessWidget {
                           value,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
+                          /*
                           style: TextStyle(
                             fontFamily: 'monospace',
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 0.4,
+                            color: lcdValueColor,
+                          ),
+                          */
+                          // Gene - Nov, 30, 2026: Use JetBrains Mono telemetry font in KPI LCD readouts.
+                          style: TextStyle(
+                            fontFamily: kMonoFontFamily,
+                            fontFamilyFallback: kMonoFontFallback,
                             fontFeatures: const [FontFeature.tabularFigures()],
                             fontSize: 20,
                             fontWeight: FontWeight.w800,
@@ -592,8 +604,19 @@ class TagPill extends StatelessWidget {
       ),
       child: Text(
         text,
+        /*
         style: TextStyle(
           fontFamily: 'monospace',
+          fontFeatures: const [FontFeature.tabularFigures()],
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: scheme.onSurface,
+        ),
+        */
+        // Gene - Nov, 30, 2026: Use JetBrains Mono font for TagPill badges.
+        style: TextStyle(
+          fontFamily: kMonoFontFamily,
+          fontFamilyFallback: kMonoFontFallback,
           fontFeatures: const [FontFeature.tabularFigures()],
           fontSize: 11,
           fontWeight: FontWeight.w600,
@@ -698,11 +721,21 @@ class _TerminalLogCardState extends State<TerminalLogCard> {
                     borderRadius: 6,
                     child: Text(
                       '${widget.lines.length}',
+                      /*
                       style: const TextStyle(
                         fontFamily: 'monospace',
                         fontSize: 11,
                         fontWeight: FontWeight.w700,
                         color: Color(0xFF5EEAD4),
+                      ),
+                      */
+                      // Gene - Nov, 30, 2026: Switched TerminalLogCard count badge to JetBrains Mono and Sky-Blue LCD accent.
+                      style: TextStyle(
+                        fontFamily: kMonoFontFamily,
+                        fontFamilyFallback: kMonoFontFallback,
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: np.lcdPrimaryAccent,
                       ),
                     ),
                   ),
@@ -764,8 +797,17 @@ class _TerminalLogCardState extends State<TerminalLogCard> {
                         padding: const EdgeInsets.all(16),
                         child: Text(
                           widget.emptyMessage,
+                          /*
                           style: const TextStyle(
                             fontFamily: 'monospace',
+                            fontSize: 12,
+                            color: Color(0xFF94A3B8),
+                          ),
+                          */
+                          // Gene - Nov, 30, 2026: Use JetBrains Mono font in TerminalLogCard empty state.
+                          style: const TextStyle(
+                            fontFamily: kMonoFontFamily,
+                            fontFamilyFallback: kMonoFontFallback,
                             fontSize: 12,
                             color: Color(0xFF94A3B8),
                           ),
@@ -802,8 +844,18 @@ class _TerminalLogCardState extends State<TerminalLogCard> {
                                     width: 34,
                                     child: Text(
                                       '${index + 1}'.padLeft(2, '0'),
+                                      /*
                                       style: const TextStyle(
                                         fontFamily: 'monospace',
+                                        fontSize: 11,
+                                        color: Color(0xFF64748B),
+                                      ),
+                                      */
+                                      // Gene - Nov, 30, 2026: Use JetBrains Mono tabular figures in TerminalLogCard line numbers and console output.
+                                      style: const TextStyle(
+                                        fontFamily: kMonoFontFamily,
+                                        fontFamilyFallback: kMonoFontFallback,
+                                        fontFeatures: [FontFeature.tabularFigures()],
                                         fontSize: 11,
                                         color: Color(0xFF64748B),
                                       ),
@@ -812,8 +864,16 @@ class _TerminalLogCardState extends State<TerminalLogCard> {
                                   Expanded(
                                     child: Text(
                                       line,
+                                      /*
                                       style: TextStyle(
                                         fontFamily: 'monospace',
+                                        fontSize: 12,
+                                        color: lineColor,
+                                      ),
+                                      */
+                                      style: TextStyle(
+                                        fontFamily: kMonoFontFamily,
+                                        fontFamilyFallback: kMonoFontFallback,
                                         fontSize: 12,
                                         color: lineColor,
                                       ),
