@@ -11,6 +11,12 @@ DEST_APP="/Applications/$APP_NAME.app"
 
 cd "$ROOT_DIR"
 
+# Gene - Nov, 30, 2026: Clear stale Release app bundle before building so incremental Dart-only builds always re-sign the outer .app against the fresh App.framework.
+if [ -d "$RELEASE_APP" ]; then
+  echo "==> Removing previous Release app bundle for clean codesign..."
+  rm -rf "$RELEASE_APP"
+fi
+
 echo "==> Building macOS Release app..."
 flutter build macos --release
 
@@ -18,6 +24,10 @@ if [ ! -d "$RELEASE_APP" ]; then
   echo "Error: Release app bundle not found at $RELEASE_APP"
   exit 1
 fi
+
+# Gene - Nov, 30, 2026: Verify the Release bundle signature before packaging BrokerMonitor.dmg.
+echo "==> Verifying Release app signature..."
+codesign --verify --deep --strict "$RELEASE_APP"
 
 echo "==> Creating DMG installer..."
 "$ROOT_DIR/tools/create_dmg.sh"
