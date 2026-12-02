@@ -221,6 +221,32 @@ class ClientMonitorController extends ChangeNotifier {
     await updateEndpoints(updated);
   }
 
+  // Gene - Dec, 2, 2026: Save broker App aliases for an endpoint without running checkNow().
+  Future<void> updateEndpointAliases(
+    ClientEndpoint endpoint,
+    List<String> aliases,
+  ) async {
+    final normalized = ClientEndpoint.normalizeAliases(aliases);
+    var found = false;
+    final next = <ClientEndpoint>[];
+    for (final e in endpoints) {
+      if (e.url == endpoint.url) {
+        found = true;
+        next.add(e.copyWith(brokerAppAliases: normalized));
+      } else {
+        next.add(e);
+      }
+    }
+    if (!found) return;
+    endpoints = List.unmodifiable(next);
+    await store.save(endpoints);
+    final summary = normalized.isEmpty ? 'none' : normalized.join(', ');
+    _log('Updated broker App aliases for ${endpoint.subdomain}: $summary');
+    if (!_disposed) {
+      notifyListeners();
+    }
+  }
+
   Future<ClientCheckResult?> checkSingleEndpoint(ClientEndpoint endpoint) async {
     if (checkingUrls.contains(endpoint.url)) return latestResults[endpoint.url];
     checkingUrls.add(endpoint.url);

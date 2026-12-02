@@ -575,8 +575,15 @@ class _AllClientsSectionState extends State<_AllClientsSection> {
               : res.isUp
                   ? 'up ${res.statusCode ?? 200}'
                   : 'down ${res.statusCode ?? ''} ${res.error ?? ''}'.toLowerCase();
+      /*
       return ep.subdomain.toLowerCase().contains(q) ||
           ep.url.toLowerCase().contains(q) ||
+          statusStr.contains(q);
+      */
+      // Gene - Dec, 2, 2026: Include broker App aliases in Client URLs live search.
+      return ep.subdomain.toLowerCase().contains(q) ||
+          ep.url.toLowerCase().contains(q) ||
+          ep.brokerAppAliases.any((a) => a.toLowerCase().contains(q)) ||
           statusStr.contains(q);
     }).toList();
 
@@ -619,6 +626,23 @@ class _AllClientsSectionState extends State<_AllClientsSection> {
         behavior: SnackBarBehavior.floating,
       ),
     );
+  }
+
+  // Gene - Dec, 2, 2026: Open EditBrokerAliasesDialog and persist changes for an endpoint.
+  Future<void> _editAliases(
+    BuildContext context,
+    ClientEndpoint endpoint,
+  ) async {
+    final c = widget.controller;
+    final updated = await showDialog<List<String>>(
+      context: context,
+      builder: (_) => EditBrokerAliasesDialog(
+        endpoint: endpoint,
+        allEndpoints: c.endpoints,
+      ),
+    );
+    if (updated == null) return;
+    await c.updateEndpointAliases(endpoint, updated);
   }
 
   @override
@@ -1093,6 +1117,31 @@ class _AllClientsSectionState extends State<_AllClientsSection> {
                     color: scheme.outline,
                   ),
                 ),
+                // Gene - Dec, 2, 2026: Show mapped broker App aliases under the endpoint URL.
+                if (endpoint.brokerAppAliases.isNotEmpty) ...[
+                  const SizedBox(height: 3),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.link_rounded,
+                        size: 12,
+                        color: np.accentTeal,
+                      ),
+                      const SizedBox(width: 4),
+                      Expanded(
+                        child: Text(
+                          'Broker apps: ${endpoint.brokerAppAliases.join(', ')}',
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 11,
+                            color: np.accentTeal,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
               ],
             ),
           ),
@@ -1156,6 +1205,18 @@ class _AllClientsSectionState extends State<_AllClientsSection> {
             tooltip: 'Open ${endpoint.subdomain} in browser',
             icon: const Icon(Icons.open_in_new_rounded),
             onPressed: () => widget.onOpenUrl(endpoint.url),
+          ),
+          const SizedBox(width: 4),
+          // Gene - Dec, 2, 2026: Button to edit broker App aliases on each endpoint row.
+          SkeuoButton(
+            key: ValueKey('edit_aliases_${endpoint.subdomain}'),
+            compact: true,
+            isSelected: endpoint.brokerAppAliases.isNotEmpty,
+            tooltip: endpoint.brokerAppAliases.isEmpty
+                ? 'Map broker App names to ${endpoint.subdomain}'
+                : 'Broker App aliases: ${endpoint.brokerAppAliases.join(', ')}',
+            icon: const Icon(Icons.label_outline_rounded),
+            onPressed: () => _editAliases(context, endpoint),
           ),
           const SizedBox(width: 10),
           SkeuoToggleSwitch(

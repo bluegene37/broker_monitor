@@ -604,4 +604,64 @@ void main() {
     expect(find.byIcon(Icons.chat_outlined), findsOneWidget);
     expect(find.byIcon(Icons.speaker_notes_off_outlined), findsOneWidget);
   });
+
+  // Gene - Dec, 2, 2026: Verify RuleEditorDialog previews broker App names mapped via ClientEndpoint.brokerAppAliases.
+  testWidgets('RuleEditorDialog previews matched Client URL via brokerAppAliases', (tester) async {
+    tester.view.physicalSize = const Size(1280, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(() {
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+    });
+
+    const aliasHtml = '''
+<html><body>
+<h3>Last hour Failed requests</h3>
+<table>
+  <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
+  <tbody>
+    <tr><td>AcmePortal</td><td>GetFormSummary</td><td>WEB1</td><td>13:48:35</td><td>0</td><td>FAILED</td></tr>
+  </tbody>
+</table>
+</body></html>
+''';
+
+    final controller = MonitorController(
+      store: SettingsStore(),
+      rulesStore: RulesStore(),
+      desktop: _TestDesktopNotifier(),
+      teams: _TestTeamsNotifier(),
+      fetcher: (_, _) async => aliasHtml,
+    );
+    addTearDown(controller.dispose);
+    controller.clientMonitor.endpoints = [
+      ClientEndpoint(
+        url: 'https://myacme.example.com/',
+        brokerAppAliases: const ['AcmePortal'],
+      ),
+    ];
+    await controller.pollNow(manual: true);
+
+    const rule = Rule(
+      id: 'r-alias-preview',
+      name: 'Alias preview',
+      checkClientUrlDown: true,
+      conditions: [
+        Condition(field: RuleField.table, op: ConditionOp.contains, value: 'failed'),
+        Condition(field: RuleField.status, op: ConditionOp.contains, value: 'fail'),
+      ],
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: RuleEditorDialog(rule: rule, controller: controller),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(
+      find.textContaining('AcmePortal -> https://myacme.example.com/'),
+      findsOneWidget,
+    );
+  });
 }

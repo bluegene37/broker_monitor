@@ -1,4 +1,5 @@
 /// Represents a client web application endpoint to be monitored.
+/*
 class ClientEndpoint {
   ClientEndpoint({
     required this.url,
@@ -11,6 +12,47 @@ class ClientEndpoint {
   final String url;
   final String subdomain;
   final bool isEnabled;
+*/
+// Gene - Dec, 2, 2026: Add optional brokerAppAliases on ClientEndpoint so non-matching broker App names map to a Client URL.
+class ClientEndpoint {
+  ClientEndpoint({
+    required this.url,
+    String? subdomain,
+    this.isEnabled = true,
+    List<String> brokerAppAliases = const [],
+  })  : subdomain = (subdomain != null && subdomain.trim().isNotEmpty)
+            ? subdomain.trim()
+            : extractSubdomain(url),
+        brokerAppAliases = normalizeAliases(brokerAppAliases);
+
+  final String url;
+  final String subdomain;
+  final bool isEnabled;
+  final List<String> brokerAppAliases;
+
+  static List<String> normalizeAliases(Iterable<String> raw) {
+    final seen = <String>{};
+    final result = <String>[];
+    for (final item in raw) {
+      final trimmed = item.trim();
+      if (trimmed.isEmpty) continue;
+      if (seen.add(trimmed.toLowerCase())) {
+        result.add(trimmed);
+      }
+    }
+    return List<String>.unmodifiable(result);
+  }
+
+  static List<String> parseAliasText(String text) =>
+      normalizeAliases(text.split(RegExp(r'[,;\n]')));
+
+  static bool _sameList(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
 
   /// Extracts the subdomain or primary client name from a URL.
   ///
@@ -57,6 +99,7 @@ class ClientEndpoint {
     return parsed?.host.toLowerCase() ?? '';
   }
 
+/*
   static ClientEndpoint? matchForApp(
     String appName,
     Iterable<ClientEndpoint> endpoints,
@@ -137,6 +180,130 @@ class ClientEndpoint {
 
   @override
   String toString() => 'ClientEndpoint($subdomain: $url, enabled: $isEnabled)';
+*/
+  // Gene - Dec, 2, 2026: Match explicit broker App aliases before subdomain fallback and serialize brokerAppAliases.
+  static ClientEndpoint? matchForApp(
+    String appName,
+    Iterable<ClientEndpoint> endpoints,
+  ) {
+    final trimmed = appName.trim();
+    if (trimmed.isEmpty) return null;
+    final lower = trimmed.toLowerCase();
+    final compact = _normalizeAppToken(trimmed);
+    final ordered = [
+      ...endpoints.where((e) => e.isEnabled),
+      ...endpoints.where((e) => !e.isEnabled),
+    ];
+
+    // Check explicit aliases first so custom broker App names win over subdomain guesses.
+    for (final endpoint in ordered) {
+      for (final alias in endpoint.brokerAppAliases) {
+        if (alias.toLowerCase() == lower) {
+          return endpoint;
+        }
+      }
+    }
+
+    if (compact.isNotEmpty) {
+      for (final endpoint in ordered) {
+        for (final alias in endpoint.brokerAppAliases) {
+          final aliasCompact = _normalizeAppToken(alias);
+          if (aliasCompact.isNotEmpty && compact == aliasCompact) {
+            return endpoint;
+          }
+        }
+      }
+    }
+
+    for (final endpoint in ordered) {
+      final sub = endpoint.subdomain.trim().toLowerCase();
+      final extracted = extractSubdomain(endpoint.url).toLowerCase();
+      if (lower == sub ||
+          lower == extracted ||
+          (lower.contains('.') &&
+              (lower == _hostOf(endpoint.url) ||
+                  extractSubdomain(trimmed).toLowerCase() == sub))) {
+        return endpoint;
+      }
+    }
+
+    if (compact.isNotEmpty) {
+      for (final endpoint in ordered) {
+        final subCompact = _normalizeAppToken(endpoint.subdomain);
+        final extractedCompact = _normalizeAppToken(extractSubdomain(endpoint.url));
+        if (compact == subCompact || compact == extractedCompact) {
+          return endpoint;
+        }
+      }
+    }
+    return null;
+  }
+
+  ClientEndpoint copyWith({
+    String? url,
+    String? subdomain,
+    bool? isEnabled,
+    List<String>? brokerAppAliases,
+  }) {
+    return ClientEndpoint(
+      url: url ?? this.url,
+      subdomain: subdomain ?? this.subdomain,
+      isEnabled: isEnabled ?? this.isEnabled,
+      brokerAppAliases: brokerAppAliases ?? this.brokerAppAliases,
+    );
+  }
+
+  Map<String, Object?> toJson() => {
+        'url': url,
+        'subdomain': subdomain,
+        'isEnabled': isEnabled,
+        if (brokerAppAliases.isNotEmpty) 'brokerAppAliases': brokerAppAliases,
+      };
+
+  factory ClientEndpoint.fromJson(Map<String, Object?> json) {
+    final url = json['url'] as String? ?? '';
+    final subdomain = json['subdomain'] as String?;
+    final isEnabled = json['isEnabled'] as bool? ?? true;
+    final rawAliases = json['brokerAppAliases'];
+    final brokerAppAliases = switch (rawAliases) {
+      final List list =>
+        normalizeAliases(list.where((e) => e != null).map((e) => e.toString())),
+      final String text => parseAliasText(text),
+      _ => const <String>[],
+    };
+    return ClientEndpoint(
+      url: url,
+      subdomain: subdomain,
+      isEnabled: isEnabled,
+      brokerAppAliases: brokerAppAliases,
+    );
+  }
+
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      other is ClientEndpoint &&
+          runtimeType == other.runtimeType &&
+          url == other.url &&
+          subdomain == other.subdomain &&
+          isEnabled == other.isEnabled &&
+          _sameList(brokerAppAliases, other.brokerAppAliases);
+
+  @override
+  int get hashCode => Object.hash(
+        url,
+        subdomain,
+        isEnabled,
+        Object.hashAll(brokerAppAliases),
+      );
+
+  @override
+  String toString() {
+    if (brokerAppAliases.isEmpty) {
+      return 'ClientEndpoint($subdomain: $url, enabled: $isEnabled)';
+    }
+    return 'ClientEndpoint($subdomain: $url, aliases: $brokerAppAliases, enabled: $isEnabled)';
+  }
 }
 
 /// The result of an HTTP health check on a [ClientEndpoint].

@@ -17,6 +17,8 @@ import 'package:broker_monitor/src/rules/rules_store.dart';
 import 'package:broker_monitor/src/settings/settings_store.dart';
 import 'package:broker_monitor/src/tray_service.dart';
 import 'package:broker_monitor/src/ui/client_monitor_view.dart';
+// Gene - Dec, 2, 2026: Imported EditUrlsDialog for widget tests covering inline and single-endpoint broker App aliases.
+import 'package:broker_monitor/src/ui/edit_urls_dialog.dart';
 import 'package:broker_monitor/src/ui/skeuomorphic_widgets.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -444,4 +446,155 @@ void main() {
       'Broker Monitor: 1 broker(s) (MainProg@SRV-1) • 1 client URL(s) (alpha)',
     );
   });
+
+  // Gene - Dec, 2, 2026: Verify ClientMonitorView alias dialog edits, persists without HTTP polling, displays aliases, and filters search.
+  testWidgets(
+    'ClientMonitorView edits and persists broker App aliases without HTTP polling and filters by alias',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      var httpCallCount = 0;
+      final mockHttp = MockClient((_) async {
+        httpCallCount++;
+        return http.Response('OK', 200);
+      });
+
+      final clientCtrl = ClientMonitorController(
+        store: ClientUrlStore(),
+        checker: ClientUrlChecker(client: mockHttp),
+        settingsStore: SettingsStore(),
+        desktop: _TestDesktopNotifier(),
+        teams: TeamsNotifier(client: mockHttp),
+        connectivityChecker: _MutableConnectivity(alive: true),
+        retryDelay: Duration.zero,
+      );
+      addTearDown(clientCtrl.dispose);
+
+      final epMyAcme = ClientEndpoint(url: 'https://myacme.example.com/');
+      final epOther = ClientEndpoint(url: 'https://other.example.com/');
+      clientCtrl.endpoints = [epMyAcme, epOther];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ClientMonitorView(
+              controller: clientCtrl,
+              onOpenUrl: (_) async {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final aliasBtn = find.byKey(const ValueKey('edit_aliases_myacme'));
+      expect(aliasBtn, findsOneWidget);
+      await tester.tap(aliasBtn);
+      await tester.pumpAndSettle();
+
+      final aliasInput = find.byKey(const ValueKey('broker_aliases_input'));
+      expect(aliasInput, findsOneWidget);
+      await tester.enterText(aliasInput, 'AcmePortal, Acme_Prod');
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+
+      expect(httpCallCount, 0);
+      expect(clientCtrl.endpoints.first.brokerAppAliases, ['AcmePortal', 'Acme_Prod']);
+      expect(find.text('Broker apps: AcmePortal, Acme_Prod'), findsOneWidget);
+
+      final loaded = await ClientUrlStore().load();
+      expect(loaded.first.brokerAppAliases, ['AcmePortal', 'Acme_Prod']);
+
+      // Searching by alias filters down to the matching endpoint.
+      final searchBox = find.descendant(
+        of: find.byKey(const ValueKey('client_url_search_field')),
+        matching: find.byType(TextField),
+      );
+      await tester.enterText(searchBox, 'AcmePortal');
+      await tester.pumpAndSettle();
+      expect(find.text('1/2'), findsOneWidget);
+      expect(find.text('myacme'), findsOneWidget);
+      expect(find.text('other'), findsNothing);
+
+      // Clear search and test duplicate-alias warning + Clear button on the other endpoint.
+      await tester.enterText(searchBox, '');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('edit_aliases_other')));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(
+        find.byKey(const ValueKey('broker_aliases_input')),
+        'acme_portal',
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.textContaining('Already mapped elsewhere: acme_portal (already on myacme)'),
+        findsOneWidget,
+      );
+      await tester.tap(find.widgetWithText(TextButton, 'Clear'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Save'));
+      await tester.pumpAndSettle();
+      expect(clientCtrl.endpoints[1].brokerAppAliases, isEmpty);
+    },
+  );
+
+  // Gene - Dec, 2, 2026: Verify EditUrlsDialog parses inline "| Alias" entries, renders alias chips, and clears omitted aliases.
+  testWidgets(
+    'EditUrlsDialog parses inline broker App aliases, updates chips live, and clears when removed',
+    (tester) async {
+      tester.view.physicalSize = const Size(1280, 900);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(() {
+        tester.view.resetPhysicalSize();
+        tester.view.resetDevicePixelRatio();
+      });
+
+      final mockHttp = MockClient((_) async => http.Response('OK', 200));
+      final clientCtrl = ClientMonitorController(
+        store: ClientUrlStore(),
+        checker: ClientUrlChecker(client: mockHttp),
+        settingsStore: SettingsStore(),
+        desktop: _TestDesktopNotifier(),
+        teams: TeamsNotifier(client: mockHttp),
+        connectivityChecker: _MutableConnectivity(alive: true),
+        retryDelay: Duration.zero,
+      );
+      addTearDown(clientCtrl.dispose);
+      clientCtrl.endpoints = [
+        ClientEndpoint(url: 'https://myacme.example.com/'),
+      ];
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: EditUrlsDialog(controller: clientCtrl),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final multilineField = find.byType(TextField).first;
+      await tester.enterText(
+        multilineField,
+        'https://myacme.example.com/ | AcmePortal, Acme_Prod',
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.text('myacme (AcmePortal +1)'), findsOneWidget);
+
+      // Removing the "| ..." suffix clears the alias live while editing.
+      await tester.enterText(multilineField, 'https://myacme.example.com/');
+      await tester.pumpAndSettle();
+
+      expect(find.text('myacme (AcmePortal +1)'), findsNothing);
+      expect(find.text('myacme'), findsOneWidget);
+    },
+  );
 }

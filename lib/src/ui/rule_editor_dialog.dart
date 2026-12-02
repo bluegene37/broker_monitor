@@ -880,7 +880,11 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
       final endpoint = ClientEndpoint.matchForApp(appName, endpoints);
       final String line;
       if (endpoint == null) {
+        /*
         line = '  $displayApp -> no matching URL in Client URLs (will alert on broker rule)';
+        */
+        // Gene - Dec, 2, 2026: Hint that unmapped broker App names can be linked via aliases in Client URLs.
+        line = '  $displayApp -> no matching URL in Client URLs (add an alias in Client URLs, or will alert on broker rule)';
       } else {
         final last = latestResults[endpoint.url];
         final statusHint = last == null

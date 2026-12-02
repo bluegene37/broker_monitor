@@ -49,6 +49,7 @@ class ClientUrlStore {
     'https://wollondilly.myflo.com.au/',
   ];
 
+/*
   /// Parses multiline text where each line contains a URL.
   ///
   /// Lines starting with `#` or `//` and blank lines are ignored.
@@ -95,6 +96,87 @@ class ClientUrlStore {
           prev.copyWith(url: p.url)
         else
           p,
+    ];
+  }
+*/
+  // Gene - Dec, 2, 2026: Support optional "url | Alias1, Alias2" lines in multiline parse, format, and merge helpers.
+  static List<({ClientEndpoint endpoint, bool hasExplicitAliases})>
+      _parseMultilineDetailed(String text) {
+    final lines = text.split('\n');
+    final parsed = <({ClientEndpoint endpoint, bool hasExplicitAliases})>[];
+    final seenUrls = <String>{};
+
+    for (final raw in lines) {
+      final line = raw.trim();
+      if (line.isEmpty || line.startsWith('#') || line.startsWith('//')) {
+        continue;
+      }
+
+      final pipeIndex = line.indexOf('|');
+      final bool hasExplicitAliases;
+      String urlPart;
+      final List<String> aliases;
+      if (pipeIndex >= 0) {
+        urlPart = line.substring(0, pipeIndex).trim();
+        aliases = ClientEndpoint.parseAliasText(line.substring(pipeIndex + 1));
+        hasExplicitAliases = true;
+      } else {
+        urlPart = line;
+        aliases = const <String>[];
+        hasExplicitAliases = false;
+      }
+
+      if (urlPart.isEmpty) continue;
+      if (!urlPart.startsWith('http://') && !urlPart.startsWith('https://')) {
+        urlPart = 'https://$urlPart';
+      }
+
+      if (seenUrls.add(urlPart.toLowerCase())) {
+        parsed.add((
+          endpoint: ClientEndpoint(url: urlPart, brokerAppAliases: aliases),
+          hasExplicitAliases: hasExplicitAliases,
+        ));
+      }
+    }
+    return parsed;
+  }
+
+  /// Parses multiline text where each line contains a URL and optional
+  /// `| Alias1, Alias2` broker App names.
+  static List<ClientEndpoint> parseMultiline(String text) => [
+        for (final p in _parseMultilineDetailed(text)) p.endpoint,
+      ];
+
+  /// Converts endpoints to multiline text, appending `| Alias1, Alias2` when aliases exist.
+  static String toMultiline(List<ClientEndpoint> endpoints) => endpoints
+      .map(
+        (e) => e.brokerAppAliases.isEmpty
+            ? e.url
+            : '${e.url} | ${e.brokerAppAliases.join(', ')}',
+      )
+      .join('\n');
+
+  static List<ClientEndpoint> mergeMultiline(
+    String text,
+    List<ClientEndpoint> existing, {
+    bool preserveAliasesWhenOmitted = true,
+  }) {
+    final byLowerUrl = <String, ClientEndpoint>{
+      for (final e in existing) e.url.trim().toLowerCase(): e,
+    };
+    final parsed = _parseMultilineDetailed(text);
+    return [
+      for (final p in parsed)
+        if (byLowerUrl[p.endpoint.url.trim().toLowerCase()] case final prev?)
+          prev.copyWith(
+            url: p.endpoint.url,
+            brokerAppAliases:
+                (p.hasExplicitAliases || !preserveAliasesWhenOmitted)
+                    ? p.endpoint.brokerAppAliases
+                    : prev.brokerAppAliases,
+          )
+        else
+          p.endpoint,
     ];
   }
 

@@ -91,5 +91,91 @@ void main() {
         'https://propest.example.com/',
       );
     });
+
+    // Gene - Dec, 2, 2026: Verify brokerAppAliases normalization, serialization, equality, and App matching priority.
+    test('normalizes, parses, compares, and serializes brokerAppAliases', () {
+      expect(
+        ClientEndpoint.normalizeAliases(['  AcmePortal ', '', 'acmeportal', 'Acme_Prod']),
+        ['AcmePortal', 'Acme_Prod'],
+      );
+      expect(
+        ClientEndpoint.parseAliasText('AcmePortal, Acme_Prod; acmeportal\nAcme West'),
+        ['AcmePortal', 'Acme_Prod', 'Acme West'],
+      );
+
+      final withAliases = ClientEndpoint(
+        url: 'https://myacme.example.com/',
+        brokerAppAliases: const [' AcmePortal ', 'Acme_Prod', 'acmeportal'],
+      );
+      expect(withAliases.brokerAppAliases, ['AcmePortal', 'Acme_Prod']);
+      expect(withAliases.toJson()['brokerAppAliases'], ['AcmePortal', 'Acme_Prod']);
+
+      final roundTripped = ClientEndpoint.fromJson(withAliases.toJson());
+      expect(roundTripped, withAliases);
+      expect(roundTripped.hashCode, withAliases.hashCode);
+
+      final modified = withAliases.copyWith(brokerAppAliases: ['AcmePortal']);
+      expect(modified, isNot(withAliases));
+      expect(withAliases.copyWith(isEnabled: false).brokerAppAliases, ['AcmePortal', 'Acme_Prod']);
+
+      final noAliases = ClientEndpoint(url: 'https://site.example.com/');
+      expect(noAliases.toJson().containsKey('brokerAppAliases'), isFalse);
+      expect(
+        ClientEndpoint.fromJson({'url': 'https://site.example.com/', 'isEnabled': true}).brokerAppAliases,
+        isEmpty,
+      );
+      expect(
+        ClientEndpoint.fromJson({
+          'url': 'https://site.example.com/',
+          'brokerAppAliases': 'SiteA, SiteB',
+        }).brokerAppAliases,
+        ['SiteA', 'SiteB'],
+      );
+    });
+
+    test('matchForApp resolves explicit brokerAppAliases with enabled priority and overrides subdomain match', () {
+      final acmeDirect = ClientEndpoint(url: 'https://acme.example.com/');
+      final myAcmeDisabled = ClientEndpoint(
+        url: 'https://myacme-disabled.example.com/',
+        isEnabled: false,
+        brokerAppAliases: const ['Acme', 'AcmePortal', '---'],
+      );
+      final myAcmeEnabled = ClientEndpoint(
+        url: 'https://myacme.example.com/',
+        isEnabled: true,
+        brokerAppAliases: const ['Acme', 'Acme_Prod'],
+      );
+
+      // Explicit alias matches exact case-insensitive and separator-normalized names.
+      expect(
+        ClientEndpoint.matchForApp('acme_prod', [acmeDirect, myAcmeEnabled])?.url,
+        'https://myacme.example.com/',
+      );
+      expect(
+        ClientEndpoint.matchForApp('Acme Prod', [acmeDirect, myAcmeEnabled])?.url,
+        'https://myacme.example.com/',
+      );
+
+      // Explicit alias overrides default subdomain match (acmeDirect).
+      expect(
+        ClientEndpoint.matchForApp('Acme', [acmeDirect, myAcmeEnabled])?.url,
+        'https://myacme.example.com/',
+      );
+
+      // Enabled endpoint beats disabled endpoint when both declare the alias.
+      expect(
+        ClientEndpoint.matchForApp('Acme', [myAcmeDisabled, myAcmeEnabled])?.url,
+        'https://myacme.example.com/',
+      );
+
+      // Falls back to disabled endpoint when only it has the alias.
+      expect(
+        ClientEndpoint.matchForApp('AcmePortal', [myAcmeDisabled, myAcmeEnabled])?.url,
+        'https://myacme-disabled.example.com/',
+      );
+
+      // Punctuation-only App names never match non-empty aliases, and punctuation-only aliases do not hijack normal Apps.
+      expect(ClientEndpoint.matchForApp('___', [myAcmeDisabled, myAcmeEnabled]), isNull);
+    });
   });
 }

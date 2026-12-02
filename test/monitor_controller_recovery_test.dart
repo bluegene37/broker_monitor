@@ -912,5 +912,66 @@ void main() {
       expect(h.desktop.events.every((e) => e.kind == AlertKind.newFailure), isTrue);
       expect(h.teams.sent.length, 2);
     });
+
+    // Gene - Dec, 2, 2026: Verify checkClientUrlDown resolves non-matching broker App names through ClientEndpoint.brokerAppAliases.
+    test('resolves non-matching App via brokerAppAliases when checking base URL', () async {
+      const aliasBrokerHtml = '''
+<html><body>
+<h3>Last hour Failed requests</h3>
+<table>
+  <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
+  <tbody>
+    <tr><td>AcmePortal</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
+  </tbody>
+</table>
+</body></html>
+''';
+      var acmeStatus = 200;
+      final requestedUrls = <String>[];
+      final h = await makeHarness(
+        getHtml: () => aliasBrokerHtml,
+        onHttp: (req) async {
+          requestedUrls.add(req.url.toString());
+          return http.Response(
+            acmeStatus == 200 ? 'OK' : 'Service Unavailable',
+            acmeStatus,
+          );
+        },
+      );
+      addTearDown(h.controller.dispose);
+
+      h.controller.clientMonitor.endpoints = [
+        ClientEndpoint(
+          url: 'https://myacme.example.com/',
+          brokerAppAliases: const ['AcmePortal'],
+        ),
+      ];
+      await h.controller.updateRules([gatedCriticalRule]);
+
+      // When the aliased endpoint returns 200 OK, the alert is suppressed.
+      await h.controller.pollNow(manual: true);
+      expect(requestedUrls, ['https://myacme.example.com/']);
+      expect(h.controller.failingRows, isEmpty);
+      expect(h.teams.sent, isEmpty);
+
+      // When the aliased endpoint returns 503, the alert fires with the resolved Client URL.
+      acmeStatus = 503;
+      await h.controller.pollNow(manual: true);
+      expect(h.controller.failingRows.map((r) => r.app), ['AcmePortal']);
+      expect(h.teams.sent.length, 1);
+      final body =
+          (((h.teams.sent.single.$2['attachments'] as List).single as Map)['content']
+              as Map)['body'] as List;
+      final factSet = body.firstWhere((b) => (b as Map)['type'] == 'FactSet') as Map;
+      final facts = (factSet['facts'] as List).cast<Map>();
+      expect(
+        facts.any(
+          (f) =>
+              f['title'] == 'Client URL' &&
+              (f['value'] as String).contains('https://myacme.example.com/'),
+        ),
+        isTrue,
+      );
+    });
   });
 }
