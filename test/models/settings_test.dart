@@ -177,26 +177,16 @@ void main() {
     expect(loaded.teamsWebhooks.first.isEnabled, isTrue);
   });
 
-  // Gene - Nov, 13, 2026: Added tests for the new default broker URL, legacy URL migration, and custom URL persistence.
-  test('monitorUrl defaults to http://192.168.100.70:58801/ and migrates legacy default', () {
+  // Gene - Dec, 8, 2026: verify monitorUrl defaults blank for public builds and preserves custom URLs
+  test('monitorUrl defaults blank, keeps stored custom URLs, and trims whitespace', () {
     const defaults = Settings();
-    expect(defaults.monitorUrl, 'http://192.168.100.70:58801/');
-    expect(Settings.defaultMonitorUrl, 'http://192.168.100.70:58801/');
+    expect(defaults.monitorUrl, '');
+    expect(Settings.defaultMonitorUrl, '');
+    expect(defaults.configuredMonitorUrls, isEmpty);
 
+    expect(Settings.fromMap({'monitorUrl': '   '}).monitorUrl, '');
     expect(
-      Settings.fromMap({'monitorUrl': 'http://brokermonitor.enets.local/'}).monitorUrl,
-      'http://192.168.100.70:58801/',
-    );
-    expect(
-      Settings.fromMap({'monitorUrl': 'http://brokermonitor.enets.local'}).monitorUrl,
-      'http://192.168.100.70:58801/',
-    );
-    expect(
-      Settings.fromMap({'monitorUrl': '   '}).monitorUrl,
-      'http://192.168.100.70:58801/',
-    );
-    expect(
-      Settings.fromMap({'monitorUrl': 'http://10.1.2.3:8080/broker'}).monitorUrl,
+      Settings.fromMap({'monitorUrl': ' http://10.1.2.3:8080/broker '}).monitorUrl,
       'http://10.1.2.3:8080/broker',
     );
   });
@@ -226,50 +216,43 @@ void main() {
     expect(Settings.fromMap(blank.toMap()).teamsAlertDescription, '');
   });
 
-  // Gene - Nov, 20, 2026: Added tests for secondaryMonitorUrl default, upgrade preservation, explicit blank, and configuredMonitorUrls deduplication.
-  test('secondaryMonitorUrl defaults to VPN-off URL, round-trips blank, and deduplicates configuredMonitorUrls', () {
+  // Gene - Dec, 8, 2026: verify secondaryMonitorUrl defaults blank and configuredMonitorUrls deduplicates URLs
+  test('secondaryMonitorUrl defaults blank, round-trips custom URLs, and deduplicates configuredMonitorUrls', () {
     const defaults = Settings();
-    expect(
-      defaults.secondaryMonitorUrl,
-      'http://brokermonitor.myflo.com.au:58801/',
-    );
-    expect(
-      Settings.defaultSecondaryMonitorUrl,
-      'http://brokermonitor.myflo.com.au:58801/',
-    );
-    expect(
-      Settings.fromMap({}).secondaryMonitorUrl,
-      'http://brokermonitor.myflo.com.au:58801/',
-    );
-    expect(
-      defaults.configuredMonitorUrls,
-      [
-        'http://192.168.100.70:58801/',
-        'http://brokermonitor.myflo.com.au:58801/',
-      ],
-    );
+    expect(defaults.secondaryMonitorUrl, '');
+    expect(Settings.defaultSecondaryMonitorUrl, '');
+    expect(Settings.fromMap({}).secondaryMonitorUrl, '');
+    expect(defaults.configuredMonitorUrls, isEmpty);
 
-    final custom = defaults.copyWith(
-      secondaryMonitorUrl: 'https://broker-backup.myflo.com.au/',
-    );
-    final reloaded = Settings.fromMap(custom.toMap());
-    expect(reloaded.secondaryMonitorUrl, 'https://broker-backup.myflo.com.au/');
-    expect(reloaded.configuredMonitorUrls, [
-      'http://192.168.100.70:58801/',
-      'https://broker-backup.myflo.com.au/',
+    const primaryOnly = Settings(monitorUrl: 'http://broker-primary.example.com:58801/');
+    expect(primaryOnly.configuredMonitorUrls, [
+      'http://broker-primary.example.com:58801/',
     ]);
 
-    final blankSecondary = defaults.copyWith(secondaryMonitorUrl: '');
+    final custom = primaryOnly.copyWith(
+      secondaryMonitorUrl: 'https://broker-backup.example.com/',
+    );
+    final reloaded = Settings.fromMap(custom.toMap());
+    expect(reloaded.secondaryMonitorUrl, 'https://broker-backup.example.com/');
+    expect(reloaded.configuredMonitorUrls, [
+      'http://broker-primary.example.com:58801/',
+      'https://broker-backup.example.com/',
+    ]);
+
+    final blankSecondary = custom.copyWith(secondaryMonitorUrl: '');
     final reloadedBlank = Settings.fromMap(blankSecondary.toMap());
     expect(reloadedBlank.secondaryMonitorUrl, '');
-    expect(reloadedBlank.configuredMonitorUrls, ['http://192.168.100.70:58801/']);
+    expect(
+      reloadedBlank.configuredMonitorUrls,
+      ['http://broker-primary.example.com:58801/'],
+    );
 
-    final duplicateSecondary = defaults.copyWith(
-      secondaryMonitorUrl: 'HTTP://192.168.100.70:58801',
+    final duplicateSecondary = primaryOnly.copyWith(
+      secondaryMonitorUrl: 'HTTP://broker-primary.example.com:58801',
     );
     expect(
       duplicateSecondary.configuredMonitorUrls,
-      ['http://192.168.100.70:58801/'],
+      ['http://broker-primary.example.com:58801/'],
     );
   });
 }

@@ -1,16 +1,16 @@
 # Broker Monitor
 
-A small desktop app for macOS and Windows that watches the UniPaaS broker
-monitor page so nobody has to. It polls the page in the background, reads
-the two "Last hour Failed" tables, applies your rules to every row, and
-raises an alarm the moment a broker needs a restart.
+[![CI](https://github.com/bluegene37/broker_monitor/actions/workflows/ci.yml/badge.svg)](https://github.com/bluegene37/broker_monitor/actions/workflows/ci.yml)
+[![Release](https://github.com/bluegene37/broker_monitor/actions/workflows/release.yml/badge.svg)](https://github.com/bluegene37/broker_monitor/actions/workflows/release.yml)
+[![Platform](https://img.shields.io/badge/Platform-macOS%20%7C%20Windows-2563EB?style=flat-square)](#install)
 
-Alerts arrive as a desktop notification, an audible alarm that repeats
-until someone acknowledges it, a red tray icon, and optionally a card in a
-Microsoft Teams channel or group chat.
+A desktop app for macOS and Windows that watches UniPaaS broker monitor
+pages and client endpoints in the background, evaluates customizable rules,
+and raises alerts the moment a broker needs a restart or an endpoint goes
+down.
 
-Restarting the broker stays a manual job. This app only makes sure you
-know about it.
+Alerts arrive as desktop notifications, an audible alarm that repeats until
+acknowledged, a red tray icon, and optional Microsoft Teams Adaptive Cards.
 
 ## Contents
 
@@ -26,265 +26,184 @@ know about it.
 
 ## How it works
 
-1. Every 60 seconds the app fetches the monitor page over HTTP.
-2. It reads only the tables whose heading is **Last hour Failed requests**
-   or **Last hour Failed App In Use requests**. Other tables on the page,
-   including **In Progress Requests**, are ignored even though they have
-   an elapse column.
-3. Each row (App, Prog, Server, Time, Ela., Status) is tested against your
-   rules. A row that matches an alert rule is a failing broker.
-4. New failures alert once. A failure that is still on the page at the
-   next poll stays quiet, and the app remembers what it has alerted across
-   restarts, so old rows are never announced twice. (Settings can turn on
-   a repeat after a cooldown.) When a row disappears from the table, a
-   recovery notice is sent.
-5. If the page cannot be fetched three times in a row, an "unreachable"
+1. Every 60 seconds (configurable) the app fetches your configured broker
+   monitor page over HTTP or parses a WebBrokerMonitorV2 JSON endpoint.
+2. By default it reads tables matching **Last hour Failed requests**,
+   **Last hour Failed App In Use requests**, and **Long Requests (>10 secs)**.
+3. Each row (`App`, `Prog`, `Server`, `Time`, `Ela.`, `Status`) is tested
+   against your rule set.
+4. New failures alert once and remember alerted incidents across restarts
+   (with optional repeat cooldowns). When rows clear, a recovery notice is
+   dispatched.
+5. If the monitor page fails to load three times in a row, an unreachable
    alert is raised so a dead monitor is not mistaken for a quiet one.
-
-The page is only reachable from the office network. When you are off the
-network the app shows "Unreachable" and keeps retrying.
+6. The **Client URLs** module runs HTTP health checks on your configured
+   endpoint URLs and can verify base URL availability before alerting on
+   broker failures.
 
 ## Install
 
-Each platform is built on its own operating system. Ask whoever maintains
-the app for the current build, or build it yourself (see
-[Development](#development)).
+| Platform | Distribution | Notes |
+|---|---|---|
+| **macOS** | [GitHub Releases](https://github.com/bluegene37/broker_monitor/releases/latest) (`BrokerMonitor-<version>.dmg`) | Signed and notarized `.dmg`. Includes built-in update checks and in-place DMG updates. |
+| **Windows** | Microsoft Store | Packaged as a Store-signed MSIX (Store handles app updates automatically). |
 
 ### macOS
 
-1. Open `BrokerMonitor.dmg` (or unzip `Broker Monitor.app`) and drag **Broker Monitor** into **Applications**.
-2. The first launch may be blocked because the app is not notarised.
-   Right-click the app, choose **Open**, then confirm in the dialog. You
-   only need to do this once.
-3. Allow notifications when macOS asks, or turn them on later under
-   System Settings > Notifications > Broker Monitor.
+1. Download the latest `BrokerMonitor-<version>.dmg` from
+   [GitHub Releases](https://github.com/bluegene37/broker_monitor/releases/latest).
+2. Open the `.dmg` and drag **Broker Monitor** into **Applications**.
+3. Launch **Broker Monitor** and allow notifications when macOS prompts, or
+   enable them under **System Settings > Notifications > Broker Monitor**.
+4. Future releases can be downloaded and installed directly from inside the
+   app via the **Check for updates** toolbar button or automatic update prompt.
 
 ### Windows
 
-1. Run `BrokerMonitorSetup.exe` to install **Broker Monitor** to your system with desktop and start menu shortcuts (or unzip the release folder to `C:\Tools\BrokerMonitor\`).
-2. Run `broker_monitor.exe` (or launch from Start Menu / Desktop). If SmartScreen warns, choose **More info**, then **Run anyway**.
-3. To start it with Windows, check the startup option in the installer or drop a shortcut to the `.exe` into `shell:startup`.
+Install **Broker Monitor** from the Microsoft Store. Updates are delivered
+automatically through the Microsoft Store.
 
-### Where it lives
+### Tray behavior
 
-Closing the window does not quit the app. It keeps polling in the tray
-(the menu bar on macOS, the notification area on Windows). Click the icon
-to bring the window back. Use the tray menu to poll now, acknowledge the
-alarm, or quit.
+Closing the window does not quit the app. It keeps polling in the menu bar
+(macOS) or notification area (Windows). Click the tray icon to bring the
+window back, or use its menu to poll now, acknowledge alarms, or quit.
 
 ## First run
 
-1. Open **Settings** (gear icon) and check the **Monitor URL**. The
-   default points at the team's broker monitor page; change it here if
-   the page ever moves.
-2. Click **Poll now** (refresh icon). The status line should say "Last
-   poll ... s ago" and the "All watched rows" section should list the rows
-   from the two Failed tables.
-3. Open **Rules** (list icon). One rule is created for you:
-
-       Failed broker - restart needed
-       Table contains 'failed' AND Elapse is at or below 1
-       critical, all actions on
-
-   That is the team's existing "restart when Ela. is 0 or 1" convention.
-4. Optionally set up Teams (below) and click **Send test to Teams**.
-
-You are done. Leave the app running.
+1. Open **Settings** (gear icon) and enter your **Primary Broker URL**
+   (for example `https://broker-monitor.example.com/`) plus an optional
+   **Secondary Broker URL (Fallback)**.
+2. Click **Poll now** (refresh icon). The status bar will show the last poll
+   result and **All watched rows** will list rows from matching tables.
+3. Open **Client URLs > Edit URLs** to paste the client base URLs you want
+   to monitor (one per line, optionally with `| Alias1, Alias2` to map
+   broker `App` names).
+4. Open **Rules** (list icon) to review or customize the default alert rules.
+5. Optionally configure **Teams Webhooks & Chats** in **Settings** and click
+   **Test Webhook**.
 
 ## Rules
 
-Rules decide which rows alert and what happens when they do. Open them
-from the list icon in the toolbar. For a comprehensive team reference and recipes, see [Rules Guide](docs/RULES.md).
+Rules decide which rows trigger alerts and what actions fire. Open them from
+the list icon in the toolbar. For detailed rule options and examples, see the
+[Rules Guide](docs/RULES.md).
 
 A rule has:
 
 | Part | Meaning |
 |---|---|
 | Name | Shown in notifications and as the Teams card title |
-| Kind | **Alert** raises alerts. **Ignore** drops matching rows before any alert rule sees them (use it to mute a server during maintenance). |
-| Conditions | Field, operator, value. **All** conditions must match. Make two rules if you need OR. |
-| Severity | critical, warning, or info. Controls colour and whether the alarm repeats. |
-| Actions | Desktop notification, Sound, Teams. Each can be switched off per rule. |
+| Kind | **Alert** raises alerts. **Ignore** drops matching rows before any alert rule sees them (useful for muting a server during maintenance). |
+| Conditions | Field, operator, value. **All** conditions must match. Create multiple rules if you need OR logic. |
+| Severity | `critical`, `warning`, or `info`. Controls badge colour and whether the alarm repeats. |
+| Actions | Desktop notification, Sound, Teams. Each can be toggled per rule. |
+| Client URL verification | Optional check verifying the matched client base URL is also down before alerting. |
 | Repeat after | Minutes before an ongoing failure alerts again. Blank uses the global setting. |
 
-Fields are the six columns: Table, App, Program, Server, Time, Status,
-plus Elapse as a number. Text operators (contains, equals, starts with,
-regex, and their negations) ignore case. Elapse operators are at or
-below, below, exactly, at or above, above, and "is empty / not a number".
-
-Examples:
-
-- Alert on timeouts: `Status equals TIMEOUT`, severity warning.
-- Mute WEB3 while it is being patched: kind Ignore, `Server equals WEB3`.
-- A broker that never finished: `Elapse is empty / not a number`.
-- Only one application: `App contains ProPest AND Elapse is at or below 1`.
-
-The editor has a **test panel** at the bottom. It runs the rule you are
-editing against the rows from the last poll, or against a preview file if
-one is open, and lists what would match. Check it before you save.
-
-**Sharing rules.** Export writes the whole rule set to a JSON file; Import
-replaces the current rules with the file's contents after a confirmation.
-Keep one exported file for the team so every install alerts the same way.
+**Sharing rules.** Export writes your rule set to a JSON file; Import replaces
+the current rules after confirmation so a team can share one configuration.
 
 ## Alarm
 
-Critical rules with **Sound** on play a short tone when they fire and
-repeat it every 60 seconds until someone clicks **Acknowledge alarm**, in
-the toolbar or the tray menu. Acknowledging silences the current set of
-failing brokers only. If a different broker starts failing, the alarm
-comes back.
+Critical rules with **Sound** enabled play a tone when triggered and repeat
+it every 60 seconds until someone clicks **Acknowledge alarm** in the toolbar
+or tray menu. Acknowledging silences the current failing set only; new
+failures raise the alarm again.
 
-Warning and info rules play the tone once and do not repeat.
-
-The master switch, the repeat toggle, and the interval are under
-Settings > Alarm.
+Warning and info rules play the tone once without repeating.
 
 ## Teams alerts
 
-Alerts post to Teams through a Workflows webhook. One webhook is used for
-all rules; each rule chooses whether it posts.
+Alerts post to Microsoft Teams through a Workflows webhook. You can configure
+one or more named webhooks in **Settings** and enable/disable them per chat.
 
 ### Create the webhook
 
-1. In Teams, open the channel and click the three dots next to its name,
-   then **Workflows**. For a group chat, open the chat and choose Workflows
-   from its three-dot menu instead.
-2. Search for "webhook" and pick **Post to a channel when a webhook
+1. In Teams, open the channel or group chat, click `...` and choose
+   **Workflows**.
+2. Search for **webhook** and pick **Post to a channel when a webhook
    request is received** (or **Post to a chat when a webhook request is
    received**).
-3. Sign in if asked, name the flow, choose the team and channel, and click
-   **Add workflow**.
-4. Copy the URL Teams shows. It is only shown once, and anyone holding it
-   can post to that channel, so keep it private and never commit it.
+3. Name the flow, choose the destination team/channel, and click **Add
+   workflow**.
+4. Copy the generated webhook URL and keep it private.
 
 ### Connect the app
 
-1. Settings > paste the URL into **Teams webhook URL**.
-2. Switch on **Post to Teams**.
-3. Click **Send test to Teams**. A card titled "Failed broker - restart
-   needed" should appear within a few seconds.
+1. Open **Settings > Teams Webhooks & Chats**, click **Add Webhook**, and
+   paste the URL.
+2. Enable **Post to Teams** and click **Test Webhook** to verify delivery.
 
-### If the test fails with "WorkflowTriggerIsNotEnabled"
-
-The flow exists but is switched off ("Suspended"). Go to
-https://make.powerautomate.com, open **My flows**, find the flow, and
-choose **Turn on**. If that fails, **Edit** the flow, click the "Post
-card" step, sign the Teams connection in again, **Save**, then turn it on.
-The webhook URL does not change.
-
-Cards are titled with the rule name, coloured by severity, and carry one
-block per broker with Program, Server, App, Elapse, Status, and Table,
-plus an **Open monitor** button.
+If Teams returns `WorkflowTriggerIsNotEnabled`, open
+`https://make.powerautomate.com`, find the flow under **My flows**, and turn
+it back on.
 
 ## Settings reference
 
 | Setting | Default | Notes |
 |---|---|---|
-| Monitor URL | the team's broker monitor page | Change here if the page moves |
+| Primary Broker URL | blank | HTTP/HTTPS URL of your UniPaaS broker monitor page |
+| Secondary Broker URL (Fallback) | blank | Optional fallback URL tried automatically when primary fails or stalls |
 | Poll every | 60 s | Minimum 10 |
-| Request timeout | 90 s | The page is slow; keep this generous |
-| Repeat alerts for ongoing failures | off | On: alert again after the cooldown below |
-| Repeat after | 15 min | Only when repeats are on; a rule can override |
-| Table headings to read | Last hour Failed requests, Last hour Failed App In Use requests | Comma-separated, any may match, case-insensitive |
-| Table indexes to watch | blank | Advanced: restrict by table position |
+| Request timeout | 90 s | Keep generous for slow monitor pages |
+| Repeat alerts for ongoing failures | off | On: re-alert after cooldown |
+| Repeat after | 15 min | Global cooldown when repeats are on |
+| Table headings to read | Last hour Failed requests, Last hour Failed App In Use requests, Long Requests (>10 secs) | Comma-separated substrings, case-insensitive |
+| Table indexes to watch | blank | Optional zero-based table index filter |
 | Play alarm sound | on | Master switch |
 | Repeat until acknowledged | on, every 60 s | Critical rules only |
-| Desktop notifications | on | |
-| Post to Teams | off | Turns on once a webhook is entered |
-| Alert when the page is unreachable | on | After 3 failed fetches |
+| Desktop notifications | on | OS-native alerts |
+| Post to Teams | off | Requires at least one enabled webhook |
+| Alert when the page is unreachable | on | Triggers after 3 consecutive fetch failures |
 
 ## Troubleshooting
 
-**Status says "No matching tables found on the page".** The page layout
-changed or the URL points somewhere else. Open the page in a browser, use
-View Source, save it as `.html`, and load it with the **Preview** button
-(file icon). The preview shows exactly what the parser reads. Adjust
-"Table headings to read" in Settings if the headings were renamed.
-
-**Rows appear but nothing alerts.** Open Rules and check the switch on
-each rule. The status line says "No alert rules are enabled" when they
-are all off. Use the editor's test panel to see what a rule matches.
-
-**A rule shows "Invalid".** Usually a bad regular expression. Invalid
-rules are skipped and listed in a banner on the home page until fixed.
-
-**No sound.** Check Settings > Play alarm sound, the rule's Sound action,
-and that the rule is critical if you expected it to repeat.
-
-**Teams returns 400 or 401.** See the Teams section above. A 404 usually
-means the URL was truncated when pasting.
-
-**Unreachable at home.** Expected. The page only resolves on the office
-network or VPN.
-
-The **Activity log** at the bottom of the home page records every poll,
-alert, and delivery failure with a timestamp.
+- **Status says "No broker monitor URL configured".** Open **Settings** and
+  enter your Primary Broker URL, or switch off **Broker Tables** in the
+  toolbar if you only want Client URL monitoring.
+- **Status says "No matching tables found on the page".** Save the page HTML
+  from your browser and load it with the **Preview** button (file icon) to
+  inspect parsed tables and adjust **Table headings to read** in Settings.
+- **Rows appear but nothing alerts.** Check enabled toggles under **Rules**
+  and use the rule editor's live test panel.
+- **A rule shows "Invalid".** Usually a malformed regular expression; invalid
+  rules are skipped until fixed.
 
 ## Development
 
-Flutter desktop app. Requires Flutter 3.47 or newer with the macOS or
-Windows desktop target enabled.
+Flutter desktop app. Requires Flutter stable with macOS or Windows desktop
+support enabled.
 
-```
+```bash
 flutter pub get
 flutter run -d macos
 flutter run -d windows
 ```
 
-Run the analyzer and the unit tests with the usual Flutter commands
-(`analyze` and `test`). The tests cover the page parser, rule model and
-evaluator, rules storage, alert engine, alarm scheduler, settings, and the
-Teams card builder. There are no network calls in the tests.
+Run static analysis and unit/widget tests:
 
-### Release builds & Installers
+```bash
+flutter analyze --no-fatal-infos
+flutter test
+```
 
-#### macOS
-
-1. Build the release bundle:
-   ```bash
-   flutter build macos --release
-   ```
-2. Package into a distributable DMG installer:
-   ```bash
-   ./tools/create_dmg.sh
-   ```
-   This generates `build/macos/BrokerMonitor.dmg` containing **Broker Monitor** and an `/Applications` drag-and-drop shortcut.
-
-#### Windows
-
-1. Build the release binaries:
-   ```bash
-   flutter build windows --release
-   ```
-2. Compile the installer using [Inno Setup 6](https://jrsoftware.org/isinfo.php):
-   - Open `windows/installer/broker_monitor.iss` in Inno Setup Compiler and click **Compile** (or run `iscc windows/installer/broker_monitor.iss`).
-   - The installer output is saved to `build\windows\installer\BrokerMonitorSetup.exe`.
-   - The installer sets up Start Menu and Desktop shortcuts, embeds the official app icon, and offers an optional auto-startup configuration.
+See [RELEASING.md](RELEASING.md) for local DMG / Microsoft Store MSIX packaging,
+code signing, notarization, and GitHub Actions release secrets, and
+[PRIVACY.md](PRIVACY.md) for the privacy policy.
 
 ### Project layout
 
 | Path | Purpose |
 |---|---|
-| `lib/src/parser/` | HTML table parser, heading filter |
-| `lib/src/rules/` | Rule model, evaluator, JSON store and default rule |
+| `lib/src/app_info.dart` | Central app name, version, publisher, and `STORE_BUILD` flag |
+| `lib/src/parser/` | HTML table and WebBrokerMonitorV2 JSON parser |
+| `lib/src/rules/` | Rule model, evaluator, JSON store, and default rules |
 | `lib/src/alerts/` | Alert state machine (new, ongoing, recovered, unreachable) |
 | `lib/src/alarm/` | Repeat-until-acknowledged scheduler and sound playback |
+| `lib/src/client_monitor/` | Synthetic client URL monitoring and internet canary checks |
 | `lib/src/notify/` | Desktop notifications and Teams Adaptive Cards |
-| `lib/src/monitor_controller.dart` | Poll loop that wires everything together |
-| `lib/src/ui/` | Home page, Rules page, rule editor, Settings dialog, Splash screen |
-| `lib/src/tray_service.dart` | Tray icon and menu |
-| `assets/tray/`, `assets/sound/` | Tray icons, sound files, and app icon |
-| `tools/make_icon.py` | Regenerates the app icon for macOS, Windows, and in-app assets |
-| `tools/create_dmg.sh` | Builds distributable macOS `.dmg` installer disk image |
-| `windows/installer/` | Inno Setup script for Windows installer (`.iss`) |
-
-### App icon
-
-```bash
-python3 tools/make_icon.py
-```
-
-Renders the icon with Pillow and writes every macOS size into the asset
-catalog, the Windows `.ico`, and `assets/app_icon.png` for Flutter in-app display.
-Colours and stroke widths are constants at the top of the script.
+| `lib/src/update/` | GitHub Releases checker and macOS in-place DMG installer |
+| `lib/src/ui/` | Dashboard, Client URLs view, Rules page, Settings, Update UI |
+| `scripts/` | macOS signing/DMG (`build_macos_dmg.sh`) and Store MSIX (`build_windows_store_msix.ps1`) scripts |
+| `.github/workflows/` | GitHub Actions CI and Release workflows |

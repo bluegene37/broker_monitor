@@ -7,6 +7,7 @@ import 'package:broker_monitor/src/client_monitor/client_url_checker.dart';
 import 'package:broker_monitor/src/client_monitor/client_url_store.dart';
 import 'package:broker_monitor/src/client_monitor/internet_connectivity_checker.dart';
 import 'package:broker_monitor/src/models/client_endpoint.dart';
+import 'package:broker_monitor/src/models/settings.dart';
 import 'package:broker_monitor/src/models/teams_webhook.dart';
 import 'package:broker_monitor/src/monitor_controller.dart';
 import 'package:broker_monitor/src/notify/desktop_notifier.dart';
@@ -26,23 +27,23 @@ const failedPageHtml = '''
 <table>
   <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
   <tbody>
-    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
-    <tr><td>mitsubishirail</td><td>master</td><td></td><td>09:05:46</td><td>11</td><td>FAIL</td></tr>
+    <tr><td>AcmeApp</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
+    <tr><td>ContosoApp</td><td>master</td><td></td><td>09:05:46</td><td>11</td><td>FAIL</td></tr>
   </tbody>
 </table>
 </body></html>
 ''';
 */
-// Gene - Nov, 19, 2026: Updated failedPageHtml with 2 distinct failing programs under ProPest so Critical multi-program failure & alarm tests exercise the upgraded default rule.
+// Gene - Nov, 19, 2026: Updated failedPageHtml with 2 distinct failing programs under AcmeApp so Critical multi-program failure & alarm tests exercise the upgraded default rule.
 const failedPageHtml = '''
 <html><body>
 <h3>Last hour Failed requests</h3>
 <table>
   <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
   <tbody>
-    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
-    <tr><td>ProPest</td><td>GetJobs</td><td>WEB3</td><td>09:05:30</td><td>0</td><td>FAIL</td></tr>
-    <tr><td>mitsubishirail</td><td>master</td><td></td><td>09:05:46</td><td>11</td><td>FAIL</td></tr>
+    <tr><td>AcmeApp</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
+    <tr><td>AcmeApp</td><td>GetJobs</td><td>WEB3</td><td>09:05:30</td><td>0</td><td>FAIL</td></tr>
+    <tr><td>ContosoApp</td><td>master</td><td></td><td>09:05:46</td><td>11</td><td>FAIL</td></tr>
   </tbody>
 </table>
 </body></html>
@@ -54,7 +55,7 @@ const recoveredPageHtml = '''
 <table>
   <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
   <tbody>
-    <tr><td>mitsubishirail</td><td>master</td><td></td><td>09:05:46</td><td>11</td><td>FAIL</td></tr>
+    <tr><td>ContosoApp</td><td>master</td><td></td><td>09:05:46</td><td>11</td><td>FAIL</td></tr>
   </tbody>
 </table>
 </body></html>
@@ -98,7 +99,9 @@ class _FakeConnectivityChecker extends InternetConnectivityChecker {
 
 void main() {
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      'broker_monitor.monitorUrl': 'https://broker.example.com/',
+    });
   });
 
   test('dismissAlert removes row from failingRows and silences alarm', () async {
@@ -116,15 +119,15 @@ void main() {
     await controller.pollNow(manual: true);
     /*
     expect(controller.failingRows.length, 1);
-    expect(controller.failingRows.first.app, 'ProPest');
+    expect(controller.failingRows.first.app, 'AcmeApp');
     expect(controller.alarmActive, isTrue);
 
     final failedRow = controller.failingRows.first;
     controller.dismissAlert(failedRow);
     */
-    // Gene - Nov, 19, 2026: Dismiss both distinct failing rows for ProPest and verify alarm silences once all critical rows are dismissed.
+    // Gene - Nov, 19, 2026: Dismiss both distinct failing rows for AcmeApp and verify alarm silences once all critical rows are dismissed.
     expect(controller.failingRows.length, 2);
-    expect(controller.failingRows.first.app, 'ProPest');
+    expect(controller.failingRows.first.app, 'AcmeApp');
     expect(controller.alarmActive, isTrue);
 
     for (final failedRow in List.of(controller.failingRows)) {
@@ -143,7 +146,7 @@ void main() {
       desktop: MockDesktopNotifier(),
       teams: MockTeamsNotifier(),
       fetcher: (_, _) async => failedPageHtml,
-    );
+    )..settings = const Settings(monitorUrl: 'https://broker.example.com/');
     addTearDown(controller.dispose);
 
     /*
@@ -171,7 +174,7 @@ void main() {
       desktop: MockDesktopNotifier(),
       teams: MockTeamsNotifier(),
       fetcher: (_, _) async => failedPageHtml,
-    );
+    )..settings = const Settings(monitorUrl: 'https://broker.example.com/');
     addTearDown(controller.dispose);
 
     /*
@@ -183,13 +186,13 @@ void main() {
     /*
     expect(controller.failingRows.length, 1);
     */
-    // Gene - Nov, 19, 2026: Expect both distinct-program ProPest rows initially before muting ProPest.
+    // Gene - Nov, 19, 2026: Expect both distinct-program AcmeApp rows initially before muting AcmeApp.
     expect(controller.failingRows.length, 2);
 
-    await controller.muteApp('ProPest');
+    await controller.muteApp('AcmeApp');
 
     expect(controller.failingRows, isEmpty);
-    expect(controller.rules.any((r) => r.kind == RuleKind.ignore && r.name.contains('ProPest')), isTrue);
+    expect(controller.rules.any((r) => r.kind == RuleKind.ignore && r.name.contains('AcmeApp')), isTrue);
   });
 
   test('checkRecovery detects when row has disappeared from monitor page', () async {
@@ -225,7 +228,7 @@ void main() {
       desktop: MockDesktopNotifier(),
       teams: MockTeamsNotifier(),
       fetcher: (_, _) async => failedPageHtml,
-    );
+    )..settings = const Settings(monitorUrl: 'https://broker.example.com/');
     addTearDown(controller.dispose);
 
     /*
@@ -243,7 +246,7 @@ void main() {
     expect(controller.isIncidentDismissed(row), isTrue);
     expect(controller.alarmActive, isFalse);
     */
-    // Gene - Nov, 19, 2026: Mark all failing ProPest rows recovered and verify alarm clears.
+    // Gene - Nov, 19, 2026: Mark all failing AcmeApp rows recovered and verify alarm clears.
     final rows = List.of(controller.failingRows);
     for (final row in rows) {
       await controller.markRecovered(row);
@@ -262,8 +265,8 @@ void main() {
 <table>
   <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
   <tbody>
-    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB2</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
-    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:30</td><td>0</td><td>FAIL</td></tr>
+    <tr><td>AcmeApp</td><td>SaveJobPortal</td><td>WEB2</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
+    <tr><td>AcmeApp</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:30</td><td>0</td><td>FAIL</td></tr>
   </tbody>
 </table>
 </body></html>
@@ -275,7 +278,7 @@ void main() {
       desktop: MockDesktopNotifier(),
       teams: MockTeamsNotifier(),
       fetcher: (_, _) async => html,
-    );
+    )..settings = const Settings(monitorUrl: 'https://broker.example.com/');
     addTearDown(controller.dispose);
 
     /*
@@ -312,11 +315,11 @@ void main() {
 <table>
   <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
   <tbody>
-    <tr><td>WaterBrothers</td><td>GetFormSummary</td><td>myfloweb19</td><td>13:48:35</td><td>10</td><td>FAILED</td></tr>
-    <tr><td>WaterBrothers</td><td>DisplayJobImage</td><td>myfloweb19</td><td>13:48:21</td><td>10</td><td>FAILED</td></tr>
-    <tr><td>WaterBrothers</td><td>DisplayJobImage</td><td>myfloweb19</td><td>13:48:20</td><td>10</td><td>FAILED</td></tr>
-    <tr><td>WaterBrothers</td><td>DisplayJobImage</td><td>myfloweb19</td><td>13:48:19</td><td>11</td><td>FAILED</td></tr>
-    <tr><td>WaterBrothers</td><td>SYSListJobReportImages</td><td>myfloweb19</td><td>13:48:20</td><td>11</td><td>FAILED</td></tr>
+    <tr><td>NorthwindApp</td><td>GetFormSummary</td><td>node19</td><td>13:48:35</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>NorthwindApp</td><td>DisplayJobImage</td><td>node19</td><td>13:48:21</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>NorthwindApp</td><td>DisplayJobImage</td><td>node19</td><td>13:48:20</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>NorthwindApp</td><td>DisplayJobImage</td><td>node19</td><td>13:48:19</td><td>11</td><td>FAILED</td></tr>
+    <tr><td>NorthwindApp</td><td>SYSListJobReportImages</td><td>node19</td><td>13:48:20</td><td>11</td><td>FAILED</td></tr>
   </tbody>
 </table>
 </body></html>
@@ -336,6 +339,7 @@ void main() {
     await controller.updateRules(await RulesStore().load());
     await controller.updateSettings(
       controller.settings.copyWith(
+        monitorUrl: 'https://broker.example.com/',
         teamsEnabled: true,
         teamsWebhooks: const [
           TeamsWebhook(
@@ -362,20 +366,20 @@ void main() {
     controller.acknowledgeAlarm();
     expect(controller.alarmActive, isFalse);
 
-    // Poll 2 adds more failing programs for WaterBrothers.
+    // Poll 2 adds more failing programs for NorthwindApp.
     html = '''
 <html><body>
 <h3>Last hour Failed requests</h3>
 <table>
   <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
   <tbody>
-    <tr><td>WaterBrothers</td><td>GetFormSummary</td><td>myfloweb19</td><td>13:48:35</td><td>10</td><td>FAILED</td></tr>
-    <tr><td>WaterBrothers</td><td>DisplayJobImage</td><td>myfloweb19</td><td>13:48:21</td><td>10</td><td>FAILED</td></tr>
-    <tr><td>WaterBrothers</td><td>DisplayJobImage</td><td>myfloweb19</td><td>13:48:20</td><td>10</td><td>FAILED</td></tr>
-    <tr><td>WaterBrothers</td><td>DisplayJobImage</td><td>myfloweb19</td><td>13:48:19</td><td>11</td><td>FAILED</td></tr>
-    <tr><td>WaterBrothers</td><td>SYSListJobReportImages</td><td>myfloweb19</td><td>13:48:20</td><td>11</td><td>FAILED</td></tr>
-    <tr><td>WaterBrothers</td><td>GetNotes</td><td>myfloweb19</td><td>13:48:40</td><td>10</td><td>FAILED</td></tr>
-    <tr><td>WaterBrothers</td><td>WebTimeOnSite</td><td>myfloweb19</td><td>13:48:41</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>NorthwindApp</td><td>GetFormSummary</td><td>node19</td><td>13:48:35</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>NorthwindApp</td><td>DisplayJobImage</td><td>node19</td><td>13:48:21</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>NorthwindApp</td><td>DisplayJobImage</td><td>node19</td><td>13:48:20</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>NorthwindApp</td><td>DisplayJobImage</td><td>node19</td><td>13:48:19</td><td>11</td><td>FAILED</td></tr>
+    <tr><td>NorthwindApp</td><td>SYSListJobReportImages</td><td>node19</td><td>13:48:20</td><td>11</td><td>FAILED</td></tr>
+    <tr><td>NorthwindApp</td><td>GetNotes</td><td>node19</td><td>13:48:40</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>NorthwindApp</td><td>WebTimeOnSite</td><td>node19</td><td>13:48:41</td><td>10</td><td>FAILED</td></tr>
   </tbody>
 </table>
 </body></html>
@@ -395,13 +399,13 @@ void main() {
 <table>
   <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
   <tbody>
-    <tr><td>WaterBrothers</td><td>GetFormSummary</td><td>myfloweb19</td><td>13:48:35</td><td>10</td><td>FAILED</td></tr>
-    <tr><td>WaterBrothers</td><td>DisplayJobImage</td><td>myfloweb19</td><td>13:48:21</td><td>10</td><td>FAILED</td></tr>
-    <tr><td>WaterBrothers</td><td>DisplayJobImage</td><td>myfloweb19</td><td>13:48:20</td><td>10</td><td>FAILED</td></tr>
-    <tr><td>WaterBrothers</td><td>DisplayJobImage</td><td>myfloweb19</td><td>13:48:19</td><td>11</td><td>FAILED</td></tr>
-    <tr><td>WaterBrothers</td><td>SYSListJobReportImages</td><td>myfloweb19</td><td>13:48:20</td><td>11</td><td>FAILED</td></tr>
-    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
-    <tr><td>ProPest</td><td>GetJobs</td><td>WEB3</td><td>09:05:30</td><td>0</td><td>FAIL</td></tr>
+    <tr><td>NorthwindApp</td><td>GetFormSummary</td><td>node19</td><td>13:48:35</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>NorthwindApp</td><td>DisplayJobImage</td><td>node19</td><td>13:48:21</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>NorthwindApp</td><td>DisplayJobImage</td><td>node19</td><td>13:48:20</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>NorthwindApp</td><td>DisplayJobImage</td><td>node19</td><td>13:48:19</td><td>11</td><td>FAILED</td></tr>
+    <tr><td>NorthwindApp</td><td>SYSListJobReportImages</td><td>node19</td><td>13:48:20</td><td>11</td><td>FAILED</td></tr>
+    <tr><td>AcmeApp</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
+    <tr><td>AcmeApp</td><td>GetJobs</td><td>WEB3</td><td>09:05:30</td><td>0</td><td>FAIL</td></tr>
   </tbody>
 </table>
 </body></html>
@@ -421,6 +425,7 @@ void main() {
     await controller.updateRules(await RulesStore().load());
     await controller.updateSettings(
       controller.settings.copyWith(
+        monitorUrl: 'https://broker.example.com/',
         teamsEnabled: true,
         teamsWebhooks: const [
           TeamsWebhook(
@@ -438,7 +443,7 @@ void main() {
     expect(desktop.events.length, 1);
     expect(
       AlertEngine.groupRowsByApp(desktop.events.single.rows).map((g) => g.app),
-      ['WaterBrothers', 'ProPest'],
+      ['NorthwindApp', 'AcmeApp'],
     );
     expect(teams.sent.length, 1);
     final cardBody =
@@ -467,6 +472,7 @@ void main() {
     await controller2.updateRules(customizedRules);
     await controller2.updateSettings(
       controller2.settings.copyWith(
+        monitorUrl: 'https://broker.example.com/',
         teamsEnabled: true,
         teamsWebhooks: const [
           TeamsWebhook(
@@ -484,7 +490,7 @@ void main() {
     expect(desktop2.events.length, 1);
     expect(
       AlertEngine.groupRowsByApp(desktop2.events.single.rows).map((g) => g.app),
-      ['WaterBrothers', 'ProPest'],
+      ['NorthwindApp', 'AcmeApp'],
     );
     expect(teams2.sent.length, 1);
     final body2 =
@@ -493,7 +499,7 @@ void main() {
     final factSets2 = body2.where((b) => (b as Map)['type'] == 'FactSet').toList();
     expect(factSets2.length, 1);
     final facts2 = ((factSets2.single as Map)['facts'] as List).cast<Map>();
-    expect(facts2.any((f) => f['title'] == 'App' && f['value'] == 'WaterBrothers'), isTrue);
+    expect(facts2.any((f) => f['title'] == 'App' && f['value'] == 'NorthwindApp'), isTrue);
   });
 
   // Gene - Nov, 24, 2026: Verify per-rule checkClientUrlDown suppresses alerts when base URL is OK (busy), alerts when DOWN, handles recovery, offline suppression, unlisted Apps, and mixed rules.
@@ -539,6 +545,7 @@ void main() {
 
       await controller.updateSettings(
         controller.settings.copyWith(
+          monitorUrl: 'https://broker.example.com/',
           teamsEnabled: true,
           teamsWebhooks: const [
             TeamsWebhook(
@@ -551,8 +558,8 @@ void main() {
         ),
       );
       clientMonitor.endpoints = [
-        ClientEndpoint(url: 'https://propest.example.com/'),
-        ClientEndpoint(url: 'https://waterbrothers.example.com/'),
+        ClientEndpoint(url: 'https://acmeapp.example.com/'),
+        ClientEndpoint(url: 'https://northwindapp.example.com/'),
       ];
 
       return (
@@ -604,18 +611,18 @@ void main() {
       expect(h.desktop.events, isEmpty);
       expect(h.teams.sent, isEmpty);
       expect(
-        h.controller.log.any((line) => line.contains('Base URL check OK for propest')),
+        h.controller.log.any((line) => line.contains('Base URL check OK for acmeapp')),
         isTrue,
       );
     });
 
     test('fires alert with Client URL DOWN fact when base URL returns 503, and emits Recovered when base URL comes back 200 OK', () async {
-      var propestStatus = 503;
+      var acmeappStatus = 503;
       final h = await makeHarness(
         getHtml: () => failedPageHtml,
         onHttp: (_) async => http.Response(
-          propestStatus == 200 ? 'OK' : 'Service Unavailable',
-          propestStatus,
+          acmeappStatus == 200 ? 'OK' : 'Service Unavailable',
+          acmeappStatus,
         ),
       );
       addTearDown(h.controller.dispose);
@@ -644,7 +651,7 @@ void main() {
       );
 
       // Base URL returns 200 OK on next poll while broker table still shows old failed rows.
-      propestStatus = 200;
+      acmeappStatus = 200;
       await h.controller.pollNow(manual: true);
 
       expect(h.controller.failingRows, isEmpty);
@@ -851,9 +858,9 @@ void main() {
 <table>
   <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
   <tbody>
-    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
-    <tr><td>ProPest</td><td>GetJobs</td><td>WEB3</td><td>09:05:30</td><td>0</td><td>FAIL</td></tr>
-    <tr><td>ProPest</td><td>SyncInvoices</td><td>WEB3</td><td>09:06:10</td><td>0</td><td>FAIL</td></tr>
+    <tr><td>AcmeApp</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
+    <tr><td>AcmeApp</td><td>GetJobs</td><td>WEB3</td><td>09:05:30</td><td>0</td><td>FAIL</td></tr>
+    <tr><td>AcmeApp</td><td>SyncInvoices</td><td>WEB3</td><td>09:06:10</td><td>0</td><td>FAIL</td></tr>
   </tbody>
 </table>
 </body></html>
@@ -870,21 +877,21 @@ void main() {
 <table>
   <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
   <tbody>
-    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
-    <tr><td>WaterBrothers</td><td>GetFormSummary</td><td>WEB19</td><td>09:05:30</td><td>0</td><td>FAIL</td></tr>
+    <tr><td>AcmeApp</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
+    <tr><td>NorthwindApp</td><td>GetFormSummary</td><td>WEB19</td><td>09:05:30</td><td>0</td><td>FAIL</td></tr>
   </tbody>
 </table>
 </body></html>
 ''';
-      var waterChecks = 0;
+      var northwindChecks = 0;
       final h = await makeHarness(
         getHtml: () => twoAppsHtml,
         onHttp: (req) async {
-          if (req.url.host.contains('propest')) {
+          if (req.url.host.contains('acmeapp')) {
             return http.Response('Bad Gateway', 502);
           }
-          waterChecks++;
-          return waterChecks == 1
+          northwindChecks++;
+          return northwindChecks == 1
               ? http.Response('OK', 200)
               : http.Response('Service Unavailable', 503);
         },
@@ -894,20 +901,20 @@ void main() {
       await h.controller.updateRules([gatedMultiCheckRule]);
       await h.controller.pollNow(manual: true);
 
-      // Poll 1: ProPest alerts immediately; WaterBrothers starts 5x watch.
-      expect(h.controller.failingRows.map((r) => r.app), ['ProPest']);
+      // Poll 1: AcmeApp alerts immediately; NorthwindApp starts 5x watch.
+      expect(h.controller.failingRows.map((r) => r.app), ['AcmeApp']);
       expect(h.controller.pendingBaseUrlWatchCount, 1);
       expect(h.teams.sent.length, 1);
 
-      // Wait for WaterBrothers Check 2/5 to fail with 503.
+      // Wait for NorthwindApp Check 2/5 to fail with 503.
       await Future<void>.delayed(const Duration(milliseconds: 80));
 
       expect(h.controller.pendingBaseUrlWatchCount, 0);
       expect(
         h.controller.failingRows.map((r) => r.app),
-        unorderedEquals(['ProPest', 'WaterBrothers']),
+        unorderedEquals(['AcmeApp', 'NorthwindApp']),
       );
-      // Teams got 2 failure cards total (ProPest on Poll 1, WaterBrothers on Check 2/5), 0 Recovered cards!
+      // Teams got 2 failure cards total (AcmeApp on Poll 1, NorthwindApp on Check 2/5), 0 Recovered cards!
       expect(h.desktop.events.length, 2);
       expect(h.desktop.events.every((e) => e.kind == AlertKind.newFailure), isTrue);
       expect(h.teams.sent.length, 2);

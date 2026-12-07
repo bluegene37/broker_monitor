@@ -4,7 +4,7 @@
 
 #define MyAppName "Broker Monitor"
 #define MyAppVersion "1.0.0"
-#define MyAppPublisher "local.enets"
+#define MyAppPublisher "genexis.dev"
 #define MyAppExeName "broker_monitor.exe"
 #define MyAppIcon "..\runner\resources\app_icon.ico"
 

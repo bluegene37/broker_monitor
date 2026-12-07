@@ -65,7 +65,7 @@ void main() {
         retryDelay: Duration.zero,
       );
 
-      final endpoint = ClientEndpoint(url: 'https://allstate.myflo.com.au/');
+      final endpoint = ClientEndpoint(url: 'https://alpha.example.com/');
       await controller.updateEndpoints([endpoint]);
 
       // Initially failing (502 confirmed on retry)
@@ -73,7 +73,7 @@ void main() {
       expect(controller.upCount, 0);
       expect(controller.alarmActive, isTrue);
       expect(controller.internetConnected, isTrue);
-      expect(controller.failingResults.first.subdomain, 'allstate');
+      expect(controller.failingResults.first.subdomain, 'alpha');
       expect(fakeDesktop.notifications, isNotEmpty);
 
       // Acknowledge alarm
@@ -111,7 +111,7 @@ void main() {
         retryDelay: Duration.zero,
       );
 
-      final endpoint = ClientEndpoint(url: 'https://allstate.myflo.com.au/');
+      final endpoint = ClientEndpoint(url: 'https://alpha.example.com/');
       await controller.updateEndpoints([endpoint]);
 
       // When internet is offline, alerts should be suppressed!
@@ -149,7 +149,7 @@ void main() {
         retryDelay: Duration.zero,
       );
 
-      final endpoint = ClientEndpoint(url: 'https://allstate.myflo.com.au/');
+      final endpoint = ClientEndpoint(url: 'https://alpha.example.com/');
       await controller.updateEndpoints([endpoint]);
 
       // The transient error was recovered on retry, so no down alarm!
@@ -241,7 +241,7 @@ void main() {
         retryDelay: Duration.zero,
       );
 
-      final endpoint = ClientEndpoint(url: 'https://allstate.myflo.com.au/');
+      final endpoint = ClientEndpoint(url: 'https://alpha.example.com/');
       await controller.updateEndpoints([endpoint]);
       // Allow unawaited async teams.send task to complete
       await Future<void>.delayed(const Duration(milliseconds: 20));
@@ -297,7 +297,7 @@ void main() {
       );
 
       await controller.updateEndpoints([
-        ClientEndpoint(url: 'https://allstate.myflo.com.au/'),
+        ClientEndpoint(url: 'https://alpha.example.com/'),
       ]);
       await Future<void>.delayed(const Duration(milliseconds: 25));
 
@@ -345,7 +345,7 @@ void main() {
 
       final endpoints = List.generate(
         6,
-        (i) => ClientEndpoint(url: 'https://client$i.myflo.com.au/'),
+        (i) => ClientEndpoint(url: 'https://client$i.example.com/'),
       );
       await controller.updateEndpoints(endpoints);
       await Future<void>.delayed(const Duration(milliseconds: 25));
@@ -381,8 +381,8 @@ void main() {
         retryDelay: Duration.zero,
       );
 
-      final ep1 = ClientEndpoint(url: 'https://alpha.myflo.com.au/');
-      final ep2 = ClientEndpoint(url: 'https://beta.myflo.com.au/');
+      final ep1 = ClientEndpoint(url: 'https://alpha.example.com/');
+      final ep2 = ClientEndpoint(url: 'https://beta.example.com/');
       await controller.updateEndpoints([ep1, ep2]);
 
       expect(controller.failingUrls.length, 2);

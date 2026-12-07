@@ -11,6 +11,9 @@ import 'src/tray_service.dart';
 import 'src/ui/app_theme.dart';
 import 'src/ui/home_page.dart';
 import 'src/ui/splash_screen.dart';
+// Gene - Dec, 8, 2026: import update controller and gate for macOS release updates
+import 'src/ui/update_gate.dart';
+import 'src/update/update_controller.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -69,20 +72,37 @@ Future<void> main() async {
   await tray.setup();
 
   final initFuture = controller.init();
-  runApp(BrokerMonitorApp(controller: controller, initFuture: initFuture));
+  // Gene - Dec, 8, 2026: wire UpdateController into BrokerMonitorApp
+  // runApp(BrokerMonitorApp(controller: controller, initFuture: initFuture));
+  final updateController = UpdateController();
+  runApp(
+    BrokerMonitorApp(
+      controller: controller,
+      initFuture: initFuture,
+      updateController: updateController,
+    ),
+  );
 }
 
 class BrokerMonitorApp extends StatefulWidget {
+  // const BrokerMonitorApp({
+  //   required this.controller,
+  //   this.initFuture,
+  //   this.showSplash = true,
+  //   super.key,
+  // });
   const BrokerMonitorApp({
     required this.controller,
     this.initFuture,
     this.showSplash = true,
+    this.updateController,
     super.key,
   });
 
   final MonitorController controller;
   final Future<void>? initFuture;
   final bool showSplash;
+  final UpdateController? updateController;
 
   @override
   State<BrokerMonitorApp> createState() => _BrokerMonitorAppState();
@@ -113,8 +133,12 @@ class _BrokerMonitorAppState extends State<BrokerMonitorApp> {
         darkTheme: AppTheme.darkTheme,
         home: AnimatedSwitcher(
           duration: const Duration(milliseconds: 350),
+          // Gene - Dec, 8, 2026: wrap HomePage in UpdateGate when updater is active
+          // child: _splashFinished
+          //     ? HomePage(key: const ValueKey('home'), controller: widget.controller)
+          //     : SplashScreen(...),
           child: _splashFinished
-              ? HomePage(key: const ValueKey('home'), controller: widget.controller)
+              ? _buildHome()
               : SplashScreen(
                   key: const ValueKey('splash'),
                   initializationFuture: widget.initFuture,
@@ -122,6 +146,23 @@ class _BrokerMonitorAppState extends State<BrokerMonitorApp> {
                 ),
         ),
       ),
+    );
+  }
+
+  Widget _buildHome() {
+    final updateController = widget.updateController;
+    final home = HomePage(
+      key: updateController == null ? const ValueKey('home') : null,
+      controller: widget.controller,
+      updateController: updateController,
+    );
+    if (updateController == null || updateController.updatesDisabled) {
+      return KeyedSubtree(key: const ValueKey('home'), child: home);
+    }
+    return UpdateGate(
+      key: const ValueKey('home'),
+      controller: updateController,
+      child: home,
     );
   }
 }

@@ -106,19 +106,8 @@ class ClientMonitorController extends ChangeNotifier {
   }
 
   Future<void> init() async {
+    // Gene - Dec, 8, 2026: load saved endpoints without seeding hardcoded internal client URLs
     endpoints = await store.load();
-    if (endpoints.isEmpty ||
-        (endpoints.length == 3 &&
-            endpoints.every((e) =>
-                e.url.contains('allstate') ||
-                e.url.contains('allaspects') ||
-                e.url.contains('austfumi')))) {
-      // Seed with verified working client application endpoints
-      endpoints = [
-        for (final u in ClientUrlStore.defaultUrls) ClientEndpoint(url: u),
-      ];
-      await store.save(endpoints);
-    }
 
     final settings = await settingsStore.load();
     start(settings.pollInterval);

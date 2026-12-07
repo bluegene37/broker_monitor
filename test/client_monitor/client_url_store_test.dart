@@ -7,68 +7,65 @@ void main() {
     test('parseMultiline parses valid URLs and strips comments / blanks', () {
       const input = '''
 # Monitored client list
-https://allstate.myflo.com.au/
+https://alpha.example.com/
 
 // backup client
-https://allaspects.myflo.com.au/
-austfumi.myflo.com.au
-https://allstate.myflo.com.au/
+https://beta.example.com/
+gamma.example.com
+https://alpha.example.com/
 ''';
 
       final endpoints = ClientUrlStore.parseMultiline(input);
 
       expect(endpoints.length, 3);
-      expect(endpoints[0].url, 'https://allstate.myflo.com.au/');
-      expect(endpoints[0].subdomain, 'allstate');
+      expect(endpoints[0].url, 'https://alpha.example.com/');
+      expect(endpoints[0].subdomain, 'alpha');
 
-      expect(endpoints[1].url, 'https://allaspects.myflo.com.au/');
-      expect(endpoints[1].subdomain, 'allaspects');
+      expect(endpoints[1].url, 'https://beta.example.com/');
+      expect(endpoints[1].subdomain, 'beta');
 
-      expect(endpoints[2].url, 'https://austfumi.myflo.com.au');
-      expect(endpoints[2].subdomain, 'austfumi');
+      expect(endpoints[2].url, 'https://gamma.example.com');
+      expect(endpoints[2].subdomain, 'gamma');
     });
 
     test('toMultiline formats endpoints back to lines', () {
       final list = [
-        ClientEndpoint(url: 'https://allstate.myflo.com.au/'),
-        ClientEndpoint(url: 'https://allaspects.myflo.com.au/'),
+        ClientEndpoint(url: 'https://alpha.example.com/'),
+        ClientEndpoint(url: 'https://beta.example.com/'),
       ];
 
       final text = ClientUrlStore.toMultiline(list);
-      expect(text, 'https://allstate.myflo.com.au/\nhttps://allaspects.myflo.com.au/');
+      expect(text, 'https://alpha.example.com/\nhttps://beta.example.com/');
     });
 
-    test('defaultUrls contains verified unique URLs', () {
-      expect(ClientUrlStore.defaultUrls.length, 37);
-      final set = ClientUrlStore.defaultUrls.toSet();
-      expect(set.length, 37);
-      expect(ClientUrlStore.defaultUrls.every((u) => u.startsWith('https://') && u.endsWith('/')), isTrue);
+    test('defaultUrls is empty for public builds', () {
+      expect(ClientUrlStore.defaultUrls, isEmpty);
     });
 
     // Gene - Nov, 12, 2026: Added tests for mergeMultiline state preservation and JSON/TXT import-export helpers.
     test('mergeMultiline preserves paused (isEnabled: false) state of existing URLs', () {
       final existing = [
-        ClientEndpoint(url: 'https://allstate.myflo.com.au/', isEnabled: false),
-        ClientEndpoint(url: 'https://allaspects.myflo.com.au/', isEnabled: true),
+        ClientEndpoint(url: 'https://alpha.example.com/', isEnabled: false),
+        ClientEndpoint(url: 'https://beta.example.com/', isEnabled: true),
       ];
 
       final merged = ClientUrlStore.mergeMultiline(
-        'https://allstate.myflo.com.au/\nhttps://allaspects.myflo.com.au/\nhttps://brandnew.myflo.com.au/',
+        'https://alpha.example.com/\nhttps://beta.example.com/\nhttps://brandnew.example.com/',
         existing,
       );
 
       expect(merged.length, 3);
-      expect(merged[0].url, 'https://allstate.myflo.com.au/');
+      expect(merged[0].url, 'https://alpha.example.com/');
       expect(merged[0].isEnabled, isFalse);
       expect(merged[1].isEnabled, isTrue);
-      expect(merged[2].url, 'https://brandnew.myflo.com.au/');
+      expect(merged[2].url, 'https://brandnew.example.com/');
       expect(merged[2].isEnabled, isTrue);
     });
 
     test('encodeEndpointsJson and decodeImportContent round-trip JSON and plain text', () {
       final original = [
-        ClientEndpoint(url: 'https://allstate.myflo.com.au/', isEnabled: false),
-        ClientEndpoint(url: 'https://austfumi.myflo.com.au/', isEnabled: true),
+        ClientEndpoint(url: 'https://alpha.example.com/', isEnabled: false),
+        ClientEndpoint(url: 'https://gamma.example.com/', isEnabled: true),
       ];
 
       final jsonStr = ClientUrlStore.encodeEndpointsJson(original);
@@ -78,7 +75,7 @@ https://allstate.myflo.com.au/
       expect(fromJson[1].isEnabled, isTrue);
 
       final fromTxt = ClientUrlStore.decodeImportContent(
-        'https://allstate.myflo.com.au/\nhttps://newsite.myflo.com.au/',
+        'https://alpha.example.com/\nhttps://newsite.example.com/',
         existing: original,
       );
       expect(fromTxt.length, 2);

@@ -50,7 +50,9 @@ class _FakeConnectivity extends InternetConnectivityChecker {
 
 void main() {
   setUp(() {
-    SharedPreferences.setMockInitialValues({});
+    SharedPreferences.setMockInitialValues({
+      'broker_monitor.monitorUrl': 'https://broker.example.com/',
+    });
   });
 
   testWidgets('SettingsDialog lists webhooks and toggles enable/disable per chat', (tester) async {
@@ -249,7 +251,7 @@ void main() {
 <table>
   <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
   <tbody>
-    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB2</td><td>13:08:54</td><td>0</td><td>FAIL</td></tr>
+    <tr><td>AcmeApp</td><td>SaveJobPortal</td><td>WEB2</td><td>13:08:54</td><td>0</td><td>FAIL</td></tr>
   </tbody>
 </table>
 </body></html>
@@ -367,7 +369,7 @@ void main() {
 <table>
   <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
   <tbody>
-    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB2</td><td>13:08:54</td><td>0</td><td>FAIL</td></tr>
+    <tr><td>AcmeApp</td><td>SaveJobPortal</td><td>WEB2</td><td>13:08:54</td><td>0</td><td>FAIL</td></tr>
   </tbody>
 </table>
 </body></html>
@@ -378,6 +380,7 @@ void main() {
     await controller.updateRules([defaultRule(1)]);
     */
     // Gene - Nov, 19, 2026: Use defaultRules() so single-program sample failure matches the Warning rule.
+    controller.settings = const Settings(monitorUrl: 'https://broker.example.com/');
     await controller.updateRules(defaultRules());
     await controller.updateSettings(
       controller.settings.copyWith(
@@ -425,14 +428,14 @@ void main() {
       Settings.defaultTeamsAlertDescription,
     );
     expect(
-      find.text('Preview: Can anyone check ProPest if down?'),
+      find.text('Preview: Can anyone check AcmeApp if down?'),
       findsOneWidget,
     );
 
     await tester.enterText(descField, 'Team, please check {appname} on {server}');
     await tester.pumpAndSettle();
     expect(
-      find.text('Preview: Team, please check ProPest on WEB2'),
+      find.text('Preview: Team, please check AcmeApp on NODE-2'),
       findsOneWidget,
     );
 
@@ -462,7 +465,7 @@ void main() {
     await controller.pollNow(manual: true);
     expect(recordingTeams.sent.length, 1);
     final encodedCard = jsonEncode(recordingTeams.sent.single.$2);
-    expect(encodedCard, contains('Kindly check ProPest status'));
+    expect(encodedCard, contains('Kindly check AcmeApp status'));
 
     await controller.testTeams('https://ops.teams/hook');
     expect(
@@ -484,8 +487,8 @@ void main() {
 <table>
   <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
   <tbody>
-    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
-    <tr><td>ProPest</td><td>GetJobs</td><td>WEB3</td><td>09:05:30</td><td>0</td><td>FAIL</td></tr>
+    <tr><td>AcmeApp</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
+    <tr><td>AcmeApp</td><td>GetJobs</td><td>WEB3</td><td>09:05:30</td><td>0</td><td>FAIL</td></tr>
   </tbody>
 </table>
 </body></html>
@@ -560,7 +563,7 @@ void main() {
 <table>
   <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
   <tbody>
-    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
+    <tr><td>AcmeApp</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
   </tbody>
 </table>
 </body></html>
@@ -571,6 +574,7 @@ void main() {
     await controller.updateRules([defaultRule(1)]);
     */
     // Gene - Nov, 19, 2026: Use defaultRules() so single-program sample failure matches the Warning rule.
+    controller.settings = const Settings(monitorUrl: 'https://broker.example.com/');
     await controller.updateRules(defaultRules());
     await controller.pollNow(manual: true);
 
@@ -587,9 +591,9 @@ void main() {
     await tester.tap(copyBtn);
     await tester.pumpAndSettle();
 
-    expect(copiedText, 'Can anyone check ProPest if down?');
+    expect(copiedText, 'Can anyone check AcmeApp if down?');
     expect(
-      find.text('Copied: Can anyone check ProPest if down?'),
+      find.text('Copied: Can anyone check AcmeApp if down?'),
       findsOneWidget,
     );
   });
@@ -710,13 +714,14 @@ void main() {
 <table>
   <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
   <tbody>
-    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
+    <tr><td>AcmeApp</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
   </tbody>
 </table>
 </body></html>
 ''',
     );
     addTearDown(controller.dispose);
+    controller.settings = const Settings(monitorUrl: 'https://broker.example.com/');
     await controller.updateRules(const [
       Rule(
         id: 'custom-copy',
@@ -743,9 +748,9 @@ void main() {
     await tester.tap(copyBtn);
     await tester.pumpAndSettle();
 
-    expect(copiedText, 'Escalate ProPest on WEB3 (FAIL)');
+    expect(copiedText, 'Escalate AcmeApp on WEB3 (FAIL)');
     expect(
-      find.text('Copied: Escalate ProPest on WEB3 (FAIL)'),
+      find.text('Copied: Escalate AcmeApp on WEB3 (FAIL)'),
       findsOneWidget,
     );
   });
@@ -768,7 +773,7 @@ void main() {
 <table>
   <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
   <tbody>
-    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
+    <tr><td>AcmeApp</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
   </tbody>
 </table>
 </body></html>
@@ -777,6 +782,7 @@ void main() {
       try {
         await controller.updateSettings(
           controller.settings.copyWith(
+            monitorUrl: 'https://broker.example.com/',
             teamsEnabled: true,
             teamsAlertDescription: 'Global {appname}',
             teamsWebhooks: const [
@@ -813,9 +819,9 @@ void main() {
         ),
       ],
       verify: (customJson) {
-        expect(customJson, contains('Rule-specific check for ProPest on WEB3'));
+        expect(customJson, contains('Rule-specific check for AcmeApp on WEB3'));
         expect(customJson, contains('Copy message'));
-        expect(customJson, isNot(contains('Global ProPest')));
+        expect(customJson, isNot(contains('Global AcmeApp')));
       },
     );
 
@@ -834,7 +840,7 @@ void main() {
       ],
       verify: (offJson) {
         expect(offJson, isNot(contains('Should stay hidden')));
-        expect(offJson, isNot(contains('Global ProPest')));
+        expect(offJson, isNot(contains('Global AcmeApp')));
         expect(offJson, isNot(contains('Copy message')));
       },
     );

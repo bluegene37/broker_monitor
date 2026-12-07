@@ -96,8 +96,8 @@ void main() {
     await tester.pumpAndSettle();
 
     // Verify About dialog contents
-    expect(find.text('1.0.0+1'), findsOneWidget);
-    expect(find.text('© 2026 local.enets'), findsOneWidget);
+    expect(find.text('1.0.0'), findsOneWidget);
+    expect(find.text('© 2026 genexis.dev'), findsOneWidget);
   });
 
   testWidgets('Top bar includes light/dark toggle and toggles theme', (tester) async {

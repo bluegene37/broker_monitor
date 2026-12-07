@@ -8,6 +8,7 @@ import 'package:broker_monitor/src/client_monitor/client_url_checker.dart';
 import 'package:broker_monitor/src/client_monitor/client_url_store.dart';
 import 'package:broker_monitor/src/client_monitor/internet_connectivity_checker.dart';
 import 'package:broker_monitor/src/models/client_endpoint.dart';
+import 'package:broker_monitor/src/models/settings.dart';
 import 'package:broker_monitor/src/monitor_controller.dart';
 import 'package:broker_monitor/src/notify/desktop_notifier.dart';
 import 'package:broker_monitor/src/notify/teams_notifier.dart';
@@ -78,8 +79,8 @@ void main() {
         connectivityChecker: connectivity,
         retryDelay: Duration.zero,
       )..endpoints = [
-          ClientEndpoint(url: 'https://orders.myflo.com.au/api/health'),
-          ClientEndpoint(url: 'https://billing.myflo.com.au/api/status'),
+          ClientEndpoint(url: 'https://orders.example.com/api/health'),
+          ClientEndpoint(url: 'https://billing.example.com/api/status'),
         ];
 
       final controller = MonitorController(
@@ -90,7 +91,7 @@ void main() {
         connectivityChecker: connectivity,
         clientMonitor: clientCtrl,
         fetcher: (_, _) async => sampleHtml,
-      );
+      )..settings = const Settings(monitorUrl: 'https://broker.example.com/');
       addTearDown(controller.dispose);
 
       await controller.pollNow(manual: true);
@@ -264,8 +265,8 @@ void main() {
         <table>
           <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
           <tbody>
-            <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB2</td><td>10:01:00</td><td>0</td><td>FAIL</td></tr>
-            <tr><td>WaterBrothers</td><td>GetJobs</td><td>WEB3</td><td>10:02:00</td><td>14</td><td>OK</td></tr>
+            <tr><td>AcmeApp</td><td>SaveJobPortal</td><td>NODE-2</td><td>10:01:00</td><td>0</td><td>FAIL</td></tr>
+            <tr><td>NorthwindApp</td><td>GetJobs</td><td>NODE-3</td><td>10:02:00</td><td>14</td><td>OK</td></tr>
           </tbody>
         </table>
         <h3>Long Requests (>10 secs)</h3>
@@ -288,7 +289,7 @@ void main() {
       final desktop = _FakeDesktopNotifier();
       final connectivity = _FakeConnectivity();
 
-      final epUp = ClientEndpoint(url: 'https://propest.example.com/');
+      final epUp = ClientEndpoint(url: 'https://acme.example.com/');
       final epDown = ClientEndpoint(url: 'https://downclient.example.com/');
       final clientCtrl = ClientMonitorController(
         store: ClientUrlStore(),
@@ -327,7 +328,7 @@ void main() {
         connectivityChecker: connectivity,
         clientMonitor: clientCtrl,
         fetcher: (_, _) async => warningOnlyHtml,
-      );
+      )..settings = const Settings(monitorUrl: 'https://broker.example.com/');
       addTearDown(controller.dispose);
 
       await controller.updateRules(await RulesStore().load());

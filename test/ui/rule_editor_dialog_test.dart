@@ -1,5 +1,6 @@
 // Gene - Nov, 24, 2026: Widget tests for RuleEditorDialog hints, non-blocking warnings, quick-fix, live observed statuses, and RulesPage warnings.
 import 'package:broker_monitor/src/models/client_endpoint.dart';
+import 'package:broker_monitor/src/models/settings.dart';
 import 'package:broker_monitor/src/monitor_controller.dart';
 import 'package:broker_monitor/src/notify/desktop_notifier.dart';
 import 'package:broker_monitor/src/notify/teams_notifier.dart';
@@ -28,8 +29,8 @@ const _sampleHtml = '''
 <table>
   <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
   <tbody>
-    <tr><td>WaterBrothers</td><td>GetFormSummary</td><td>myfloweb19</td><td>13:48:35</td><td>10</td><td>FAILED</td></tr>
-    <tr><td>WaterBrothers</td><td>DisplayJobImage</td><td>myfloweb19</td><td>13:48:21</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>NorthwindApp</td><td>GetFormSummary</td><td>node19</td><td>13:48:35</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>NorthwindApp</td><td>DisplayJobImage</td><td>node19</td><td>13:48:21</td><td>10</td><td>FAILED</td></tr>
   </tbody>
 </table>
 </body></html>
@@ -54,7 +55,7 @@ void main() {
       desktop: _TestDesktopNotifier(),
       teams: _TestTeamsNotifier(),
       fetcher: (_, _) async => _sampleHtml,
-    );
+    )..settings = const Settings(monitorUrl: 'https://broker.example.com/');
     addTearDown(controller.dispose);
     await controller.pollNow(manual: true);
 
@@ -125,7 +126,7 @@ void main() {
       desktop: _TestDesktopNotifier(),
       teams: _TestTeamsNotifier(),
       fetcher: (_, _) async => _sampleHtml,
-    );
+    )..settings = const Settings(monitorUrl: 'https://broker.example.com/');
     addTearDown(controller.dispose);
     await controller.pollNow(manual: true);
 
@@ -164,7 +165,7 @@ void main() {
       desktop: _TestDesktopNotifier(),
       teams: _TestTeamsNotifier(),
       fetcher: (_, _) async => _sampleHtml,
-    );
+    )..settings = const Settings(monitorUrl: 'https://broker.example.com/');
     addTearDown(controller.dispose);
 
     await controller.updateRules(const [
@@ -203,10 +204,10 @@ void main() {
       desktop: _TestDesktopNotifier(),
       teams: _TestTeamsNotifier(),
       fetcher: (_, _) async => _sampleHtml,
-    );
+    )..settings = const Settings(monitorUrl: 'https://broker.example.com/');
     addTearDown(controller.dispose);
     controller.clientMonitor.endpoints = [
-      ClientEndpoint(url: 'https://waterbrothers.example.com/'),
+      ClientEndpoint(url: 'https://northwindapp.example.com/'),
     ];
     await controller.pollNow(manual: true);
 
@@ -260,7 +261,7 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(
-      find.textContaining('WaterBrothers -> https://waterbrothers.example.com/'),
+      find.textContaining('NorthwindApp -> https://northwindapp.example.com/'),
       findsOneWidget,
     );
 
@@ -289,7 +290,7 @@ void main() {
       desktop: _TestDesktopNotifier(),
       teams: _TestTeamsNotifier(),
       fetcher: (_, _) async => _sampleHtml,
-    );
+    )..settings = const Settings(monitorUrl: 'https://broker.example.com/');
     addTearDown(controller.dispose);
 
     const rule = Rule(
@@ -332,7 +333,7 @@ void main() {
       desktop: _TestDesktopNotifier(),
       teams: _TestTeamsNotifier(),
       fetcher: (_, _) async => _sampleHtml,
-    );
+    )..settings = const Settings(monitorUrl: 'https://broker.example.com/');
     addTearDown(controller.dispose);
 
     const rule = Rule(
@@ -396,7 +397,7 @@ void main() {
       desktop: _TestDesktopNotifier(),
       teams: _TestTeamsNotifier(),
       fetcher: (_, _) async => _sampleHtml,
-    );
+    )..settings = const Settings(monitorUrl: 'https://broker.example.com/');
     addTearDown(controller.dispose);
 
     await controller.updateRules(const [
@@ -436,7 +437,7 @@ void main() {
       desktop: _TestDesktopNotifier(),
       teams: _TestTeamsNotifier(),
       fetcher: (_, _) async => _sampleHtml,
-    );
+    )..settings = const Settings(monitorUrl: 'https://broker.example.com/');
     addTearDown(controller.dispose);
     await controller.pollNow(manual: true);
 
@@ -483,7 +484,7 @@ void main() {
     expect(fieldFinder, findsOneWidget);
     expect(
       tester.widget<Text>(previewFinder).data,
-      'Preview (global default): Can anyone check WaterBrothers if down?',
+      'Preview (global default): Can anyone check NorthwindApp if down?',
     );
 
     // Load global default into field to customize, verify live preview, then reset back to global default.
@@ -506,7 +507,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester.widget<Text>(previewFinder).data,
-      'Preview: Stuck on WaterBrothers (myfloweb19, 10s)',
+      'Preview: Stuck on NorthwindApp (node19, 10s)',
     );
 
     final resetBtn = find.byKey(
@@ -518,7 +519,7 @@ void main() {
     expect(tester.widget<TextField>(fieldFinder).controller?.text, isEmpty);
     expect(
       tester.widget<Text>(previewFinder).data,
-      'Preview (global default): Can anyone check WaterBrothers if down?',
+      'Preview (global default): Can anyone check NorthwindApp if down?',
     );
 
     // Set a custom template, toggle OFF (hiding field), toggle ON (preserving custom text), then toggle OFF and Save.
@@ -565,7 +566,7 @@ void main() {
       desktop: _TestDesktopNotifier(),
       teams: _TestTeamsNotifier(),
       fetcher: (_, _) async => _sampleHtml,
-    );
+    )..settings = const Settings(monitorUrl: 'https://broker.example.com/');
     addTearDown(controller.dispose);
 
     await controller.updateRules(const [
@@ -632,7 +633,7 @@ void main() {
       desktop: _TestDesktopNotifier(),
       teams: _TestTeamsNotifier(),
       fetcher: (_, _) async => aliasHtml,
-    );
+    )..settings = const Settings(monitorUrl: 'https://broker.example.com/');
     addTearDown(controller.dispose);
     controller.clientMonitor.endpoints = [
       ClientEndpoint(

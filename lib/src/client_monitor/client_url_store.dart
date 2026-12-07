@@ -8,46 +8,8 @@ import '../models/client_endpoint.dart';
 class ClientUrlStore {
   static const key = 'client_monitor.urls';
 
-  /// Verified working client application base URLs.
-  static const defaultUrls = [
-    'https://allaspects.myflo.com.au/',
-    'https://allstate.myflo.com.au/',
-    'https://austfumi.myflo.com.au/',
-    'https://bia.myflo.com.au/',
-    'https://bobgunn.myflo.com.au/',
-    'https://cgm.myflo.com.au/',
-    'https://chips.myflo.com.au/',
-    'https://cureall.myflo.com.au/',
-    'https://dec.myflo.com.au/',
-    'https://dennisbuilding.myflo.com.au/',
-    'https://desert.myflo.com.au/',
-    'https://ellisair.myflo.com.au/',
-    'https://ets-dec.myflo.com.au/',
-    'https://ets-east.myflo.com.au/',
-    'https://ets-nz.myflo.com.au/',
-    'https://ets-west.myflo.com.au/',
-    'https://fastkil.myflo.com.au/',
-    'https://gmpest.myflo.com.au/',
-    'https://hki.myflo.com.au/',
-    'https://iofs.myflo.com.au/',
-    'https://lps.myflo.com.au/',
-    'https://mitsubishi.myflo.com.au/',
-    'https://mitsubishirail.myflo.com.au/',
-    'https://murray.myflo.com.au/',
-    'https://mybradford.csr.com.au/',
-    'https://mybradfordstage.csr.com.au/',
-    'https://myflostaging.myflo.com.au/',
-    'https://nutechair.myflo.com.au/',
-    'https://propest.myflo.com.au/',
-    'https://res.myflo.com.au/',
-    'https://savige.myflo.com.au/',
-    'https://sbb.myflo.com.au/',
-    'https://secretgardens.myflo.com.au/',
-    'https://somerville.myflo.com.au/',
-    'https://tagteam.myflo.com.au/',
-    'https://waterbrothers.myflo.com.au/',
-    'https://wollondilly.myflo.com.au/',
-  ];
+  // Gene - Dec, 8, 2026: keep default client URL list empty for public distribution
+  static const defaultUrls = <String>[];
 
 /*
   /// Parses multiline text where each line contains a URL.

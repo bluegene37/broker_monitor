@@ -6,23 +6,33 @@ import 'package:flutter/material.dart';
 // Gene - Nov, 19, 2026: Imported services, settings, and teams_notifier for copying formatted failing-broker chat messages to clipboard.
 import 'package:flutter/services.dart';
 
+import '../app_info.dart';
 import '../models/broker_row.dart';
 import '../models/settings.dart';
 import '../monitor_controller.dart';
 import '../notify/teams_notifier.dart';
 import '../rules/rule.dart';
 import '../rules/rule_evaluator.dart';
+import '../update/update_controller.dart';
 import 'client_monitor_view.dart';
 import 'rules_page.dart';
 import 'settings_dialog.dart';
 // Gene - Nov, 12, 2026: Imported skeuomorphic hardware console primitives and spatial glass widgets.
 import 'skeuomorphic_widgets.dart';
 import 'ui_components.dart';
+import 'update_check_button.dart';
 
 class HomePage extends StatefulWidget {
-  const HomePage({required this.controller, super.key});
+  // Gene - Dec, 8, 2026: accept optional UpdateController for manual update checks
+  // const HomePage({required this.controller, super.key});
+  const HomePage({
+    required this.controller,
+    this.updateController,
+    super.key,
+  });
 
   final MonitorController controller;
+  final UpdateController? updateController;
 
   @override
   State<HomePage> createState() => _HomePageState();
@@ -400,6 +410,10 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
             ),
+            // Gene - Dec, 8, 2026: add check-for-updates button and use AppInfo in About dialog
+            if (widget.updateController != null &&
+                !widget.updateController!.updatesDisabled)
+              UpdateCheckButton(controller: widget.updateController!),
             Padding(
               padding: const EdgeInsets.only(left: 3, right: 10),
               child: SkeuoButton(
@@ -407,8 +421,8 @@ class _HomePageState extends State<HomePage> {
                 tooltip: 'About Broker Monitor',
                 onPressed: () => showAboutDialog(
                   context: context,
-                  applicationName: 'Broker Monitor',
-                  applicationVersion: '1.0.0+1',
+                  applicationName: AppInfo.appName,
+                  applicationVersion: AppInfo.appVersion,
                   applicationIcon: ClipRRect(
                     borderRadius: BorderRadius.circular(10),
                     child: Image.asset(
@@ -420,7 +434,7 @@ class _HomePageState extends State<HomePage> {
                           const Icon(Icons.monitor_heart_outlined, size: 48),
                     ),
                   ),
-                  applicationLegalese: '© 2026 local.enets',
+                  applicationLegalese: '© 2026 ${AppInfo.publisher}',
                   children: const [
                     SizedBox(height: 12),
                     Text(
@@ -694,7 +708,9 @@ class _EngineStatusBar extends StatelessWidget {
                 : c.polling
                     ? 'Fetching live monitor page from ${c.settings.monitorUrl} ...'
                     : c.lastSuccess == null
-                        ? 'No successful poll yet${c.lastError == null ? '' : ': ${c.lastError}'}'
+                        ? (c.lastError != null
+                            ? 'No successful poll yet: ${c.lastError}'
+                            : (c.warning ?? 'No successful poll yet'))
                         : isOk
                             ? 'Last poll ${_ago(c.lastSuccess!)}, next in up to ${c.settings.pollIntervalSeconds}s'
                                 '${c.warning == null ? '' : ' • ${c.warning}'}'
@@ -711,7 +727,9 @@ class _EngineStatusBar extends StatelessWidget {
                 : c.polling
                     ? 'Fetching live monitor page from ${c.effectiveMonitorUrl} ...'
                     : c.lastSuccess == null
-                        ? 'No successful poll yet${c.lastError == null ? '' : ': ${c.lastError}'}'
+                        ? (c.lastError != null
+                            ? 'No successful poll yet: ${c.lastError}'
+                            : (c.warning ?? 'No successful poll yet'))
                         : isOk
                             ? 'Last poll ${_ago(c.lastSuccess!)}${activeHost == null ? '' : ' via $activeHost'}, next in up to ${c.settings.pollIntervalSeconds}s'
                                 '${c.warning == null ? '' : ' • ${c.warning}'}'

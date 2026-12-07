@@ -7,7 +7,7 @@ void main() {
     final now = DateTime(2026, 9, 21, 10, 0, 0);
 
     test('builds Adaptive Card for down event with Attention color', () {
-      final endpoint = ClientEndpoint(url: 'https://allstate.myflo.com.au/');
+      final endpoint = ClientEndpoint(url: 'https://alpha.example.com/');
       final result = ClientCheckResult(
         endpoint: endpoint,
         isUp: false,
@@ -31,33 +31,33 @@ void main() {
 
       // Title block
       final titleBlock = body[0] as Map;
-      expect(titleBlock['text'], 'Client Down: allstate');
+      expect(titleBlock['text'], 'Client Down: alpha');
       expect(titleBlock['color'], 'Attention');
 
       // Fact set
       final factSet = body[2] as Map;
       final facts = factSet['facts'] as List;
-      expect(facts.any((f) => f['title'] == 'Client' && f['value'] == 'allstate'), isTrue);
+      expect(facts.any((f) => f['title'] == 'Client' && f['value'] == 'alpha'), isTrue);
       expect(facts.any((f) => f['title'] == 'Status' && f['value'] == 'HTTP 502 Bad Gateway'), isTrue);
 
       // Open URL action
       final actions = content['actions'] as List;
       final openAction = actions[0] as Map;
-      expect(openAction['url'], 'https://allstate.myflo.com.au/');
+      expect(openAction['url'], 'https://alpha.example.com/');
 
       // Gene - Nov, 24, 2026: Verify down Client URL card appends description TextBlock and "Copy message" Action.ShowCard.
-      expect((body.last as Map)['text'], 'Can anyone check allstate if down?');
+      expect((body.last as Map)['text'], 'Can anyone check alpha if down?');
       expect(actions.length, 2);
       final copyAction = actions[1] as Map;
       expect(copyAction['type'], 'Action.ShowCard');
       expect(copyAction['title'], 'Copy message');
       final copyBody = ((copyAction['card'] as Map)['body'] as List).cast<Map>();
       expect(copyBody.single['type'], 'Input.Text');
-      expect(copyBody.single['value'], 'Can anyone check allstate if down?');
+      expect(copyBody.single['value'], 'Can anyone check alpha if down?');
     });
 
     test('builds Adaptive Card for recovery event with Good color', () {
-      final endpoint = ClientEndpoint(url: 'https://austfumi.myflo.com.au/');
+      final endpoint = ClientEndpoint(url: 'https://gamma.example.com/');
       final result = ClientCheckResult(
         endpoint: endpoint,
         isUp: true,
@@ -76,7 +76,7 @@ void main() {
       final body = content['body'] as List;
       final titleBlock = body[0] as Map;
 
-      expect(titleBlock['text'], 'Client Recovered: austfumi');
+      expect(titleBlock['text'], 'Client Recovered: gamma');
       expect(titleBlock['color'], 'Good');
 
       // Gene - Nov, 24, 2026: Verify recovery Client URL card omits check-app description and Copy message action.

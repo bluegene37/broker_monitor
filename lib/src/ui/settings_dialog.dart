@@ -800,46 +800,39 @@ class _SettingsDialogState extends State<SettingsDialog> {
       );
   */
 
-  // Gene - Nov, 13, 2026: Validates that the Broker URL is a non-empty http:// or https:// URL with a valid host.
+  // Gene - Dec, 8, 2026: allow blank primary broker URL and use generic examples for public builds
   String? _validateBrokerUrl(String value) {
     final trimmed = value.trim();
-    if (trimmed.isEmpty) {
-      return 'Broker URL cannot be empty';
-    }
+    if (trimmed.isEmpty) return null;
     final uri = Uri.tryParse(trimmed);
     if (uri == null ||
         (uri.scheme != 'http' && uri.scheme != 'https') ||
         uri.host.isEmpty) {
-      return 'Enter a valid http:// or https:// URL (e.g. ${Settings.defaultMonitorUrl})';
+      return 'Enter a valid http:// or https:// URL (e.g. https://broker-monitor.example.com/)';
     }
     return null;
   }
 
-  // Gene - Nov, 13, 2026: Dedicated Broker URL field with validation, default hint, and reset-to-default action.
   Widget _buildBrokerUrlField() {
     final error = _validateBrokerUrl(_url.text);
-    final isDefault = _url.text.trim() == Settings.defaultMonitorUrl;
+    final isEmpty = _url.text.trim().isEmpty;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: TextField(
         key: const ValueKey('broker_url_field'),
         controller: _url,
         decoration: InputDecoration(
-          /*
-          labelText: 'Broker URL',
-          */
-          // Gene - Nov, 20, 2026: Clarify primary Broker URL as VPN On alongside the VPN Off fallback URL field.
-          labelText: 'Broker URL (VPN On)',
-          hintText: Settings.defaultMonitorUrl,
-          helperText: 'Default: ${Settings.defaultMonitorUrl}',
+          labelText: 'Primary Broker URL',
+          hintText: 'https://broker-monitor.example.com/',
+          helperText: 'URL of your UniPaaS broker monitor page',
           errorText: error,
           isDense: true,
-          suffixIcon: isDefault
+          suffixIcon: isEmpty
               ? null
               : IconButton(
                   key: const ValueKey('reset_broker_url_button'),
-                  icon: const Icon(Icons.restore, size: 20),
-                  tooltip: 'Reset to default (${Settings.defaultMonitorUrl})',
+                  icon: const Icon(Icons.clear, size: 20),
+                  tooltip: 'Clear URL',
                   onPressed: () {
                     setState(() {
                       _url.text = Settings.defaultMonitorUrl;
@@ -852,7 +845,6 @@ class _SettingsDialogState extends State<SettingsDialog> {
     );
   }
 
-  // Gene - Nov, 20, 2026: Validates optional secondary Broker URL (blank disables fallback; non-blank must be http:// or https:// with host).
   String? _validateSecondaryBrokerUrl(String value) {
     final trimmed = value.trim();
     if (trimmed.isEmpty) return null;
@@ -860,35 +852,32 @@ class _SettingsDialogState extends State<SettingsDialog> {
     if (uri == null ||
         (uri.scheme != 'http' && uri.scheme != 'https') ||
         uri.host.isEmpty) {
-      return 'Enter a valid http:// or https:// URL (e.g. ${Settings.defaultSecondaryMonitorUrl})';
+      return 'Enter a valid http:// or https:// URL (e.g. https://broker-backup.example.com/)';
     }
     return null;
   }
 
-  // Gene - Nov, 20, 2026: Secondary Broker URL (VPN Off) field with validation, default hint, and reset-to-default action.
   Widget _buildSecondaryBrokerUrlField() {
     final error = _validateSecondaryBrokerUrl(_secondaryUrl.text);
-    final isDefault =
-        _secondaryUrl.text.trim() == Settings.defaultSecondaryMonitorUrl;
+    final isEmpty = _secondaryUrl.text.trim().isEmpty;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: TextField(
         key: const ValueKey('secondary_broker_url_field'),
         controller: _secondaryUrl,
         decoration: InputDecoration(
-          labelText: 'Broker URL (VPN Off)',
-          hintText: Settings.defaultSecondaryMonitorUrl,
+          labelText: 'Secondary Broker URL (Fallback)',
+          hintText: 'https://broker-backup.example.com/',
           helperText:
-              'Default: ${Settings.defaultSecondaryMonitorUrl} (optional; used automatically if primary is unreachable)',
+              'Optional fallback URL used automatically if primary is unreachable',
           errorText: error,
           isDense: true,
-          suffixIcon: isDefault
+          suffixIcon: isEmpty
               ? null
               : IconButton(
                   key: const ValueKey('reset_secondary_broker_url_button'),
-                  icon: const Icon(Icons.restore, size: 20),
-                  tooltip:
-                      'Reset to default (${Settings.defaultSecondaryMonitorUrl})',
+                  icon: const Icon(Icons.clear, size: 20),
+                  tooltip: 'Clear URL',
                   onPressed: () {
                     setState(() {
                       _secondaryUrl.text = Settings.defaultSecondaryMonitorUrl;
@@ -905,9 +894,9 @@ class _SettingsDialogState extends State<SettingsDialog> {
   static const _previewSampleRow = BrokerRow(
     tableIndex: 0,
     tableTitle: 'Last hour Failed requests',
-    app: 'ProPest',
+    app: 'AcmeApp',
     program: 'SaveJobPortal',
-    server: 'WEB2',
+    server: 'NODE-2',
     time: '13:08:54',
     elapse: 0,
     status: 'FAIL',

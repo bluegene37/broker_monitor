@@ -63,6 +63,8 @@ COPILOT.md
 .windsurf/
 .antigravity/
 .gstack/
+.omg/
+graphify-out/
 docs/superpowers/
 plan.md
 implementation_plan.md
@@ -73,6 +75,16 @@ task.md
 tools/icon_master_1024.png
 tools/icon_preview.png
 
-# Documentation PDFs
-!docs/*.pdf
+# Local documentation PDFs, temp capture tests, release dist output, and signing credentials
+docs/*.pdf
+*_tmp_test.dart
+/dist/
+*.pfx
+*.p12
+*.p8
+*.pem
+*.key
+*.cer
+*.crt
+.env*
 

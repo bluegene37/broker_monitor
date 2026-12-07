@@ -1,0 +1,44 @@
+# Gene - Dec, 8, 2026: Add CI workflow validating analysis, tests, and macOS/Windows release builds.
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  validate:
+    name: Analyze, Test & Build (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run static analysis
+        run: flutter analyze --no-fatal-infos
+
+      - name: Run test suite
+        run: flutter test
+
+      - name: Build macOS release bundle
+        if: runner.os == 'macOS'
+        run: flutter build macos --release
+
+      - name: Build Windows release bundle
+        if: runner.os == 'Windows'
+        run: flutter build windows --release

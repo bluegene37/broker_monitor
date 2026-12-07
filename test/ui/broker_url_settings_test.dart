@@ -1,5 +1,4 @@
-// Gene - Nov, 13, 2026: Added tests for editing, validating, resetting, and immediately polling a changed Broker URL in SettingsDialog and MonitorController.
-// Gene - Nov, 20, 2026: Added imports for secondary VPN-off Broker URL failover, hedge timeout, and Teams card tests.
+// Gene - Dec, 8, 2026: Updated Broker URL settings and failover tests to use synthetic example URLs and verify blank-by-default setup.
 import 'dart:async';
 import 'dart:io';
 
@@ -21,7 +20,6 @@ class _NoopTeamsNotifier extends TeamsNotifier {
   Future<void> send(String webhookUrl, Map<String, Object?> payload) async {}
 }
 
-// Gene - Nov, 20, 2026: Captures sent Teams payloads to verify OpenUrl points to the active working broker URL.
 class _RecordingTeamsNotifier extends TeamsNotifier {
   final List<({String webhookUrl, Map<String, Object?> payload})> sent = [];
 
@@ -46,12 +44,41 @@ class _NoopDesktopNotifier extends DesktopNotifier {
   Future<void> show(dynamic event) async {}
 }
 
+const _primaryUrl = 'http://broker-primary.example.com:58801/';
+const _secondaryUrl = 'http://broker-backup.example.com:58801/';
+
 void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
   });
 
-  testWidgets('SettingsDialog edits, validates, resets, and saves Broker URL', (tester) async {
+  test('MonitorController skips polling cleanly when no broker URL is configured', () async {
+    var fetchCalls = 0;
+    final controller = MonitorController(
+      store: SettingsStore(),
+      rulesStore: RulesStore(),
+      desktop: _NoopDesktopNotifier(),
+      teams: _NoopTeamsNotifier(),
+      fetcher: (_, _) async {
+        fetchCalls++;
+        return '<html><body></body></html>';
+      },
+    );
+    addTearDown(controller.dispose);
+
+    await controller.pollNow(manual: true);
+
+    expect(fetchCalls, 0);
+    expect(controller.activeMonitorUrl, isNull);
+    expect(controller.lastError, isNull);
+    expect(controller.consecutiveFailures, 0);
+    expect(
+      controller.warning,
+      'No broker monitor URL configured. Open Settings to add one.',
+    );
+  });
+
+  testWidgets('SettingsDialog edits, validates, clears, and saves Primary Broker URL', (tester) async {
     final fetchedUris = <Uri>[];
     final controller = MonitorController(
       store: SettingsStore(),
@@ -67,7 +94,7 @@ void main() {
 
     controller.start();
     await tester.pump();
-    expect(fetchedUris.last.toString(), 'http://192.168.100.70:58801/');
+    expect(fetchedUris, isEmpty);
 
     await tester.pumpWidget(
       MaterialApp(
@@ -92,21 +119,14 @@ void main() {
 
     final urlField = find.byKey(const ValueKey('broker_url_field'));
     expect(urlField, findsOneWidget);
-    /*
-    expect(find.text('Broker URL'), findsOneWidget);
-    */
-    // Gene - Nov, 20, 2026: Updated label assertion to Broker URL (VPN On).
-    expect(find.text('Broker URL (VPN On)'), findsOneWidget);
-    expect(
-      tester.widget<TextField>(urlField).controller?.text,
-      'http://192.168.100.70:58801/',
-    );
+    expect(find.text('Primary Broker URL'), findsOneWidget);
+    expect(tester.widget<TextField>(urlField).controller?.text, '');
 
     // Invalid URL disables Save and shows inline error.
     await tester.enterText(urlField, 'not-a-valid-url');
     await tester.pumpAndSettle();
     expect(
-      find.text('Enter a valid http:// or https:// URL (e.g. ${Settings.defaultMonitorUrl})'),
+      find.text('Enter a valid http:// or https:// URL (e.g. https://broker-monitor.example.com/)'),
       findsOneWidget,
     );
     final saveButton = tester.widget<FilledButton>(
@@ -131,24 +151,25 @@ void main() {
     final reloaded = await SettingsStore().load();
     expect(reloaded.monitorUrl, 'http://10.20.30.40:58802/');
 
-    // Reopen Settings and use Reset to default button.
+    // Reopen Settings and use Clear URL button.
     await tester.tap(find.text('Open'));
     await tester.pumpAndSettle();
 
-    final resetBtn = find.byKey(const ValueKey('reset_broker_url_button'));
-    expect(resetBtn, findsOneWidget);
-    await tester.tap(resetBtn);
+    final clearBtn = find.byKey(const ValueKey('reset_broker_url_button'));
+    expect(clearBtn, findsOneWidget);
+    await tester.tap(clearBtn);
     await tester.pumpAndSettle();
 
     await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await tester.pumpAndSettle();
 
-    expect(controller.settings.monitorUrl, 'http://192.168.100.70:58801/');
-    expect(fetchedUris.last.toString(), 'http://192.168.100.70:58801/');
+    expect(controller.settings.monitorUrl, '');
   });
 
-  // Gene - Nov, 13, 2026: Added test verifying MonitorController fetches /api/values/BrokerRequests/ automatically for WebBrokerMonitorV2 HTML shells.
   test('MonitorController follows up WebBrokerMonitorV2 HTML shell with BrokerRequests API fetch', () async {
+    SharedPreferences.setMockInitialValues({
+      'broker_monitor.monitorUrl': _primaryUrl,
+    });
     final requested = <Uri>[];
     var returnEmptyFailures = false;
     final controller = MonitorController(
@@ -162,7 +183,7 @@ void main() {
           if (returnEmptyFailures) {
             return '{"inUse":[],"failed":[],"inProgress":[]}';
           }
-          return '{"inUse":[],"failed":[{"rqsSubmitted":"2026-11-13T10:01:02","rqsAppName":"ProPest","rqsProgName":"SaveJobPortal","rqsServer":"WEB2","rqsStatus":"FAILED","rqsElapsedTime":0}]}';
+          return '{"inUse":[],"failed":[{"rqsSubmitted":"2026-11-13T10:01:02","rqsAppName":"AcmeApp","rqsProgName":"SaveJobPortal","rqsServer":"NODE-2","rqsStatus":"FAILED","rqsElapsedTime":0}]}';
         }
         return '<html><head><title>Home Page - WebBrokerMonitorV2</title></head><body><table id="MainTableAppInUse"><tbody></tbody></table><table id="MainTableFailed"><tbody></tbody></table></body></html>';
       },
@@ -179,12 +200,12 @@ void main() {
     expect(
       requested,
       containsAllInOrder([
-        Uri.parse('http://192.168.100.70:58801/'),
-        Uri.parse('http://192.168.100.70:58801/api/values/BrokerRequests/'),
+        Uri.parse(_primaryUrl),
+        Uri.parse('${_primaryUrl}api/values/BrokerRequests/'),
       ]),
     );
     expect(controller.allRows.length, 1);
-    expect(controller.allRows.single.app, 'ProPest');
+    expect(controller.allRows.single.app, 'AcmeApp');
     expect(controller.failingRows.length, 1);
     expect(controller.warning, isNull);
 
@@ -194,9 +215,8 @@ void main() {
     expect(controller.warning, isNull);
   });
 
-  // Gene - Nov, 20, 2026: Added tests for secondary (VPN Off) Broker URL UI, sticky-first failover, staggered hedge timeout, Teams OpenUrl, and dual-failure error handling.
   testWidgets(
-    'SettingsDialog edits, validates, clears, resets, and saves secondary Broker URL (VPN Off)',
+    'SettingsDialog edits, validates, clears, and saves Secondary Broker URL',
     (tester) async {
       final controller = MonitorController(
         store: SettingsStore(),
@@ -231,18 +251,15 @@ void main() {
       final secondaryField =
           find.byKey(const ValueKey('secondary_broker_url_field'));
       expect(secondaryField, findsOneWidget);
-      expect(find.text('Broker URL (VPN Off)'), findsOneWidget);
-      expect(
-        tester.widget<TextField>(secondaryField).controller?.text,
-        Settings.defaultSecondaryMonitorUrl,
-      );
+      expect(find.text('Secondary Broker URL (Fallback)'), findsOneWidget);
+      expect(tester.widget<TextField>(secondaryField).controller?.text, '');
 
       // Invalid secondary URL disables Save and shows inline error.
       await tester.enterText(secondaryField, 'bad-url');
       await tester.pumpAndSettle();
       expect(
         find.text(
-          'Enter a valid http:// or https:// URL (e.g. ${Settings.defaultSecondaryMonitorUrl})',
+          'Enter a valid http:// or https:// URL (e.g. https://broker-backup.example.com/)',
         ),
         findsOneWidget,
       );
@@ -273,7 +290,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(
         secondaryField,
-        'https://broker-alt.myflo.com.au:58801/',
+        'https://broker-alt.example.com:58801/',
       );
       await tester.pumpAndSettle();
       await tester.tap(find.widgetWithText(FilledButton, 'Save'));
@@ -281,38 +298,39 @@ void main() {
 
       expect(
         controller.settings.secondaryMonitorUrl,
-        'https://broker-alt.myflo.com.au:58801/',
+        'https://broker-alt.example.com:58801/',
       );
       expect(
         (await SettingsStore().load()).secondaryMonitorUrl,
-        'https://broker-alt.myflo.com.au:58801/',
+        'https://broker-alt.example.com:58801/',
       );
 
-      // Reopen Settings and use Reset to default button for secondary URL.
+      // Reopen Settings and use Clear URL button for secondary URL.
       await tester.tap(find.text('Open'));
       await tester.pumpAndSettle();
-      final resetSecondaryBtn =
+      final clearSecondaryBtn =
           find.byKey(const ValueKey('reset_secondary_broker_url_button'));
-      expect(resetSecondaryBtn, findsOneWidget);
-      await tester.ensureVisible(resetSecondaryBtn);
+      expect(clearSecondaryBtn, findsOneWidget);
+      await tester.ensureVisible(clearSecondaryBtn);
       await tester.pumpAndSettle();
-      await tester.tap(resetSecondaryBtn);
+      await tester.tap(clearSecondaryBtn);
       await tester.pumpAndSettle();
 
       await tester.tap(find.widgetWithText(FilledButton, 'Save'));
       await tester.pumpAndSettle();
 
-      expect(
-        controller.settings.secondaryMonitorUrl,
-        Settings.defaultSecondaryMonitorUrl,
-      );
+      expect(controller.settings.secondaryMonitorUrl, '');
     },
   );
 
   test(
-    'MonitorController fails over to VPN-off secondary URL, uses sticky active URL, and switches back when VPN returns',
+    'MonitorController fails over to secondary URL, uses sticky active URL, and switches back when primary returns',
     () async {
-      var vpnOn = false;
+      SharedPreferences.setMockInitialValues({
+        'broker_monitor.monitorUrl': _primaryUrl,
+        'broker_monitor.secondaryMonitorUrl': _secondaryUrl,
+      });
+      var primaryAvailable = false;
       var secondaryAvailable = true;
       final requested = <Uri>[];
       final teams = _RecordingTeamsNotifier();
@@ -324,17 +342,17 @@ void main() {
         teams: teams,
         fetcher: (uri, _) async {
           requested.add(uri);
-          final isPrimaryHost = uri.host == '192.168.100.70';
-          final isSecondaryHost = uri.host == 'brokermonitor.myflo.com.au';
+          final isPrimaryHost = uri.host == 'broker-primary.example.com';
+          final isSecondaryHost = uri.host == 'broker-backup.example.com';
 
-          if (isPrimaryHost && !vpnOn) {
-            throw const SocketException('VPN off: unreachable');
+          if (isPrimaryHost && !primaryAvailable) {
+            throw const SocketException('Primary unreachable');
           }
           if (isSecondaryHost && !secondaryAvailable) {
             throw const SocketException('Secondary unreachable');
           }
           if (uri.path == '/api/values/BrokerRequests/') {
-            return '{"inUse":[],"failed":[{"rqsSubmitted":"2026-11-20T08:00:00","rqsAppName":"ProPest","rqsProgName":"SaveJobPortal","rqsServer":"WEB2","rqsStatus":"FAILED","rqsElapsedTime":0},{"rqsSubmitted":"2026-11-20T08:00:05","rqsAppName":"ProPest","rqsProgName":"GetJobs","rqsServer":"WEB2","rqsStatus":"FAILED","rqsElapsedTime":0}],"inProgress":[]}';
+            return '{"inUse":[],"failed":[{"rqsSubmitted":"2026-11-20T08:00:00","rqsAppName":"AcmeApp","rqsProgName":"SaveJobPortal","rqsServer":"NODE-2","rqsStatus":"FAILED","rqsElapsedTime":0},{"rqsSubmitted":"2026-11-20T08:00:05","rqsAppName":"AcmeApp","rqsProgName":"GetJobs","rqsServer":"NODE-2","rqsStatus":"FAILED","rqsElapsedTime":0}],"inProgress":[]}';
           }
           return '<html><head><title>Home Page - WebBrokerMonitorV2</title></head><body><table id="MainTableAppInUse"><tbody></tbody></table><table id="MainTableFailed"><tbody></tbody></table></body></html>';
         },
@@ -347,12 +365,9 @@ void main() {
         await Future<void>.delayed(Duration.zero);
       }
 
-      // Initial init poll with VPN off fails over to secondary URL.
-      expect(
-        controller.activeMonitorUrl,
-        Settings.defaultSecondaryMonitorUrl,
-      );
-      expect(controller.activeMonitorHost, 'brokermonitor.myflo.com.au:58801');
+      // Initial init poll fails over to secondary URL.
+      expect(controller.activeMonitorUrl, _secondaryUrl);
+      expect(controller.activeMonitorHost, 'broker-backup.example.com:58801');
       expect(controller.allRows.length, 2);
       expect(controller.lastError, isNull);
 
@@ -362,10 +377,8 @@ void main() {
       expect(
         requested,
         [
-          Uri.parse('http://brokermonitor.myflo.com.au:58801/'),
-          Uri.parse(
-            'http://brokermonitor.myflo.com.au:58801/api/values/BrokerRequests/',
-          ),
+          Uri.parse(_secondaryUrl),
+          Uri.parse('${_secondaryUrl}api/values/BrokerRequests/'),
         ],
       );
 
@@ -387,18 +400,15 @@ void main() {
       final attachment = (teams.sent.last.payload['attachments'] as List).first as Map;
       final content = attachment['content'] as Map;
       final actions = content['actions'] as List;
-      expect(
-        (actions.first as Map)['url'],
-        Settings.defaultSecondaryMonitorUrl,
-      );
+      expect((actions.first as Map)['url'], _secondaryUrl);
 
-      // When secondary stops working and VPN comes back on, controller switches back to primary.
-      vpnOn = true;
+      // When secondary stops working and primary comes back, controller switches back to primary.
+      primaryAvailable = true;
       secondaryAvailable = false;
       requested.clear();
       await controller.pollNow(manual: true);
-      expect(controller.activeMonitorUrl, Settings.defaultMonitorUrl);
-      expect(controller.activeMonitorHost, '192.168.100.70:58801');
+      expect(controller.activeMonitorUrl, _primaryUrl);
+      expect(controller.activeMonitorHost, 'broker-primary.example.com:58801');
       expect(controller.lastError, isNull);
     },
   );
@@ -417,33 +427,31 @@ void main() {
         fallbackHedgeDelay: const Duration(milliseconds: 30),
         fetcher: (uri, _) {
           requested.add(uri);
-          if (uri.host == '192.168.100.70') {
+          if (uri.host == 'broker-primary.example.com') {
             return primaryHang.future;
           }
           return Future.value('<html><body></body></html>');
         },
       );
       addTearDown(controller.dispose);
+      controller.settings = const Settings(
+        monitorUrl: _primaryUrl,
+        secondaryMonitorUrl: _secondaryUrl,
+      );
 
       await controller.pollNow(manual: true);
 
-      expect(
-        controller.activeMonitorUrl,
-        Settings.defaultSecondaryMonitorUrl,
-      );
+      expect(controller.activeMonitorUrl, _secondaryUrl);
       expect(controller.lastError, isNull);
       expect(
         requested.map((u) => u.host).toList(),
-        ['192.168.100.70', 'brokermonitor.myflo.com.au'],
+        ['broker-primary.example.com', 'broker-backup.example.com'],
       );
 
       // Late TimeoutException from losing primary branch must not throw unhandled or clobber state.
       primaryHang.completeError(TimeoutException('late timeout'));
       await Future<void>.delayed(const Duration(milliseconds: 20));
-      expect(
-        controller.activeMonitorUrl,
-        Settings.defaultSecondaryMonitorUrl,
-      );
+      expect(controller.activeMonitorUrl, _secondaryUrl);
       expect(controller.lastError, isNull);
     },
   );
@@ -462,7 +470,7 @@ void main() {
         connectivityChecker: connectivity,
         fallbackHedgeDelay: const Duration(milliseconds: 10),
         fetcher: (uri, _) async {
-          if (uri.host == '192.168.100.70') {
+          if (uri.host == 'broker-primary.example.com') {
             throw const SocketException('Primary offline');
           }
           if (secondaryStatusError) {
@@ -472,6 +480,10 @@ void main() {
         },
       );
       addTearDown(controller.dispose);
+      controller.settings = const Settings(
+        monitorUrl: _primaryUrl,
+        secondaryMonitorUrl: _secondaryUrl,
+      );
 
       // Both throw SocketException while local internet is down -> suppressed as offline.
       await controller.pollNow(manual: true);
@@ -485,11 +497,11 @@ void main() {
       expect(controller.consecutiveFailures, 1);
       expect(
         controller.lastError,
-        contains('192.168.100.70:58801'),
+        contains('broker-primary.example.com:58801'),
       );
       expect(
         controller.lastError,
-        contains('brokermonitor.myflo.com.au:58801: HTTP 503'),
+        contains('broker-backup.example.com:58801: HTTP 503'),
       );
     },
   );

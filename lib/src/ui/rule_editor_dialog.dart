@@ -57,9 +57,9 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
   static const _previewSampleRow = BrokerRow(
     tableIndex: 0,
     tableTitle: 'Last hour Failed requests',
-    app: 'ProPest',
+    app: 'AcmeApp',
     program: 'SaveJobPortal',
-    server: 'WEB2',
+    server: 'NODE-2',
     time: '13:08:54',
     elapse: 0,
     status: 'FAIL',
@@ -1006,9 +1006,9 @@ class _RuleEditorDialogState extends State<RuleEditorDialog> {
         */
         // Gene - Nov, 25, 2026: Mention Long Requests and IN_PROGRESS in field value hints.
         RuleField.table => 'e.g. failed or long',
-        RuleField.app => 'e.g. WaterBrothers',
+        RuleField.app => 'e.g. AcmeApp',
         RuleField.program => 'e.g. DisplayJobImage',
-        RuleField.server => 'e.g. WEB2',
+        RuleField.server => 'e.g. NODE-2',
         RuleField.time => 'e.g. 13:45',
         /*
         RuleField.status => 'e.g. fail (matches FAIL / FAILED)',

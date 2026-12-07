@@ -205,16 +205,6 @@ class _EditUrlsDialogState extends State<EditUrlsDialog> {
                   onChanged: _onTextChanged,
                   minLines: 7,
                   maxLines: 12,
-                  /*
-                  style: const TextStyle(fontFamily: 'monospace', fontSize: 12.5),
-                  decoration: const InputDecoration(
-                    hintText: 'https://allstate.myflo.com.au/\n'
-                        'https://allaspects.myflo.com.au/\n'
-                        'https://austfumi.myflo.com.au/',
-                    border: InputBorder.none,
-                    isDense: true,
-                  ),
-                  */
                   // Gene - Nov, 30, 2026: Use JetBrains Mono font and disable nested InputDecoration fill inside SkeuoInsetWell.
                   style: const TextStyle(
                     fontFamily: kMonoFontFamily,
@@ -222,9 +212,9 @@ class _EditUrlsDialogState extends State<EditUrlsDialog> {
                     fontSize: 12.5,
                   ),
                   decoration: const InputDecoration(
-                    hintText: 'https://allstate.myflo.com.au/\n'
-                        'https://allaspects.myflo.com.au/\n'
-                        'https://austfumi.myflo.com.au/',
+                    hintText: 'https://alpha.example.com/\n'
+                        'https://beta.example.com/\n'
+                        'https://gamma.example.com/',
                     filled: false,
                     border: InputBorder.none,
                     enabledBorder: InputBorder.none,

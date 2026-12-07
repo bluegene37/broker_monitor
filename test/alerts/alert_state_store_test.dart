@@ -10,7 +10,7 @@ const rule = Rule(id: 'failed', name: 'Failed broker');
 const row = BrokerRow(
   tableIndex: 0,
   tableTitle: 'Last hour Failed requests',
-  app: 'ProPest',
+  app: 'AcmeApp',
   program: 'SaveJobPortal',
   server: 'WEB2',
   time: '10:00:00',
@@ -45,7 +45,7 @@ void main() {
     expect(back.lastAlertedAt[match.key], t0);
     */
     // Gene - Nov, 24, 2026: Verify round-tripped AlertState keeps per-App key and alertedAt timestamp.
-    expect(back.active.keys, ['app:propest']);
+    expect(back.active.keys, ['app:acmeapp']);
     expect(back.active[appKey]!.rule, rule);
     expect(back.active[appKey]!.row.program, 'SaveJobPortal');
     expect(back.lastAlertedAt[appKey], t0);
@@ -87,7 +87,7 @@ void main() {
     expect((await store.load([rule], t0)).active.keys, [match.key]);
     */
     // Gene - Nov, 24, 2026: Verify saved AlertState restores with canonical per-App key.
-    expect((await store.load([rule], t0)).active.keys, ['app:propest']);
+    expect((await store.load([rule], t0)).active.keys, ['app:acmeapp']);
     SharedPreferences.setMockInitialValues({AlertStateStore.key: '{broken'});
     expect((await AlertStateStore().load([rule], t0)).active, isEmpty);
   });
@@ -99,7 +99,7 @@ void main() {
     const row2 = BrokerRow(
       tableIndex: 0,
       tableTitle: 'Last hour Failed requests',
-      app: 'ProPest',
+      app: 'AcmeApp',
       program: 'GetJobs',
       server: 'WEB3',
       time: '10:02:00',
@@ -123,9 +123,9 @@ void main() {
       [warnRule, critRule],
       t0.add(const Duration(minutes: 10)),
     );
-    expect(decoded.active.keys, ['app:propest']);
-    expect(decoded.active['app:propest']!.rule.id, 'crit');
-    expect(decoded.lastAlertedAt['app:propest'], tLater);
+    expect(decoded.active.keys, ['app:acmeapp']);
+    expect(decoded.active['app:acmeapp']!.rule.id, 'crit');
+    expect(decoded.lastAlertedAt['app:acmeapp'], tLater);
 
     const engine = AlertEngine(cooldown: Duration(minutes: 15), repeatOngoing: false);
     final poll = engine.onPoll(

@@ -14,12 +14,12 @@ void main() {
       });
 
       final checker = ClientUrlChecker(client: mock);
-      final endpoint = ClientEndpoint(url: 'https://allstate.myflo.com.au/');
+      final endpoint = ClientEndpoint(url: 'https://alpha.example.com/');
       final result = await checker.check(endpoint);
 
       expect(result.isUp, isTrue);
       expect(result.statusCode, 200);
-      expect(result.subdomain, 'allstate');
+      expect(result.subdomain, 'alpha');
       expect(result.error, isNull);
     });
 
@@ -29,7 +29,7 @@ void main() {
       });
 
       final checker = ClientUrlChecker(client: mock);
-      final endpoint = ClientEndpoint(url: 'https://allstate.myflo.com.au/');
+      final endpoint = ClientEndpoint(url: 'https://alpha.example.com/');
       final result = await checker.check(endpoint);
 
       expect(result.isUp, isTrue);
@@ -43,7 +43,7 @@ void main() {
       });
 
       final checker = ClientUrlChecker(client: mock);
-      final endpoint = ClientEndpoint(url: 'https://allaspects.myflo.com.au/');
+      final endpoint = ClientEndpoint(url: 'https://beta.example.com/');
       final result = await checker.check(endpoint);
 
       expect(result.isUp, isFalse);
@@ -53,7 +53,7 @@ void main() {
 
     test('checkAll runs concurrently and skips disabled endpoints', () async {
       final mock = MockClient((request) async {
-        if (request.url.host.startsWith('allstate')) {
+        if (request.url.host.startsWith('alpha')) {
           return http.Response('OK', 200);
         } else {
           return http.Response('Down', 500);
@@ -62,18 +62,18 @@ void main() {
 
       final checker = ClientUrlChecker(client: mock);
       final endpoints = [
-        ClientEndpoint(url: 'https://allstate.myflo.com.au/'),
-        ClientEndpoint(url: 'https://austfumi.myflo.com.au/'),
-        ClientEndpoint(url: 'https://paused.myflo.com.au/', isEnabled: false),
+        ClientEndpoint(url: 'https://alpha.example.com/'),
+        ClientEndpoint(url: 'https://gamma.example.com/'),
+        ClientEndpoint(url: 'https://paused.example.com/', isEnabled: false),
       ];
 
       final results = await checker.checkAll(endpoints);
 
       expect(results.length, 2);
-      expect(results[0].subdomain, 'allstate');
+      expect(results[0].subdomain, 'alpha');
       expect(results[0].isUp, isTrue);
 
-      expect(results[1].subdomain, 'austfumi');
+      expect(results[1].subdomain, 'gamma');
       expect(results[1].isUp, isFalse);
     });
 
@@ -83,7 +83,7 @@ void main() {
         client: MockClient((_) async => throw const SocketException('Network down')),
       );
       final netRes = await socketChecker.check(
-        ClientEndpoint(url: 'https://allstate.myflo.com.au/'),
+        ClientEndpoint(url: 'https://alpha.example.com/'),
       );
       expect(netRes.isUp, isFalse);
       expect(netRes.isNetworkError, isTrue);
@@ -92,7 +92,7 @@ void main() {
         client: MockClient((_) async => http.Response('Bad Gateway', 502)),
       );
       final appRes = await http502Checker.check(
-        ClientEndpoint(url: 'https://allstate.myflo.com.au/'),
+        ClientEndpoint(url: 'https://alpha.example.com/'),
       );
       expect(appRes.isUp, isFalse);
       expect(appRes.isNetworkError, isFalse);
@@ -115,7 +115,7 @@ void main() {
       final checker = ClientUrlChecker(client: mock);
       final endpoints = List.generate(
         12,
-        (i) => ClientEndpoint(url: 'https://client$i.myflo.com.au/'),
+        (i) => ClientEndpoint(url: 'https://client$i.example.com/'),
       );
 
       final results = await checker.checkAll(endpoints, maxConcurrency: 3);

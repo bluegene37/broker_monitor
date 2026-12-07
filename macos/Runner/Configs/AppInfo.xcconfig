@@ -8,7 +8,7 @@
 PRODUCT_NAME = Broker Monitor
 
 // The application's bundle identifier
-PRODUCT_BUNDLE_IDENTIFIER = local.enets.brokerMonitor
+PRODUCT_BUNDLE_IDENTIFIER = dev.genexis.brokerMonitor
 
 // The copyright displayed in application information
-PRODUCT_COPYRIGHT = Copyright © 2026 local.enets. All rights reserved.
+PRODUCT_COPYRIGHT = Copyright © 2026 genexis.dev. All rights reserved.

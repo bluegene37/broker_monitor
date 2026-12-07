@@ -31,6 +31,8 @@
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 	<key>NSLocalNetworkUsageDescription</key>
-	<string>Broker Monitor polls the broker monitor page on the office network.</string>
+	<!-- Gene - Dec, 8, 2026: generalize local network prompt text for public release -->
+	<!-- <string>Broker Monitor polls the broker monitor page on the office network.</string> -->
+	<string>Broker Monitor connects to local network broker monitor pages and endpoints you configure.</string>
 </dict>
 </plist>

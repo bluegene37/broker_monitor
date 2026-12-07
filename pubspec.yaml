@@ -1,5 +1,7 @@
 name: broker_monitor
-description: "A new Flutter project."
+# Gene - Dec, 8, 2026: set public app description and add msix store packaging config
+# description: "A new Flutter project."
+description: "Desktop app for macOS and Windows that watches UniPaaS broker monitor pages and client endpoints, evaluates alert rules, and raises alarms."
 # The following line prevents the package from being accidentally published to
 # pub.dev using `flutter pub publish`. This is preferred for private packages.
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
@@ -53,6 +55,16 @@ dev_dependencies:
   # package. See that file for information about deactivating specific lint
   # rules and activating additional ones.
   flutter_lints: ^6.0.0
+  msix: ^3.16.7
+
+# Gene - Dec, 8, 2026: Microsoft Store MSIX packaging defaults (override with Partner Center secrets in CI)
+msix_config:
+  display_name: "Broker Monitor"
+  publisher_display_name: "genexis.dev"
+  identity_name: "dev.genexis.brokerMonitor"
+  msix_version: "1.0.0.0"
+  logo_path: "macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_1024.png"
+  capabilities: "internetClient, privateNetworkClientServer"
 
 # For information on the generic Dart part of this file, see the
 # following page: https://dart.dev/tools/pub/pubspec

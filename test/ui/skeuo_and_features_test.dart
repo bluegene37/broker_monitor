@@ -70,21 +70,21 @@ void main() {
         <table>
           <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
           <tbody>
-            <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
+            <tr><td>AcmeApp</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
           </tbody>
         </table>
       </body></html>
       ''';
       */
-      // Gene - Nov, 19, 2026: Include 2 distinct failing programs under ProPest so Critical broker alarm activates under defaultRules().
+      // Gene - Nov, 19, 2026: Include 2 distinct failing programs under AcmeApp so Critical broker alarm activates under defaultRules().
       const failingBrokerHtml = '''
       <html><body>
         <h3>Last hour Failed requests</h3>
         <table>
           <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
           <tbody>
-            <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
-            <tr><td>ProPest</td><td>GetJobs</td><td>WEB3</td><td>09:05:30</td><td>0</td><td>FAIL</td></tr>
+            <tr><td>AcmeApp</td><td>SaveJobPortal</td><td>WEB3</td><td>09:05:24</td><td>0</td><td>FAIL</td></tr>
+            <tr><td>AcmeApp</td><td>GetJobs</td><td>WEB3</td><td>09:05:30</td><td>0</td><td>FAIL</td></tr>
           </tbody>
         </table>
       </body></html>
@@ -103,7 +103,7 @@ void main() {
         teams: TeamsNotifier(client: mockHttp),
         connectivityChecker: connectivity,
         retryDelay: Duration.zero,
-      )..endpoints = [ClientEndpoint(url: 'https://allstate.myflo.com.au/')];
+      )..endpoints = [ClientEndpoint(url: 'https://alpha.example.com/')];
 
       final controller = MonitorController(
         store: settingsStore,
@@ -113,7 +113,7 @@ void main() {
         connectivityChecker: connectivity,
         clientMonitor: clientCtrl,
         fetcher: (_, _) async => failingBrokerHtml,
-      );
+      )..settings = const Settings(monitorUrl: 'https://broker.example.com/');
       addTearDown(controller.dispose);
 
       await controller.updateRules(await RulesStore().load());
@@ -188,9 +188,9 @@ void main() {
       addTearDown(controller.dispose);
 
       // Configure 3 client endpoints: 1 UP, 1 DOWN (502), 1 PAUSED
-      final epAlpha = ClientEndpoint(url: 'https://alpha.myflo.com.au/', isEnabled: true);
-      final epZeta = ClientEndpoint(url: 'https://zeta.myflo.com.au/', isEnabled: true);
-      final epOmega = ClientEndpoint(url: 'https://omega.myflo.com.au/', isEnabled: false);
+      final epAlpha = ClientEndpoint(url: 'https://alpha.example.com/', isEnabled: true);
+      final epZeta = ClientEndpoint(url: 'https://zeta.example.com/', isEnabled: true);
+      final epOmega = ClientEndpoint(url: 'https://omega.example.com/', isEnabled: false);
 
       controller.clientMonitor.endpoints = [epAlpha, epZeta, epOmega];
       controller.clientMonitor.latestResults = {
@@ -285,7 +285,7 @@ void main() {
         teams: TeamsNotifier(),
         connectivityChecker: _MutableConnectivity(alive: true),
         fetcher: (_, _) async => brokerHtml,
-      );
+      )..settings = const Settings(monitorUrl: 'https://broker.example.com/');
       addTearDown(controller.dispose);
 
       await controller.pollNow(manual: true);
@@ -335,6 +335,7 @@ void main() {
       final desktop = _TestDesktopNotifier();
       final settingsStore = SettingsStore();
       const initialSettings = Settings(
+        monitorUrl: 'https://broker.example.com/',
         pollIntervalSeconds: 60,
         teamsEnabled: true,
         teamsWebhooks: [

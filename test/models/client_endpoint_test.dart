@@ -5,40 +5,40 @@ void main() {
   group('ClientEndpoint', () {
     test('extracts subdomain correctly from various URL formats', () {
       expect(
-        ClientEndpoint.extractSubdomain('https://allstate.myflo.com.au/'),
-        'allstate',
+        ClientEndpoint.extractSubdomain('https://alpha.example.com/'),
+        'alpha',
       );
       expect(
-        ClientEndpoint.extractSubdomain('https://allaspects.myflo.com.au/'),
-        'allaspects',
+        ClientEndpoint.extractSubdomain('https://beta.example.com/'),
+        'beta',
       );
       expect(
-        ClientEndpoint.extractSubdomain('https://austfumi.myflo.com.au/app/login'),
-        'austfumi',
+        ClientEndpoint.extractSubdomain('https://gamma.example.com/app/login'),
+        'gamma',
       );
       expect(
         ClientEndpoint.extractSubdomain('http://client.company.com:8080'),
         'client',
       );
       expect(
-        ClientEndpoint.extractSubdomain('https://www.myflo.com.au'),
-        'myflo',
+        ClientEndpoint.extractSubdomain('https://www.portal.example.com'),
+        'portal',
       );
       expect(
-        ClientEndpoint.extractSubdomain('allstate.myflo.com.au'),
-        'allstate',
+        ClientEndpoint.extractSubdomain('alpha.example.com'),
+        'alpha',
       );
     });
 
     test('constructor assigns auto-extracted subdomain if not specified', () {
-      final endpoint = ClientEndpoint(url: 'https://allstate.myflo.com.au/');
-      expect(endpoint.subdomain, 'allstate');
+      final endpoint = ClientEndpoint(url: 'https://alpha.example.com/');
+      expect(endpoint.subdomain, 'alpha');
       expect(endpoint.isEnabled, isTrue);
     });
 
     test('custom subdomain can override default extraction', () {
       final endpoint = ClientEndpoint(
-        url: 'https://allstate.myflo.com.au/',
+        url: 'https://alpha.example.com/',
         subdomain: 'CustomName',
       );
       expect(endpoint.subdomain, 'CustomName');
@@ -46,8 +46,8 @@ void main() {
 
     test('serializes to and from JSON', () {
       final endpoint = ClientEndpoint(
-        url: 'https://austfumi.myflo.com.au/',
-        subdomain: 'austfumi',
+        url: 'https://gamma.example.com/',
+        subdomain: 'gamma',
         isEnabled: false,
       );
       final json = endpoint.toJson();
@@ -61,34 +61,34 @@ void main() {
     // Gene - Nov, 24, 2026: Verify App-to-ClientEndpoint matching handles case-insensitive exact, normalized separators, enabled preference, and avoids substring collisions.
     test('matchForApp resolves broker App names accurately without substring collisions', () {
       final endpoints = [
-        ClientEndpoint(url: 'https://mitsubishi.example.com/'),
-        ClientEndpoint(url: 'https://mitsubishirail.example.com/'),
-        ClientEndpoint(url: 'https://ets-dec.example.com/'),
-        ClientEndpoint(url: 'https://ets-east.example.com/'),
-        ClientEndpoint(url: 'https://waterbrothers.example.com/'),
-        ClientEndpoint(url: 'https://propest.example.com/', isEnabled: false),
-        ClientEndpoint(url: 'https://propest-alt.example.com/', subdomain: 'ProPest', isEnabled: true),
+        ClientEndpoint(url: 'https://contoso.example.com/'),
+        ClientEndpoint(url: 'https://contosorail.example.com/'),
+        ClientEndpoint(url: 'https://ops-dec.example.com/'),
+        ClientEndpoint(url: 'https://ops-east.example.com/'),
+        ClientEndpoint(url: 'https://northwind.example.com/'),
+        ClientEndpoint(url: 'https://acme.example.com/', isEnabled: false),
+        ClientEndpoint(url: 'https://acme-alt.example.com/', subdomain: 'AcmeApp', isEnabled: true),
       ];
 
-      expect(ClientEndpoint.matchForApp('Mitsubishi', endpoints)?.subdomain, 'mitsubishi');
-      expect(ClientEndpoint.matchForApp('mitsubishirail', endpoints)?.subdomain, 'mitsubishirail');
-      expect(ClientEndpoint.matchForApp('Water Brothers', endpoints)?.subdomain, 'waterbrothers');
-      expect(ClientEndpoint.matchForApp('ETS_EAST', endpoints)?.subdomain, 'ets-east');
-      expect(ClientEndpoint.matchForApp('ets-dec.example.com', endpoints)?.subdomain, 'ets-dec');
+      expect(ClientEndpoint.matchForApp('Contoso', endpoints)?.subdomain, 'contoso');
+      expect(ClientEndpoint.matchForApp('contosorail', endpoints)?.subdomain, 'contosorail');
+      expect(ClientEndpoint.matchForApp('Northwind', endpoints)?.subdomain, 'northwind');
+      expect(ClientEndpoint.matchForApp('OPS_EAST', endpoints)?.subdomain, 'ops-east');
+      expect(ClientEndpoint.matchForApp('ops-dec.example.com', endpoints)?.subdomain, 'ops-dec');
 
       // Prefer enabled endpoint over disabled when both share a matching name.
-      expect(ClientEndpoint.matchForApp('ProPest', endpoints)?.url, 'https://propest-alt.example.com/');
+      expect(ClientEndpoint.matchForApp('AcmeApp', endpoints)?.url, 'https://acme-alt.example.com/');
 
-      // Must NOT false-match substrings like "dec" -> "ets-dec" or "res" -> "waterbrothers".
+      // Must NOT false-match substrings like "dec" -> "ops-dec" or "win" -> "northwind".
       expect(ClientEndpoint.matchForApp('dec', endpoints), isNull);
-      expect(ClientEndpoint.matchForApp('res', endpoints), isNull);
+      expect(ClientEndpoint.matchForApp('win', endpoints), isNull);
       expect(ClientEndpoint.matchForApp('   ', endpoints), isNull);
       expect(ClientEndpoint.matchForApp('unknown', endpoints), isNull);
 
       // Falls back to disabled endpoint if it is the only match.
       expect(
-        ClientEndpoint.matchForApp('ProPest', [ClientEndpoint(url: 'https://propest.example.com/', isEnabled: false)])?.url,
-        'https://propest.example.com/',
+        ClientEndpoint.matchForApp('Acme', [ClientEndpoint(url: 'https://acme.example.com/', isEnabled: false)])?.url,
+        'https://acme.example.com/',
       );
     });
 

@@ -57,9 +57,9 @@ class ClientEndpoint {
   /// Extracts the subdomain or primary client name from a URL.
   ///
   /// Examples:
-  /// - `https://allstate.myflo.com.au/` -> `allstate`
-  /// - `https://allaspects.myflo.com.au/` -> `allaspects`
-  /// - `https://austfumi.myflo.com.au/` -> `austfumi`
+  /// - `https://alpha.example.com/` -> `alpha`
+  /// - `https://beta.example.com/` -> `beta`
+  /// - `https://gamma.example.com/` -> `gamma`
   /// - `https://www.example.com` -> `example`
   static String extractSubdomain(String rawUrl) {
     final trimmed = rawUrl.trim();

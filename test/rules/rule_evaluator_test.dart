@@ -9,7 +9,7 @@ import 'package:flutter_test/flutter_test.dart';
 
 BrokerRow row({
   String table = 'Last hour Failed requests',
-  String app = 'ProPest',
+  String app = 'AcmeApp',
   String program = 'SaveJobPortal',
   String server = 'WEB2',
   int? elapse = 0,
@@ -128,7 +128,7 @@ void main() {
   test('textOf maps every field', () {
     final r = row(elapse: 7);
     expect(RuleEvaluator.textOf(r, RuleField.table), 'Last hour Failed requests');
-    expect(RuleEvaluator.textOf(r, RuleField.app), 'ProPest');
+    expect(RuleEvaluator.textOf(r, RuleField.app), 'AcmeApp');
     expect(RuleEvaluator.textOf(r, RuleField.program), 'SaveJobPortal');
     expect(RuleEvaluator.textOf(r, RuleField.server), 'WEB2');
     expect(RuleEvaluator.textOf(r, RuleField.time), '10:00:00');
@@ -144,12 +144,12 @@ void main() {
     test('same App with repeated same program (even across servers/tables/casing) matches Warning only', () {
       final ev = RuleEvaluator(defaultRules());
       final matches = ev.evaluate([
-        row(app: 'ProPest', program: 'SaveJobPortal', server: 'WEB2', elapse: 0, status: 'FAIL'),
-        row(app: 'propest', program: 'savejobportal', server: 'WEB3', elapse: 0, status: 'FAILED'),
+        row(app: 'AcmeApp', program: 'SaveJobPortal', server: 'WEB2', elapse: 0, status: 'FAIL'),
+        row(app: 'acmeapp', program: 'savejobportal', server: 'WEB3', elapse: 0, status: 'FAILED'),
         const BrokerRow(
           tableIndex: 1,
           tableTitle: 'Last hour Failed App In Use requests',
-          app: 'ProPest',
+          app: 'AcmeApp',
           program: 'SaveJobPortal',
           server: 'WEB4',
           time: '10:01:00',
@@ -169,8 +169,8 @@ void main() {
     test('same App with 2+ distinct programs (elapse 0, status fail) matches Critical only', () {
       final ev = RuleEvaluator(defaultRules());
       final matches = ev.evaluate([
-        row(app: 'ProPest', program: 'SaveJobPortal', server: 'WEB2', elapse: 0, status: 'FAIL'),
-        row(app: 'ProPest', program: 'GetJobs', server: 'WEB3', elapse: 0, status: 'FAILED'),
+        row(app: 'AcmeApp', program: 'SaveJobPortal', server: 'WEB2', elapse: 0, status: 'FAIL'),
+        row(app: 'AcmeApp', program: 'GetJobs', server: 'WEB3', elapse: 0, status: 'FAILED'),
       ]);
       expect(matches.length, 2);
       expect(
@@ -184,9 +184,9 @@ void main() {
     test('non-matching rows (elapse > 0 or non-fail status) do not inflate distinct program count', () {
       final ev = RuleEvaluator(defaultRules());
       final matches = ev.evaluate([
-        row(app: 'ProPest', program: 'SaveJobPortal', server: 'WEB2', elapse: 0, status: 'FAIL'),
-        row(app: 'ProPest', program: 'SlowQuery', server: 'WEB2', elapse: 15, status: 'FAIL'),
-        row(app: 'ProPest', program: 'TimedOutProg', server: 'WEB2', elapse: 0, status: 'TIMEOUT'),
+        row(app: 'AcmeApp', program: 'SaveJobPortal', server: 'WEB2', elapse: 0, status: 'FAIL'),
+        row(app: 'AcmeApp', program: 'SlowQuery', server: 'WEB2', elapse: 15, status: 'FAIL'),
+        row(app: 'AcmeApp', program: 'TimedOutProg', server: 'WEB2', elapse: 0, status: 'TIMEOUT'),
       ]);
       expect(matches.length, 1);
       expect(matches.single.row.program, 'SaveJobPortal');
@@ -197,21 +197,21 @@ void main() {
     test('evaluates distinct programs independently per App', () {
       final ev = RuleEvaluator(defaultRules());
       final matches = ev.evaluate([
-        row(app: 'ProPest', program: 'SaveJobPortal', server: 'WEB2', elapse: 0, status: 'FAIL'),
-        row(app: 'ProPest', program: 'GetJobs', server: 'WEB3', elapse: 0, status: 'FAIL'),
+        row(app: 'AcmeApp', program: 'SaveJobPortal', server: 'WEB2', elapse: 0, status: 'FAIL'),
+        row(app: 'AcmeApp', program: 'GetJobs', server: 'WEB3', elapse: 0, status: 'FAIL'),
         row(app: 'Acme', program: 'SyncJobs', server: 'WEB2', elapse: 0, status: 'FAIL'),
       ]);
       expect(matches.length, 3);
-      final proPestMatches = matches.where((m) => m.row.app == 'ProPest');
+      final acmeAppMatches = matches.where((m) => m.row.app == 'AcmeApp');
       final acmeMatches = matches.where((m) => m.row.app == 'Acme');
-      expect(proPestMatches.every((m) => m.rule.id == 'default-failed'), isTrue);
+      expect(acmeAppMatches.every((m) => m.rule.id == 'default-failed'), isTrue);
       expect(acmeMatches.single.rule.id, 'default-failed-same-program');
     });
 
     test('two different Apps with 1 program each both match Warning and not Critical', () {
       final ev = RuleEvaluator(defaultRules());
       final matches = ev.evaluate([
-        row(app: 'ProPest', program: 'SaveJobPortal', elapse: 0, status: 'FAIL'),
+        row(app: 'AcmeApp', program: 'SaveJobPortal', elapse: 0, status: 'FAIL'),
         row(app: 'Acme', program: 'SyncJobs', elapse: 0, status: 'FAIL'),
       ]);
       expect(matches.length, 2);
@@ -229,8 +229,8 @@ void main() {
       );
       final ev = RuleEvaluator([...defaultRules(), muteGetJobs]);
       final matches = ev.evaluate([
-        row(app: 'ProPest', program: 'SaveJobPortal', elapse: 0, status: 'FAIL'),
-        row(app: 'ProPest', program: 'GetJobs', elapse: 0, status: 'FAIL'),
+        row(app: 'AcmeApp', program: 'SaveJobPortal', elapse: 0, status: 'FAIL'),
+        row(app: 'AcmeApp', program: 'GetJobs', elapse: 0, status: 'FAIL'),
       ]);
       expect(matches.length, 1);
       expect(matches.single.row.program, 'SaveJobPortal');
@@ -239,13 +239,13 @@ void main() {
 
     test('rowsMatching evaluates distinctPrograms accurately for rule editor test panel', () {
       final rows = [
-        row(app: 'ProPest', program: 'SaveJobPortal', elapse: 0, status: 'FAIL'),
-        row(app: 'ProPest', program: 'GetJobs', elapse: 0, status: 'FAIL'),
+        row(app: 'AcmeApp', program: 'SaveJobPortal', elapse: 0, status: 'FAIL'),
+        row(app: 'AcmeApp', program: 'GetJobs', elapse: 0, status: 'FAIL'),
         row(app: 'Acme', program: 'SyncJobs', elapse: 0, status: 'FAIL'),
       ];
       expect(
         RuleEvaluator.rowsMatching(defaultRule(), rows).map((r) => r.app),
-        ['ProPest', 'ProPest'],
+        ['AcmeApp', 'AcmeApp'],
       );
       expect(
         RuleEvaluator.rowsMatching(defaultSameProgramRule(), rows).map((r) => r.app),
@@ -269,20 +269,20 @@ void main() {
     test('triggers across multiple distinct Apps even when elapse is not 0', () {
       final ev = RuleEvaluator([multiAppRule]);
       final matches = ev.evaluate([
-        row(app: 'ProPest', program: 'ProgA', elapse: 5, status: 'FAIL'),
+        row(app: 'AcmeApp', program: 'ProgA', elapse: 5, status: 'FAIL'),
         row(app: 'Acme', program: 'ProgB', elapse: 12, status: 'FAILED'),
-        row(app: 'Somerville', program: 'ProgC', elapse: 8, status: 'FAIL'),
+        row(app: 'GammaApp', program: 'ProgC', elapse: 8, status: 'FAIL'),
       ]);
       expect(matches.length, 3);
-      expect(matches.map((m) => m.row.app), ['ProPest', 'Acme', 'Somerville']);
+      expect(matches.map((m) => m.row.app), ['AcmeApp', 'Acme', 'GammaApp']);
     });
 
     test('does not trigger when distinct App count is at or below threshold even with repeated rows', () {
       final ev = RuleEvaluator([multiAppRule]);
       final matches = ev.evaluate([
-        row(app: 'ProPest', program: 'ProgA', server: 'WEB1', elapse: 5, status: 'FAIL'),
-        row(app: ' propest ', program: 'ProgB', server: 'WEB2', elapse: 10, status: 'FAIL'),
-        row(app: 'PROPEST', program: 'ProgC', server: 'WEB3', elapse: 15, status: 'FAIL'),
+        row(app: 'AcmeApp', program: 'ProgA', server: 'WEB1', elapse: 5, status: 'FAIL'),
+        row(app: ' acmeapp ', program: 'ProgB', server: 'WEB2', elapse: 10, status: 'FAIL'),
+        row(app: 'ACMEAPP', program: 'ProgC', server: 'WEB3', elapse: 15, status: 'FAIL'),
         row(app: 'Acme', program: 'ProgD', server: 'WEB1', elapse: 7, status: 'FAIL'),
       ]);
       expect(matches, isEmpty);
@@ -296,44 +296,44 @@ void main() {
       );
       final ev = RuleEvaluator([multiAppRule, muteAcme]);
       final rows = [
-        row(app: 'ProPest', program: 'ProgA', elapse: 5, status: 'FAIL'),
-        row(app: 'Somerville', program: 'ProgB', elapse: 10, status: 'FAIL'),
+        row(app: 'AcmeApp', program: 'ProgA', elapse: 5, status: 'FAIL'),
+        row(app: 'GammaApp', program: 'ProgB', elapse: 10, status: 'FAIL'),
         // Ignored by muteAcme:
         row(app: 'Acme', program: 'ProgC', elapse: 7, status: 'FAIL'),
         // Blank app must not count as a distinct App:
         row(app: '   ', program: 'ProgD', elapse: 4, status: 'FAIL'),
         // Wrong table:
-        row(table: 'In Progress Requests', app: 'TagTeam', program: 'ProgE', elapse: 2, status: 'FAIL'),
+        row(table: 'In Progress Requests', app: 'BetaApp', program: 'ProgE', elapse: 2, status: 'FAIL'),
         // Non-fail status:
-        row(app: 'AllState', program: 'ProgF', elapse: 2, status: 'TIMEOUT'),
+        row(app: 'AlphaApp', program: 'ProgF', elapse: 2, status: 'TIMEOUT'),
       ];
       expect(ev.evaluate(rows), isEmpty);
 
       // Adding a third eligible non-ignored App triggers the rule for all 3 eligible rows.
       final withThird = [
         ...rows,
-        row(app: 'AllState', program: 'ProgG', elapse: 9, status: 'FAIL'),
+        row(app: 'AlphaApp', program: 'ProgG', elapse: 9, status: 'FAIL'),
       ];
       final matches = ev.evaluate(withThird);
       /*
-      expect(matches.map((m) => m.row.app), ['ProPest', 'Somerville', 'AllState']);
+      expect(matches.map((m) => m.row.app), ['AcmeApp', 'GammaApp', 'AlphaApp']);
       */
       // Gene - Nov, 19, 2026: Once 3 named Apps qualify, all Phase-1-matching rows (including the uncounted blank-app FAIL row) match the rule.
       expect(
         matches.map((m) => m.row.app),
-        ['ProPest', 'Somerville', '   ', 'AllState'],
+        ['AcmeApp', 'GammaApp', '   ', 'AlphaApp'],
       );
     });
 
     test('rowsMatching evaluates distinctApps accurately for rule editor test panel', () {
       final rows = [
-        row(app: 'ProPest', elapse: 5, status: 'FAIL'),
+        row(app: 'AcmeApp', elapse: 5, status: 'FAIL'),
         row(app: 'Acme', elapse: 9, status: 'FAIL'),
-        row(app: 'Somerville', elapse: 14, status: 'FAIL'),
+        row(app: 'GammaApp', elapse: 14, status: 'FAIL'),
       ];
       expect(
         RuleEvaluator.rowsMatching(multiAppRule, rows).map((r) => r.app),
-        ['ProPest', 'Acme', 'Somerville'],
+        ['AcmeApp', 'Acme', 'GammaApp'],
       );
     });
 
@@ -344,14 +344,14 @@ void main() {
         c(field: RuleField.distinctPrograms, op: ConditionOp.greaterOrEqual, value: '2'),
       ]);
       final rows = [
-        row(app: 'ProPest', program: 'P1', elapse: 5, status: 'FAIL'),
-        row(app: 'ProPest', program: 'P2', elapse: 8, status: 'FAIL'),
+        row(app: 'AcmeApp', program: 'P1', elapse: 5, status: 'FAIL'),
+        row(app: 'AcmeApp', program: 'P2', elapse: 8, status: 'FAIL'),
         row(app: 'Acme', program: 'P3', elapse: 9, status: 'FAIL'),
       ];
-      // Distinct apps = 2 (ProPest, Acme), but only ProPest has >= 2 distinct programs.
+      // Distinct apps = 2 (AcmeApp, Acme), but only AcmeApp has >= 2 distinct programs.
       expect(
         RuleEvaluator([combined]).evaluate(rows).map((m) => '${m.row.app}:${m.row.program}'),
-        ['ProPest:P1', 'ProPest:P2'],
+        ['AcmeApp:P1', 'AcmeApp:P2'],
       );
 
       final ignoreSmallOutage = rule(
@@ -388,12 +388,12 @@ void main() {
 <table>
   <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>Ela.</th><th>Status</th></tr></thead>
   <tbody>
-    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB2</td><td>10:00:01</td><td>10</td><td>FAIL</td></tr>
-    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB2</td><td>10:00:02</td><td>10</td><td>FAIL</td></tr>
-    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB2</td><td>10:00:03</td><td>10</td><td>FAIL</td></tr>
-    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB2</td><td>10:00:04</td><td>10</td><td>FAIL</td></tr>
-    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB2</td><td>10:00:05</td><td>10</td><td>FAIL</td></tr>
-    <tr><td>ProPest</td><td>SaveJobPortal</td><td>WEB2</td><td>10:00:06</td><td>10</td><td>FAIL</td></tr>
+    <tr><td>AcmeApp</td><td>SaveJobPortal</td><td>WEB2</td><td>10:00:01</td><td>10</td><td>FAIL</td></tr>
+    <tr><td>AcmeApp</td><td>SaveJobPortal</td><td>WEB2</td><td>10:00:02</td><td>10</td><td>FAIL</td></tr>
+    <tr><td>AcmeApp</td><td>SaveJobPortal</td><td>WEB2</td><td>10:00:03</td><td>10</td><td>FAIL</td></tr>
+    <tr><td>AcmeApp</td><td>SaveJobPortal</td><td>WEB2</td><td>10:00:04</td><td>10</td><td>FAIL</td></tr>
+    <tr><td>AcmeApp</td><td>SaveJobPortal</td><td>WEB2</td><td>10:00:05</td><td>10</td><td>FAIL</td></tr>
+    <tr><td>AcmeApp</td><td>SaveJobPortal</td><td>WEB2</td><td>10:00:06</td><td>10</td><td>FAIL</td></tr>
     <tr><td>Acme</td><td>ImportJobs</td><td>WEB7</td><td>10:00:07</td><td>10</td><td>FAIL</td></tr>
   </tbody>
 </table>
@@ -405,7 +405,7 @@ void main() {
 
       final matches = RuleEvaluator([repeatedRule]).evaluate(parsedRows);
       expect(matches.length, 1);
-      expect(matches.single.row.app, 'ProPest');
+      expect(matches.single.row.app, 'AcmeApp');
       expect(matches.single.row.occurrences, 6);
     });
 
@@ -414,7 +414,7 @@ void main() {
         const BrokerRow(
           tableIndex: 0,
           tableTitle: 'Last hour Failed requests',
-          app: 'ProPest',
+          app: 'AcmeApp',
           program: 'P1',
           server: 'WEB1',
           time: '10:00:00',
@@ -425,7 +425,7 @@ void main() {
         const BrokerRow(
           tableIndex: 0,
           tableTitle: 'Last hour Failed requests',
-          app: ' propest ',
+          app: ' acmeapp ',
           program: 'P2',
           server: 'WEB2',
           time: '10:00:01',
@@ -436,7 +436,7 @@ void main() {
         const BrokerRow(
           tableIndex: 1,
           tableTitle: 'Last hour Failed App In Use requests',
-          app: 'PROPEST',
+          app: 'ACMEAPP',
           program: 'P3',
           server: 'WEB3',
           time: '10:00:02',
@@ -460,7 +460,7 @@ void main() {
       final matches = RuleEvaluator([repeatedRule]).evaluate(rows);
       expect(matches.length, 3);
       expect(
-        matches.every((m) => m.row.app.trim().toLowerCase() == 'propest'),
+        matches.every((m) => m.row.app.trim().toLowerCase() == 'acmeapp'),
         isTrue,
       );
     });
@@ -475,7 +475,7 @@ void main() {
         const BrokerRow(
           tableIndex: 0,
           tableTitle: 'Last hour Failed requests',
-          app: 'ProPest',
+          app: 'AcmeApp',
           program: 'P1',
           server: 'WEB1',
           time: '10:00:00',
@@ -483,11 +483,11 @@ void main() {
           status: 'FAIL',
           occurrences: 4,
         ),
-        // Dropped by ignoreWeb9 -> must not count toward ProPest.
+        // Dropped by ignoreWeb9 -> must not count toward AcmeApp.
         const BrokerRow(
           tableIndex: 0,
           tableTitle: 'Last hour Failed requests',
-          app: 'ProPest',
+          app: 'AcmeApp',
           program: 'P2',
           server: 'WEB9',
           time: '10:00:01',
@@ -495,11 +495,11 @@ void main() {
           status: 'FAIL',
           occurrences: 3,
         ),
-        // Wrong status -> must not count toward ProPest.
+        // Wrong status -> must not count toward AcmeApp.
         const BrokerRow(
           tableIndex: 0,
           tableTitle: 'Last hour Failed requests',
-          app: 'ProPest',
+          app: 'AcmeApp',
           program: 'P3',
           server: 'WEB2',
           time: '10:00:02',
@@ -529,7 +529,7 @@ void main() {
             const BrokerRow(
               tableIndex: 0,
               tableTitle: 'Last hour Failed requests',
-              app: 'ProPest',
+              app: 'AcmeApp',
               program: 'P1',
               server: 'WEB1',
               time: '10:00:00',
@@ -539,7 +539,7 @@ void main() {
             ),
           ],
         ).map((r) => r.app),
-        ['ProPest'],
+        ['AcmeApp'],
       );
     });
 
@@ -551,19 +551,19 @@ void main() {
 <table>
   <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>ELA</th><th>Status</th></tr></thead>
   <tbody>
-    <tr><td>LPS</td><td>master</td><td>myfloweb17</td><td>17:25:01</td><td>10</td><td>FAILED</td></tr>
-    <tr><td>LPS</td><td>master</td><td>myfloweb17</td><td>17:24:58</td><td>10</td><td>FAILED</td></tr>
-    <tr><td>LPS</td><td>master</td><td>myfloweb17</td><td>17:24:34</td><td>10</td><td>FAILED</td></tr>
-    <tr><td>LPS</td><td>master</td><td>myfloweb17</td><td>17:24:12</td><td>10</td><td>FAILED</td></tr>
-    <tr><td>LPS</td><td>master</td><td>myfloweb17</td><td>17:23:13</td><td>10</td><td>FAILED</td></tr>
-    <tr><td>LPS</td><td>DisplayJobImage</td><td>myfloweb17</td><td>17:22:42</td><td>10</td><td>FAILED</td></tr>
-    <tr><td>LPS</td><td>master</td><td>myfloweb17</td><td>17:22:41</td><td>10</td><td>FAILED</td></tr>
-    <tr><td>LPS</td><td>DisplayJobImage</td><td>myfloweb17</td><td>17:22:37</td><td>10</td><td>FAILED</td></tr>
-    <tr><td>LPS</td><td>DisplayJobImage</td><td>myfloweb17</td><td>17:22:31</td><td>10</td><td>FAILED</td></tr>
-    <tr><td>LPS</td><td>DisplayJobImage</td><td>myfloweb17</td><td>17:22:13</td><td>10</td><td>FAILED</td></tr>
-    <tr><td>LPS</td><td>DisplayJobImage</td><td>myfloweb17</td><td>17:22:13</td><td>10</td><td>FAILED</td></tr>
-    <tr><td>LPS</td><td>DisplayJobImage</td><td>myfloweb17</td><td>17:22:13</td><td>10</td><td>FAILED</td></tr>
-    <tr><td>LPS</td><td>DisplayJobImage</td><td>myfloweb17</td><td>17:22:13</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>LPS</td><td>master</td><td>node17</td><td>17:25:01</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>LPS</td><td>master</td><td>node17</td><td>17:24:58</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>LPS</td><td>master</td><td>node17</td><td>17:24:34</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>LPS</td><td>master</td><td>node17</td><td>17:24:12</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>LPS</td><td>master</td><td>node17</td><td>17:23:13</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>LPS</td><td>DisplayJobImage</td><td>node17</td><td>17:22:42</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>LPS</td><td>master</td><td>node17</td><td>17:22:41</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>LPS</td><td>DisplayJobImage</td><td>node17</td><td>17:22:37</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>LPS</td><td>DisplayJobImage</td><td>node17</td><td>17:22:31</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>LPS</td><td>DisplayJobImage</td><td>node17</td><td>17:22:13</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>LPS</td><td>DisplayJobImage</td><td>node17</td><td>17:22:13</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>LPS</td><td>DisplayJobImage</td><td>node17</td><td>17:22:13</td><td>10</td><td>FAILED</td></tr>
+    <tr><td>LPS</td><td>DisplayJobImage</td><td>node17</td><td>17:22:13</td><td>10</td><td>FAILED</td></tr>
   </tbody>
 </table>
 </body></html>
@@ -590,7 +590,7 @@ void main() {
       expect(RuleEvaluator(defaultRules()).evaluate(singleProgRows), isEmpty);
     });
 
-    // Gene - Nov, 25, 2026: End-to-end regression test for LONG REQUESTS (>10 SECS) screenshot (Chips ELA 2924 IN_PROGRESS matches Warning rule; WaterBrothers ELA 17 does not).
+    // Gene - Nov, 25, 2026: End-to-end regression test for LONG REQUESTS (>10 SECS) screenshot (EchoApp ELA 2924 IN_PROGRESS matches Warning rule; NorthwindApp ELA 17 does not).
     test('defaultRules triggers Warning defaultLongRequestRule on stuck IN_PROGRESS Long Request rows (>= 600s)', () {
       const longRequestsHtml = '''
 <html><body>
@@ -599,8 +599,8 @@ void main() {
 <table>
   <thead><tr><th>App</th><th>Prog</th><th>Server</th><th>Time</th><th>ELA</th><th>Status</th></tr></thead>
   <tbody>
-    <tr><td>WaterBrothers</td><td>master</td><td>myfloweb19</td><td>16:40:38</td><td>17</td><td>IN_PROGRESS</td></tr>
-    <tr><td>Chips</td><td>DisplayJobImage</td><td>myfloweb18</td><td>15:52:06</td><td>2924</td><td>IN_PROGRESS</td></tr>
+    <tr><td>NorthwindApp</td><td>master</td><td>node19</td><td>16:40:38</td><td>17</td><td>IN_PROGRESS</td></tr>
+    <tr><td>EchoApp</td><td>DisplayJobImage</td><td>node18</td><td>15:52:06</td><td>2924</td><td>IN_PROGRESS</td></tr>
   </tbody>
 </table>
 </body></html>
@@ -613,7 +613,7 @@ void main() {
       expect(matches.length, 1);
       expect(matches.single.rule.id, 'default-long-request');
       expect(matches.single.rule.severity, Severity.warning);
-      expect(matches.single.row.app, 'Chips');
+      expect(matches.single.row.app, 'EchoApp');
       expect(matches.single.row.program, 'DisplayJobImage');
       expect(matches.single.row.elapse, 2924);
 
@@ -621,9 +621,9 @@ void main() {
       const baseRow = BrokerRow(
         tableIndex: 3,
         tableTitle: 'Long Requests (>10 secs)',
-        app: 'Chips',
+        app: 'EchoApp',
         program: 'DisplayJobImage',
-        server: 'myfloweb18',
+        server: 'node18',
         time: '15:52:06',
         elapse: 599,
         status: 'IN_PROGRESS',

@@ -173,8 +173,17 @@ class MonitorController extends ChangeNotifier {
   Timer? _activeHedgeTimer;
   bool _disposed = false;
 
-  /// Currently working broker URL, falling back to the primary configured URL.
-  String get effectiveMonitorUrl => activeMonitorUrl ?? settings.monitorUrl;
+  /// Currently working broker URL, falling back to the primary or secondary configured URL.
+  // Gene - Dec, 8, 2026: fall back to secondaryMonitorUrl if primary is blank
+  // String get effectiveMonitorUrl => activeMonitorUrl ?? settings.monitorUrl;
+  String get effectiveMonitorUrl {
+    if (activeMonitorUrl != null && activeMonitorUrl!.isNotEmpty) {
+      return activeMonitorUrl!;
+    }
+    final primary = settings.monitorUrl.trim();
+    if (primary.isNotEmpty) return primary;
+    return settings.secondaryMonitorUrl.trim();
+  }
 
   /// Compact host:port label for [activeMonitorUrl], or null before first success.
   String? get activeMonitorHost =>
@@ -327,7 +336,14 @@ class MonitorController extends ChangeNotifier {
     if (urlChanged) {
       activeMonitorUrl = null;
       lastError = null;
-      _log('Broker URL(s) updated: ${settings.configuredMonitorUrls.join(' | ')}');
+      // Gene - Dec, 8, 2026: handle cleared broker URLs in status log
+      // _log('Broker URL(s) updated: ${settings.configuredMonitorUrls.join(' | ')}');
+      final configured = settings.configuredMonitorUrls;
+      _log(
+        configured.isEmpty
+            ? 'Broker URL(s) cleared'
+            : 'Broker URL(s) updated: ${configured.join(' | ')}',
+      );
     }
     /*
     notifyListeners();
@@ -667,6 +683,15 @@ class MonitorController extends ChangeNotifier {
       */
       // Gene - Nov, 20, 2026: Poll configured broker URLs with sticky-first + staggered hedge failover and track the working URL.
       final candidates = _orderedMonitorUrls();
+      // Gene - Dec, 8, 2026: skip polling cleanly when no broker monitor URL is configured yet
+      if (candidates.isEmpty) {
+        activeMonitorUrl = null;
+        allRows = const [];
+        failingRows = const [];
+        lastError = null;
+        warning = 'No broker monitor URL configured. Open Settings to add one.';
+        return;
+      }
       final fetched =
           await _fetchFirstWorkingUrl(candidates, settings.requestTimeout);
       if (_disposed) return;

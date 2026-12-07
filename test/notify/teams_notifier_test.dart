@@ -15,7 +15,7 @@ import 'package:http/testing.dart';
 const sample = BrokerRow(
   tableIndex: 0,
   tableTitle: 'Last hour Failed requests',
-  app: 'ProPest',
+  app: 'AcmeApp',
   program: 'SaveJobPortal',
   server: 'WEB2',
   time: '13:08:54',
@@ -48,7 +48,7 @@ void main() {
     expect((body[1] as Map)['text'], '2026-09-15 13:09:05');
     final facts = ((body[2] as Map)['facts'] as List).cast<Map>();
     expect(facts.map((f) => f['value']),
-        ['SaveJobPortal', 'WEB2', 'ProPest', '0', 'FAIL', 'Last hour Failed requests']);
+        ['SaveJobPortal', 'WEB2', 'AcmeApp', '0', 'FAIL', 'Last hour Failed requests']);
     expect(jsonEncode(card), isNotEmpty, reason: 'must be JSON-serialisable');
   });
 
@@ -135,7 +135,7 @@ void main() {
       now: now,
     );
     final failBody = bodyOf(failCard);
-    expect((failBody.last as Map)['text'], 'Can anyone check ProPest if down?');
+    expect((failBody.last as Map)['text'], 'Can anyone check AcmeApp if down?');
     expect((failBody.last as Map)['separator'], isTrue);
 
     final stillCard = buildTeamsCard(
@@ -145,7 +145,7 @@ void main() {
     );
     expect(
       (bodyOf(stillCard).last as Map)['text'],
-      'Can anyone check ProPest if down?',
+      'Can anyone check AcmeApp if down?',
     );
 
     final recoveredCard = buildTeamsCard(
@@ -166,7 +166,7 @@ void main() {
     const secondSameApp = BrokerRow(
       tableIndex: 0,
       tableTitle: 'Last hour Failed requests',
-      app: 'ProPest',
+      app: 'AcmeApp',
       program: 'OtherProg',
       server: 'WEB3',
       time: '13:09:00',
@@ -199,7 +199,7 @@ void main() {
         'Check {appName} ({app}) - {program} on {server} [{status}]',
         sample,
       ),
-      'Check ProPest (ProPest) - SaveJobPortal on WEB2 [FAIL]',
+      'Check AcmeApp (AcmeApp) - SaveJobPortal on WEB2 [FAIL]',
     );
     expect(
       formatTeamsAlertDescription('Can anyone check {appname} if down?', emptyApp),
@@ -222,12 +222,12 @@ void main() {
         .map((b) => b['text'])
         .toList();
     /*
-    expect(textBlocks, contains('Please verify ProPest on WEB2'));
-    expect(textBlocks, contains('Please verify ProPest on WEB3'));
+    expect(textBlocks, contains('Please verify AcmeApp on WEB2'));
+    expect(textBlocks, contains('Please verify AcmeApp on WEB3'));
     expect(textBlocks, contains('Please verify ClientTwo on WEB4'));
     */
-    // Gene - Nov, 24, 2026: Verify grouped ProPest rows render 1 combined copy-paste description per App.
-    expect(textBlocks, contains('Please verify ProPest on WEB2, WEB3'));
+    // Gene - Nov, 24, 2026: Verify grouped AcmeApp rows render 1 combined copy-paste description per App.
+    expect(textBlocks, contains('Please verify AcmeApp on WEB2, WEB3'));
     expect(textBlocks, contains('Please verify ClientTwo on WEB4'));
 
     final sameTemplateCard = buildTeamsCard(
@@ -241,7 +241,7 @@ void main() {
     );
     final sameAppBlocks = bodyOf(sameTemplateCard)
         .cast<Map>()
-        .where((b) => b['text'] == 'Can anyone check ProPest if down?')
+        .where((b) => b['text'] == 'Can anyone check AcmeApp if down?')
         .toList();
     expect(sameAppBlocks.length, 1);
     expect(
@@ -291,9 +291,9 @@ void main() {
         BrokerRow(
           tableIndex: 0,
           tableTitle: 'Last hour Failed requests',
-          app: 'WaterBrothers',
+          app: 'NorthwindApp',
           program: 'Prog$i',
-          server: 'myfloweb19',
+          server: 'node19',
           time: '13:48:0$i',
           elapse: i <= 5 ? 10 : 11,
           status: 'FAILED',
@@ -312,8 +312,8 @@ void main() {
     final facts = (factSets.single['facts'] as List).cast<Map>();
     expect(facts, [
       {'title': 'Programs', 'value': 'Prog1, Prog2, Prog3, Prog4, Prog5 (+4 more)'},
-      {'title': 'Server', 'value': 'myfloweb19'},
-      {'title': 'App', 'value': 'WaterBrothers'},
+      {'title': 'Server', 'value': 'node19'},
+      {'title': 'App', 'value': 'NorthwindApp'},
       {'title': 'Elapse', 'value': '10-11'},
       {'title': 'Status', 'value': 'FAILED'},
       {'title': 'Table', 'value': 'Last hour Failed requests'},
@@ -326,7 +326,7 @@ void main() {
             (b['text'] as String).contains('Can anyone check'))
         .toList();
     expect(copyLines.length, 1);
-    expect(copyLines.single['text'], 'Can anyone check WaterBrothers if down?');
+    expect(copyLines.single['text'], 'Can anyone check NorthwindApp if down?');
   });
 
   // Gene - Nov, 24, 2026: Verify multiple failing Apps and grouped multi-rule events produce 1 FactSet per App with Rule fact and combined title.
@@ -348,9 +348,9 @@ void main() {
           const BrokerRow(
             tableIndex: 0,
             tableTitle: 'Last hour Failed requests',
-            app: 'WaterBrothers',
+            app: 'NorthwindApp',
             program: 'GetFormSummary',
-            server: 'myfloweb19',
+            server: 'node19',
             time: '13:48:35',
             elapse: 10,
             status: 'FAILED',
@@ -359,9 +359,9 @@ void main() {
           const BrokerRow(
             tableIndex: 0,
             tableTitle: 'Last hour Failed requests',
-            app: 'WaterBrothers',
+            app: 'NorthwindApp',
             program: 'DisplayJobImage',
-            server: 'myfloweb19',
+            server: 'node19',
             time: '13:48:21',
             elapse: 11,
             status: 'FAILED',
@@ -389,14 +389,14 @@ void main() {
     final factSets = body.where((b) => b['type'] == 'FactSet').toList();
     expect(factSets.length, 2);
 
-    final waterFacts = (factSets[0]['facts'] as List).cast<Map>();
-    expect(waterFacts.first, {'title': 'Rule', 'value': 'Critical (Multiple Program)'});
-    expect(waterFacts.any((f) => f['title'] == 'App' && f['value'] == 'WaterBrothers'), isTrue);
-    expect(waterFacts.any((f) => f['title'] == 'Occurrences' && f['value'] == '12'), isTrue);
+    final northwindFacts = (factSets[0]['facts'] as List).cast<Map>();
+    expect(northwindFacts.first, {'title': 'Rule', 'value': 'Critical (Multiple Program)'});
+    expect(northwindFacts.any((f) => f['title'] == 'App' && f['value'] == 'NorthwindApp'), isTrue);
+    expect(northwindFacts.any((f) => f['title'] == 'Occurrences' && f['value'] == '12'), isTrue);
 
-    final proPestFacts = (factSets[1]['facts'] as List).cast<Map>();
-    expect(proPestFacts.first, {'title': 'Rule', 'value': 'Warning (Single Program)'});
-    expect(proPestFacts.any((f) => f['title'] == 'App' && f['value'] == 'ProPest'), isTrue);
+    final acmeAppFacts = (factSets[1]['facts'] as List).cast<Map>();
+    expect(acmeAppFacts.first, {'title': 'Rule', 'value': 'Warning (Single Program)'});
+    expect(acmeAppFacts.any((f) => f['title'] == 'App' && f['value'] == 'AcmeApp'), isTrue);
 
     final copyTexts = body
         .where((b) =>
@@ -405,8 +405,8 @@ void main() {
         .map((b) => b['text'])
         .toList();
     expect(copyTexts, [
-      'Can anyone check WaterBrothers if down?',
-      'Can anyone check ProPest if down?',
+      'Can anyone check NorthwindApp if down?',
+      'Can anyone check AcmeApp if down?',
     ]);
   });
 
@@ -429,9 +429,9 @@ void main() {
           const BrokerRow(
             tableIndex: 0,
             tableTitle: 'Last hour Failed requests',
-            app: 'WaterBrothers',
+            app: 'NorthwindApp',
             program: 'GetFormSummary',
-            server: 'myfloweb19',
+            server: 'node19',
             time: '13:48:35',
             elapse: 10,
             status: 'FAILED',
@@ -440,9 +440,9 @@ void main() {
           const BrokerRow(
             tableIndex: 0,
             tableTitle: 'Last hour Failed requests',
-            app: 'WaterBrothers',
+            app: 'NorthwindApp',
             program: 'DisplayJobImage',
-            server: 'myfloweb19',
+            server: 'node19',
             time: '13:48:21',
             elapse: 11,
             status: 'FAILED',
@@ -462,8 +462,8 @@ void main() {
     expect(title, 'Failed broker - restart needed (+1 rule)');
     expect(
       body,
-      'WaterBrothers: 2 programs on myfloweb19 (10 failures, elapse 10-11)\n'
-      'ProPest: SaveJobPortal on WEB2 (3x, elapse 0)',
+      'NorthwindApp: 2 programs on node19 (10 failures, elapse 10-11)\n'
+      'AcmeApp: SaveJobPortal on WEB2 (3x, elapse 0)',
     );
 
     final recoveredTitle = DesktopNotifier.titleFor(
@@ -490,7 +490,7 @@ void main() {
       [sample],
       rule: rule,
       clientUrlStatusByAppKey: const {
-        'app:propest': 'DOWN — HTTP 503 (https://propest.example.com/)',
+        'app:acmeapp': 'DOWN — HTTP 503 (https://acmeapp.example.com/)',
       },
     );
     final e2 = AlertEvent(
@@ -499,7 +499,7 @@ void main() {
         const BrokerRow(
           tableIndex: 0,
           tableTitle: 'Last hour Failed requests',
-          app: 'WaterBrothers',
+          app: 'NorthwindApp',
           program: 'GetFormSummary',
           server: 'WEB19',
           time: '13:48:35',
@@ -509,14 +509,14 @@ void main() {
       ],
       rule: const Rule(id: 'other', name: 'Other', severity: Severity.warning),
       clientUrlStatusByAppKey: const {
-        'app:waterbrothers': 'DOWN — Timed out (https://waterbrothers.example.com/)',
+        'app:northwindapp': 'DOWN — Timed out (https://northwindapp.example.com/)',
       },
     );
 
     final grouped = AlertEvent.groupByKind([e1, e2]).single;
     expect(grouped.clientUrlStatusByAppKey, {
-      'app:propest': 'DOWN — HTTP 503 (https://propest.example.com/)',
-      'app:waterbrothers': 'DOWN — Timed out (https://waterbrothers.example.com/)',
+      'app:acmeapp': 'DOWN — HTTP 503 (https://acmeapp.example.com/)',
+      'app:northwindapp': 'DOWN — Timed out (https://northwindapp.example.com/)',
     });
 
     final card = buildTeamsCard(
@@ -527,12 +527,12 @@ void main() {
     final body = bodyOf(card).cast<Map>().toList();
     final factSets = body.where((b) => b['type'] == 'FactSet').toList();
     expect(factSets.length, 2);
-    final propestFacts = (factSets[0]['facts'] as List).cast<Map>();
+    final acmeappFacts = (factSets[0]['facts'] as List).cast<Map>();
     expect(
-      propestFacts.any(
+      acmeappFacts.any(
         (f) =>
             f['title'] == 'Client URL' &&
-            f['value'] == 'DOWN — HTTP 503 (https://propest.example.com/)',
+            f['value'] == 'DOWN — HTTP 503 (https://acmeapp.example.com/)',
       ),
       isTrue,
     );
@@ -540,11 +540,11 @@ void main() {
     final (_, desktopBody) = DesktopNotifier.describe(grouped);
     expect(
       desktopBody,
-      contains('[DOWN — HTTP 503 (https://propest.example.com/)]'),
+      contains('[DOWN — HTTP 503 (https://acmeapp.example.com/)]'),
     );
     expect(
       desktopBody,
-      contains('[DOWN — Timed out (https://waterbrothers.example.com/)]'),
+      contains('[DOWN — Timed out (https://northwindapp.example.com/)]'),
     );
   });
 
@@ -568,7 +568,7 @@ void main() {
     expect(newActions[1]['title'], 'Copy message');
     final copyCardBody = ((newActions[1]['card'] as Map)['body'] as List).cast<Map>();
     expect(copyCardBody.single['type'], 'Input.Text');
-    expect(copyCardBody.single['value'], 'Can anyone check ProPest if down?');
+    expect(copyCardBody.single['value'], 'Can anyone check AcmeApp if down?');
     expect(copyCardBody.single['isMultiline'], isTrue);
 
     final stillCard = buildTeamsCard(
@@ -587,7 +587,7 @@ void main() {
           const BrokerRow(
             tableIndex: 0,
             tableTitle: 'Last hour Failed requests',
-            app: 'WaterBrothers',
+            app: 'NorthwindApp',
             program: 'GetFormSummary',
             server: 'WEB19',
             time: '13:48:35',
@@ -604,7 +604,7 @@ void main() {
         ((actionsOf(multiCard)[1]['card'] as Map)['body'] as List).cast<Map>();
     expect(
       multiCopyBody.single['value'],
-      'Can anyone check ProPest if down?\nCan anyone check WaterBrothers if down?',
+      'Can anyone check AcmeApp if down?\nCan anyone check NorthwindApp if down?',
     );
 
     // Omitted on recovery, unreachable, and blank descriptionTemplate.
@@ -644,7 +644,7 @@ void main() {
         const BrokerRow(
           tableIndex: 1,
           tableTitle: 'Long Requests (>10 secs)',
-          app: 'ProPest',
+          app: 'AcmeApp',
           program: 'SaveJobPortal',
           server: 'WEB2',
           time: '13:08:54',
@@ -652,7 +652,7 @@ void main() {
           status: 'IN_PROGRESS',
         ),
       ),
-      'ProPest stuck in Long Requests (>10 secs) for 650s (IN_PROGRESS)',
+      'AcmeApp stuck in Long Requests (>10 secs) for 650s (IN_PROGRESS)',
     );
 
     // Per-rule custom template overrides global template (and works even if global is blank).
@@ -670,12 +670,12 @@ void main() {
         .where((b) => b['type'] == 'TextBlock')
         .map((b) => b['text'])
         .toList();
-    expect(customTexts, contains('Long job on ProPest (WEB2, 0s)'));
+    expect(customTexts, contains('Long job on AcmeApp (WEB2, 0s)'));
     expect(actionsOf(customCard).length, 2);
     expect(
       (((actionsOf(customCard)[1]['card'] as Map)['body'] as List).single
           as Map)['value'],
-      'Long job on ProPest (WEB2, 0s)',
+      'Long job on AcmeApp (WEB2, 0s)',
     );
 
     // Per-rule toggle OFF omits description TextBlock and Copy message action even with custom & global set.
@@ -722,7 +722,7 @@ void main() {
     const rowApp2 = BrokerRow(
       tableIndex: 0,
       tableTitle: 'Last hour Failed requests',
-      app: 'WaterBrothers',
+      app: 'NorthwindApp',
       program: 'SaveJobPortal',
       server: 'WEB3',
       time: '13:08:54',
@@ -757,17 +757,17 @@ void main() {
         .where((b) => b['type'] == 'TextBlock')
         .map((b) => b['text'])
         .toList();
-    expect(groupedTexts, contains('Custom alert for ProPest'));
+    expect(groupedTexts, contains('Custom alert for AcmeApp'));
     expect(groupedTexts, contains('Global check ClientThree'));
     expect(
-      groupedTexts.any((t) => (t as String).contains('WaterBrothers')),
+      groupedTexts.any((t) => (t as String).contains('NorthwindApp')),
       isFalse,
     );
     final groupedCopyBody =
         ((actionsOf(groupedCard)[1]['card'] as Map)['body'] as List).cast<Map>();
     expect(
       groupedCopyBody.single['value'],
-      'Custom alert for ProPest\nGlobal check ClientThree',
+      'Custom alert for AcmeApp\nGlobal check ClientThree',
     );
 
     // Grouped event where all rules have description OFF omits description and Copy message button.

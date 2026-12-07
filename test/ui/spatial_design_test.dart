@@ -8,6 +8,7 @@ import 'package:broker_monitor/src/client_monitor/client_url_checker.dart';
 import 'package:broker_monitor/src/client_monitor/client_url_store.dart';
 import 'package:broker_monitor/src/client_monitor/internet_connectivity_checker.dart';
 import 'package:broker_monitor/src/models/client_endpoint.dart';
+import 'package:broker_monitor/src/models/settings.dart';
 import 'package:broker_monitor/src/monitor_controller.dart';
 import 'package:broker_monitor/src/notify/desktop_notifier.dart';
 import 'package:broker_monitor/src/notify/teams_notifier.dart';
@@ -74,8 +75,8 @@ void main() {
         connectivityChecker: connectivity,
         retryDelay: Duration.zero,
       )..endpoints = [
-          ClientEndpoint(url: 'https://orders.myflo.com.au/api/health'),
-          ClientEndpoint(url: 'https://billing.myflo.com.au/api/status'),
+          ClientEndpoint(url: 'https://orders.example.com/api/health'),
+          ClientEndpoint(url: 'https://billing.example.com/api/status'),
         ];
 
       final controller = MonitorController(
@@ -86,7 +87,7 @@ void main() {
         connectivityChecker: connectivity,
         clientMonitor: clientCtrl,
         fetcher: (_, _) async => sampleHtml,
-      );
+      )..settings = const Settings(monitorUrl: 'https://broker.example.com/');
       addTearDown(controller.dispose);
 
       await controller.pollNow(manual: true);

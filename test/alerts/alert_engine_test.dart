@@ -201,8 +201,8 @@ void main() {
       var r = engine.onPoll(
         const AlertState(),
         [
-          match('GetFormSummary', app: 'WaterBrothers', server: 'myfloweb19', tableIndex: 0),
-          match('DisplayJobImage', app: 'WaterBrothers', server: 'myfloweb19', tableIndex: 0),
+          match('GetFormSummary', app: 'NorthwindApp', server: 'node19', tableIndex: 0),
+          match('DisplayJobImage', app: 'NorthwindApp', server: 'node19', tableIndex: 0),
         ],
         t0,
       );
@@ -210,13 +210,13 @@ void main() {
       expect(r.events.single.kind, AlertKind.newFailure);
       expect(r.events.single.rows.map((x) => x.program), ['GetFormSummary', 'DisplayJobImage']);
 
-      // Additional programs/servers/tables for WaterBrothers on subsequent polls do not re-alert.
+      // Additional programs/servers/tables for NorthwindApp on subsequent polls do not re-alert.
       r = engine.onPoll(
         r.state,
         [
-          match('GetFormSummary', app: 'WaterBrothers', server: 'myfloweb19', tableIndex: 0),
-          match('GetNotes', app: 'WaterBrothers', server: 'myfloweb20', tableIndex: 1),
-          match('WebTimeOnSite', app: 'WaterBrothers', server: 'myfloweb21', tableIndex: 1),
+          match('GetFormSummary', app: 'NorthwindApp', server: 'node19', tableIndex: 0),
+          match('GetNotes', app: 'NorthwindApp', server: 'node20', tableIndex: 1),
+          match('WebTimeOnSite', app: 'NorthwindApp', server: 'node21', tableIndex: 1),
         ],
         t0.add(const Duration(minutes: 1)),
       );
@@ -225,7 +225,7 @@ void main() {
       // Partial recovery (only 1 program left) emits no recovery alert.
       r = engine.onPoll(
         r.state,
-        [match('WebTimeOnSite', app: 'WaterBrothers', server: 'myfloweb21', tableIndex: 1)],
+        [match('WebTimeOnSite', app: 'NorthwindApp', server: 'node21', tableIndex: 1)],
         t0.add(const Duration(minutes: 2)),
       );
       expect(r.events, isEmpty);
@@ -245,9 +245,9 @@ void main() {
       final r = engine.onPoll(
         const AlertState(),
         [
-          match('SaveJobPortal', app: 'ProPest', rule: failedRule),
-          match('SaveJobPortal', app: 'ProPest', rule: repeatedCritRule),
-          match('GetJobs', app: 'ProPest', rule: timeoutRule),
+          match('SaveJobPortal', app: 'AcmeApp', rule: failedRule),
+          match('SaveJobPortal', app: 'AcmeApp', rule: repeatedCritRule),
+          match('GetJobs', app: 'AcmeApp', rule: timeoutRule),
         ],
         t0,
       );
