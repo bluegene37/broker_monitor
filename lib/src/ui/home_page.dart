@@ -16,6 +16,8 @@ import '../rules/rule_evaluator.dart';
 import '../update/update_controller.dart';
 import 'client_monitor_view.dart';
 import 'rules_page.dart';
+// Gene - Dec, 8, 2026: import SentTeamsDescriptionsCard for click-to-copy Teams descriptions
+import 'sent_teams_descriptions_card.dart';
 import 'settings_dialog.dart';
 // Gene - Nov, 12, 2026: Imported skeuomorphic hardware console primitives and spatial glass widgets.
 import 'skeuomorphic_widgets.dart';
@@ -552,6 +554,9 @@ class _HomePageState extends State<HomePage> {
                 },
               ),
             ],
+            const SizedBox(height: 16),
+            // Gene - Dec, 8, 2026: add click-to-copy area for alert descriptions sent to Teams
+            SentTeamsDescriptionsCard(history: c.sentTeamsHistory),
             const SizedBox(height: 16),
             if (previewRows != null) ...[
               _Section(

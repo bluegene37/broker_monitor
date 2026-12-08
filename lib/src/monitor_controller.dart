@@ -17,6 +17,8 @@ import 'models/broker_row.dart';
 import 'models/client_endpoint.dart';
 import 'models/settings.dart';
 import 'notify/desktop_notifier.dart';
+// Gene - Dec, 8, 2026: import SentTeamsAlertHistory for shared sent Teams description log
+import 'notify/sent_teams_alert.dart';
 import 'notify/teams_notifier.dart';
 import 'parser/broker_page_parser.dart';
 import 'rules/rule.dart';
@@ -115,6 +117,7 @@ class MonitorController extends ChangeNotifier {
         connectivityChecker = connectivityChecker ?? InternetConnectivityChecker(),
         _ownedHttpClient = fetcher == null ? http.Client() : null {
   */
+  /*
   // Gene - Nov, 24, 2026: Added optional clientUrlWatchIntervalOverride for fast deterministic multi-check base URL watch tests.
   MonitorController({
     required this.store,
@@ -148,12 +151,56 @@ class MonitorController extends ChangeNotifier {
           },
         );
   }
+  */
+  // Gene - Dec, 8, 2026: share a single SentTeamsAlertHistory across Broker and Client URL controllers
+  MonitorController({
+    required this.store,
+    required this.rulesStore,
+    required this.desktop,
+    required this.teams,
+    this.alarm,
+    AlertStateStore? alertStateStore,
+    PageFetcher? fetcher,
+    this.onAlert,
+    ClientMonitorController? clientMonitor,
+    InternetConnectivityChecker? connectivityChecker,
+    this.fallbackHedgeDelay = const Duration(seconds: 3),
+    this.clientUrlWatchIntervalOverride,
+    SentTeamsAlertHistory? sentTeamsHistory,
+  })  : alertStateStore = alertStateStore ?? AlertStateStore(),
+        connectivityChecker = connectivityChecker ?? InternetConnectivityChecker(),
+        _ownedHttpClient = fetcher == null ? http.Client() : null,
+        sentTeamsHistory = sentTeamsHistory ??
+            clientMonitor?.sentTeamsHistory ??
+            SentTeamsAlertHistory(),
+        _ownsSentTeamsHistory =
+            sentTeamsHistory == null && clientMonitor == null {
+    _fetch = fetcher ?? _clientFetcher;
+    this.clientMonitor = clientMonitor ??
+        ClientMonitorController(
+          store: ClientUrlStore(),
+          checker: ClientUrlChecker(),
+          settingsStore: store,
+          desktop: desktop,
+          teams: teams,
+          alarm: alarm,
+          connectivityChecker: this.connectivityChecker,
+          sentTeamsHistory: this.sentTeamsHistory,
+          onAlertStateChanged: () {
+            onAlert?.call(failingRows, alarmActive);
+            notifyListeners();
+          },
+        );
+  }
 
   final SettingsStore store;
   final RulesStore rulesStore;
   final AlertStateStore alertStateStore;
   final DesktopNotifier desktop;
   final TeamsNotifier teams;
+  final SentTeamsAlertHistory sentTeamsHistory;
+  final bool _ownsSentTeamsHistory;
+  int _sentAlertSeq = 0;
 
   /// Null in tests; the app passes a real player.
   final AlarmService? alarm;
@@ -260,6 +307,8 @@ class MonitorController extends ChangeNotifier {
     if (note != null) _log(note);
     _evaluator = RuleEvaluator(rules);
     await _restoreAlertState();
+    // Gene - Dec, 8, 2026: load persisted sent Teams alert descriptions on startup
+    await sentTeamsHistory.load();
     await clientMonitor.init();
     notifyListeners();
     if (settings.brokerCheckEnabled) {
@@ -1795,6 +1844,7 @@ class MonitorController extends ChangeNotifier {
             continue;
           }
         }
+        /*
         for (final webhook in activeWebhooks) {
           try {
             await teams.send(
@@ -1810,6 +1860,45 @@ class MonitorController extends ChangeNotifier {
             final target = webhook.name.isNotEmpty ? webhook.name : webhook.url;
             _log('Teams post failed ($target): $e');
           }
+        }
+        */
+        // Gene - Dec, 8, 2026: record broker alert descriptions sent to Teams for easy copy-paste
+        final descriptions = extractTeamsAlertDescriptions(
+          grouped,
+          descriptionTemplate: settings.teamsAlertDescription,
+        );
+        final card = activeWebhooks.isEmpty
+            ? null
+            : buildTeamsCard(
+                grouped,
+                monitorUrl: effectiveMonitorUrl,
+                now: now,
+                descriptionTemplate: settings.teamsAlertDescription,
+              );
+        final deliveredTargets = <String>[];
+        for (final webhook in activeWebhooks) {
+          try {
+            await teams.send(webhook.url.trim(), card!);
+            deliveredTargets.add(webhook.displayName);
+          } catch (e) {
+            final target = webhook.name.isNotEmpty ? webhook.name : webhook.url;
+            _log('Teams post failed ($target): $e');
+          }
+        }
+        if (!_disposed &&
+            !sentTeamsHistory.isDisposed &&
+            deliveredTargets.isNotEmpty &&
+            descriptions.isNotEmpty) {
+          sentTeamsHistory.record(
+            SentTeamsAlert(
+              id: '${now.microsecondsSinceEpoch}_broker_${_sentAlertSeq++}',
+              source: SentTeamsSource.broker,
+              title: DesktopNotifier.titleFor(grouped),
+              message: descriptions.join('\n'),
+              sentAt: now,
+              targets: List.unmodifiable(deliveredTargets),
+            ),
+          );
         }
       }
     }
@@ -2046,6 +2135,7 @@ class MonitorController extends ChangeNotifier {
     super.dispose();
   }
   */
+  /*
   // Gene - Nov, 20, 2026: Mark controller disposed and cancel any pending broker URL hedge timer on teardown.
   @override
   void dispose() {
@@ -2059,6 +2149,24 @@ class MonitorController extends ChangeNotifier {
     _ownedHttpClient?.close();
     connectivityChecker.dispose();
     clientMonitor.dispose();
+    super.dispose();
+  }
+  */
+  // Gene - Dec, 8, 2026: dispose owned SentTeamsAlertHistory after child controllers
+  @override
+  void dispose() {
+    _disposed = true;
+    _cancelAllUrlWatches(clearSignatures: true);
+    _activeHedgeTimer?.cancel();
+    _activeHedgeTimer = null;
+    _alarmTimer?.cancel();
+    stop();
+    _ownedHttpClient?.close();
+    connectivityChecker.dispose();
+    clientMonitor.dispose();
+    if (_ownsSentTeamsHistory) {
+      sentTeamsHistory.dispose();
+    }
     super.dispose();
   }
 }

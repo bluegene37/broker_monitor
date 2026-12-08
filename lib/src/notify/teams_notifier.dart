@@ -77,6 +77,34 @@ Map<String, Object?> buildTeamsCopyMessageAction(String text) => {
       },
     };
 
+// Gene - Dec, 8, 2026: share Teams alert description formatting between card building and sent history
+List<String> extractTeamsAlertDescriptions(
+  AlertEvent event, {
+  String descriptionTemplate = Settings.defaultTeamsAlertDescription,
+}) {
+  final isFailure =
+      event.kind == AlertKind.newFailure || event.kind == AlertKind.stillFailing;
+  if (!isFailure) return const [];
+  final groups = AlertEngine.groupRowsByApp(event.rows);
+  if (groups.isEmpty) return const [];
+  final copyMessages = <String>{};
+  for (final group in groups) {
+    final effectiveRule = _ruleForApp(event, group.key);
+    final effectiveTemplate = effectiveRule != null
+        ? effectiveRule.resolveTeamsAlertDescription(descriptionTemplate)
+        : descriptionTemplate.trim();
+    if (effectiveTemplate.isEmpty) continue;
+    final formatted = formatTeamsAlertDescription(
+      effectiveTemplate,
+      group.summaryRow,
+    );
+    if (formatted.isNotEmpty) {
+      copyMessages.add(formatted);
+    }
+  }
+  return List.unmodifiable(copyMessages);
+}
+
 /// Builds the JSON body a Teams Workflows webhook expects: a message with a
 /// single Adaptive Card attachment. Title is the rule name; colour follows
 /// the rule's severity.
@@ -251,6 +279,7 @@ Map<String, Object?> buildTeamsCard(
         formatTeamsAlertDescription(descriptionTemplate, group.summaryRow),
   }..removeWhere((m) => m.isEmpty);
   */
+  /*
   // Gene - Nov, 30, 2026: Resolve Teams alert description per App's matching Rule (honoring per-rule on/off toggle and custom template with global fallback).
   final isFailure =
       event.kind == AlertKind.newFailure || event.kind == AlertKind.stillFailing;
@@ -271,6 +300,12 @@ Map<String, Object?> buildTeamsCard(
       }
     }
   }
+  */
+  // Gene - Dec, 8, 2026: use extractTeamsAlertDescriptions so card text matches sent history
+  final copyMessages = extractTeamsAlertDescriptions(
+    event,
+    descriptionTemplate: descriptionTemplate,
+  );
 
   if (copyMessages.isNotEmpty) {
     var first = true;

@@ -10,6 +10,8 @@ import '../client_monitor/client_teams_card.dart';
 import '../models/client_endpoint.dart';
 import '../models/settings.dart';
 import 'edit_urls_dialog.dart';
+// Gene - Dec, 8, 2026: import SentTeamsDescriptionsCard for click-to-copy Teams descriptions
+import 'sent_teams_descriptions_card.dart';
 import 'skeuomorphic_widgets.dart';
 import 'ui_components.dart';
 
@@ -89,6 +91,9 @@ class ClientMonitorView extends StatelessWidget {
               ),
               const SizedBox(height: 16),
             ],
+            // Gene - Dec, 8, 2026: add click-to-copy area for alert descriptions sent to Teams
+            SentTeamsDescriptionsCard(history: c.sentTeamsHistory),
+            const SizedBox(height: 16),
             _AllClientsSection(
               controller: c,
               onOpenUrl: onOpenUrl ?? _defaultLaunchUrl,

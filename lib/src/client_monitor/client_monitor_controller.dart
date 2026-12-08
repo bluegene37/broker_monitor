@@ -6,6 +6,8 @@ import '../alarm/alarm_service.dart';
 import '../models/client_endpoint.dart';
 import '../models/settings.dart';
 import '../notify/desktop_notifier.dart';
+// Gene - Dec, 8, 2026: import SentTeamsAlertHistory to keep sent Teams descriptions copyable
+import '../notify/sent_teams_alert.dart';
 import '../notify/teams_notifier.dart';
 import '../settings/settings_store.dart';
 import 'client_teams_card.dart';
@@ -16,6 +18,7 @@ import 'internet_connectivity_checker.dart';
 /// Controller managing the client URL synthetic monitoring loop,
 /// health results, and alerts.
 class ClientMonitorController extends ChangeNotifier {
+  /*
   ClientMonitorController({
     required this.store,
     required this.checker,
@@ -27,6 +30,22 @@ class ClientMonitorController extends ChangeNotifier {
     InternetConnectivityChecker? connectivityChecker,
     this.retryDelay = const Duration(seconds: 2),
   }) : connectivityChecker = connectivityChecker ?? InternetConnectivityChecker();
+  */
+  // Gene - Dec, 8, 2026: accept shared SentTeamsAlertHistory to track sent client alert descriptions
+  ClientMonitorController({
+    required this.store,
+    required this.checker,
+    required this.settingsStore,
+    required this.desktop,
+    required this.teams,
+    this.alarm,
+    this.onAlertStateChanged,
+    InternetConnectivityChecker? connectivityChecker,
+    this.retryDelay = const Duration(seconds: 2),
+    SentTeamsAlertHistory? sentTeamsHistory,
+  })  : connectivityChecker = connectivityChecker ?? InternetConnectivityChecker(),
+        sentTeamsHistory = sentTeamsHistory ?? SentTeamsAlertHistory(),
+        _ownsSentTeamsHistory = sentTeamsHistory == null;
 
   final ClientUrlStore store;
   final ClientUrlChecker checker;
@@ -37,6 +56,9 @@ class ClientMonitorController extends ChangeNotifier {
   final VoidCallback? onAlertStateChanged;
   final InternetConnectivityChecker connectivityChecker;
   final Duration retryDelay;
+  final SentTeamsAlertHistory sentTeamsHistory;
+  final bool _ownsSentTeamsHistory;
+  int _sentAlertSeq = 0;
 
   List<ClientEndpoint> endpoints = const [];
   Map<String, ClientCheckResult> latestResults = {};
@@ -108,6 +130,8 @@ class ClientMonitorController extends ChangeNotifier {
   Future<void> init() async {
     // Gene - Dec, 8, 2026: load saved endpoints without seeding hardcoded internal client URLs
     endpoints = await store.load();
+    // Gene - Dec, 8, 2026: load persisted sent Teams alert descriptions on startup
+    await sentTeamsHistory.load();
 
     final settings = await settingsStore.load();
     start(settings.pollInterval);
@@ -155,10 +179,22 @@ class ClientMonitorController extends ChangeNotifier {
     _alarmTimer = null;
   }
 
+  /*
   @override
   void dispose() {
     _disposed = true;
     stop();
+    super.dispose();
+  }
+  */
+  // Gene - Dec, 8, 2026: dispose owned SentTeamsAlertHistory on controller teardown
+  @override
+  void dispose() {
+    _disposed = true;
+    stop();
+    if (_ownsSentTeamsHistory) {
+      sentTeamsHistory.dispose();
+    }
     super.dispose();
   }
 
@@ -347,6 +383,7 @@ class ClientMonitorController extends ChangeNotifier {
           timestamp: timestamp,
         );
         */
+        /*
         // Gene - Nov, 24, 2026: Pass configured Teams alert description template when building URL Monitor Teams cards.
         final card = buildClientTeamsCard(
           result: result,
@@ -357,6 +394,51 @@ class ClientMonitorController extends ChangeNotifier {
         for (final webhook in activeWebhooks) {
           unawaited(
             teams.send(webhook.url.trim(), card).catchError((Object e) {
+              _log('Teams post failed (${webhook.displayName}): $e');
+            }),
+          );
+        }
+        */
+        // Gene - Dec, 8, 2026: record sent Client URL alert descriptions when Teams delivery succeeds
+        final copyMessage =
+            (!isRecovery && settings.teamsAlertDescription.trim().isNotEmpty)
+                ? formatClientTeamsAlertDescription(
+                    settings.teamsAlertDescription,
+                    result,
+                  )
+                : '';
+        final card = buildClientTeamsCard(
+          result: result,
+          isRecovery: isRecovery,
+          timestamp: timestamp,
+          descriptionTemplate: settings.teamsAlertDescription,
+        );
+        SentTeamsAlert? recordedAlert;
+        for (final webhook in activeWebhooks) {
+          unawaited(
+            teams.send(webhook.url.trim(), card).then((_) {
+              if (_disposed ||
+                  sentTeamsHistory.isDisposed ||
+                  copyMessage.isEmpty) {
+                return;
+              }
+              if (recordedAlert == null) {
+                recordedAlert = SentTeamsAlert(
+                  id: '${timestamp.microsecondsSinceEpoch}_client_${_sentAlertSeq++}',
+                  source: SentTeamsSource.clientUrl,
+                  title: 'Client Down: ${result.subdomain}',
+                  message: copyMessage,
+                  sentAt: timestamp,
+                  targets: [webhook.displayName],
+                );
+                sentTeamsHistory.record(recordedAlert!);
+              } else {
+                sentTeamsHistory.appendTarget(
+                  recordedAlert!.id,
+                  webhook.displayName,
+                );
+              }
+            }).catchError((Object e) {
               _log('Teams post failed (${webhook.displayName}): $e');
             }),
           );
