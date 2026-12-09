@@ -83,12 +83,27 @@ class DesktopNotifier {
       final occPart = g.totalOccurrences > 1 ? '${g.totalOccurrences}x, ' : '';
       return '$prefix$program on ${g.serversLabel} (${occPart}elapse ${g.elapseLabel})$urlSuffix';
     }).join('\n');
+    /*
     return (
       titleFor(event),
       switch (event.kind) {
         AlertKind.unreachable =>
           event.detail.isEmpty ? 'The monitor page is not responding.' : event.detail,
         AlertKind.reachable => '',
+        _ => lines,
+      },
+    );
+    */
+    // Gene - Dec, 9, 2026: include clear fallback and recovery text for unreachable/reachable alerts
+    return (
+      titleFor(event),
+      switch (event.kind) {
+        AlertKind.unreachable => event.detail.isEmpty
+            ? 'The broker monitor URL is not responding.'
+            : event.detail,
+        AlertKind.reachable => event.detail.isEmpty
+            ? 'The broker monitor URL is responding again.'
+            : event.detail,
         _ => lines,
       },
     );

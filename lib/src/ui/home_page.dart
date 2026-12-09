@@ -82,7 +82,12 @@ class _HomePageState extends State<HomePage> {
         final brokerEnabled = c.settings.brokerCheckEnabled;
         final failing = brokerEnabled ? c.failingRows : const <BrokerRow>[];
         final clientFailingCount = c.clientMonitor.downCount;
-        final hasAlert = failing.isNotEmpty || clientFailingCount > 0;
+        // final hasAlert = failing.isNotEmpty || clientFailingCount > 0;
+        // Gene - Dec, 9, 2026: include active broker URL unreachable alerts in top-level alert state
+        final brokerUrlAlert =
+            brokerEnabled && c.isBrokerUrlUnreachableAlertActive;
+        final hasAlert =
+            failing.isNotEmpty || clientFailingCount > 0 || brokerUrlAlert;
         final scheme = Theme.of(context).colorScheme;
         /*
         final p = SkeuoPalette.of(context);
@@ -304,8 +309,13 @@ class _HomePageState extends State<HomePage> {
                   tabs: [
                     Tab(
                       icon: Badge(
-                        isLabelVisible: failing.isNotEmpty,
-                        label: Text('${failing.length}'),
+                        // isLabelVisible: failing.isNotEmpty,
+                        // label: Text('${failing.length}'),
+                        // Gene - Dec, 9, 2026: badge Broker Tables tab during active broker URL unreachable alerts
+                        isLabelVisible: failing.isNotEmpty || brokerUrlAlert,
+                        label: Text(
+                          failing.isNotEmpty ? '${failing.length}' : '!',
+                        ),
                         child: const Icon(Icons.table_chart_outlined),
                       ),
                       text: 'Broker Tables',
@@ -498,9 +508,18 @@ class _HomePageState extends State<HomePage> {
               ),
             ],
             const SizedBox(height: 16),
-            if (failing.isEmpty)
+            // if (failing.isEmpty) _HealthyBrokersBanner() else ...[
+            // Gene - Dec, 9, 2026: show broker URL down banner instead of healthy banner while URL fails
+            if (c.isBrokerUrlDown) ...[
+              _BrokerUrlDownBanner(
+                key: const ValueKey('broker_url_down_banner'),
+                controller: c,
+              ),
+              if (failing.isNotEmpty) const SizedBox(height: 14),
+            ],
+            if (failing.isEmpty && !c.isBrokerUrlDown)
               _HealthyBrokersBanner()
-            else ...[
+            else if (failing.isNotEmpty) ...[
               // Gene - Nov, 19, 2026: Differentiate non-critical same-program warnings from Critical multi-program broker failures in the failing section header.
               Builder(
                 builder: (context) {
@@ -652,6 +671,7 @@ class _EngineStatusBar extends StatelessWidget {
                     ? (hasWarning ? 'WARNING' : 'OPERATIONAL')
                     : (c.lastSuccess == null ? 'WAITING' : 'ALERT');
     */
+    /*
     // Gene - Nov, 12, 2026: Added OFFLINE status awareness and skeuomorphic rack panel styling to _EngineStatusBar.
     final statusLabel = isPaused
         ? 'PAUSED'
@@ -664,6 +684,23 @@ class _EngineStatusBar extends StatelessWidget {
                     : isOk
                         ? (hasWarning ? 'WARNING' : 'OPERATIONAL')
                         : (c.lastSuccess == null ? 'WAITING' : 'ALERT');
+    */
+    // Gene - Dec, 9, 2026: show URL DOWN or UNREACHABLE instead of WAITING when first poll fails
+    final statusLabel = isPaused
+        ? 'PAUSED'
+        : isOffline
+            ? 'NO INTERNET'
+            : isOutsideSchedule
+                ? 'SCHEDULE PAUSED'
+                : c.polling
+                    ? 'POLLING'
+                    : isOk
+                        ? (hasWarning ? 'WARNING' : 'OPERATIONAL')
+                        : c.lastError != null
+                            ? (c.isBrokerUrlUnreachableAlertActive
+                                ? 'URL DOWN'
+                                : 'UNREACHABLE')
+                            : 'WAITING';
 
     /*
     final statusColor = isPaused
@@ -678,6 +715,7 @@ class _EngineStatusBar extends StatelessWidget {
                         ? (hasWarning ? Colors.orange : Colors.green)
                         : scheme.error;
     */
+    /*
     // Gene - Nov, 30, 2026: Map engine status badge colors to battery-health palette (emerald/amber/rose/teal/slate).
     final statusColor = isPaused
         ? NeumorphicPalette.batterySlate
@@ -690,6 +728,23 @@ class _EngineStatusBar extends StatelessWidget {
                     : isOk
                         ? (hasWarning ? np.accentAmber : np.accentEmerald)
                         : np.accentRose;
+    */
+    // Gene - Dec, 9, 2026: color waiting teal, retrying/alerts-off amber, and active URL down rose
+    final statusColor = isPaused
+        ? NeumorphicPalette.batterySlate
+        : isOffline
+            ? np.accentAmber
+            : isOutsideSchedule
+                ? np.accentAmber
+                : c.polling
+                    ? np.accentTeal
+                    : isOk
+                        ? (hasWarning ? np.accentAmber : np.accentEmerald)
+                        : c.isBrokerUrlUnreachableAlertActive
+                            ? np.accentRose
+                            : c.lastError != null
+                                ? np.accentAmber
+                                : np.accentTeal;
 
     final statusIcon = isPaused
         ? Icons.pause_circle_outline
@@ -770,6 +825,17 @@ class _EngineStatusBar extends StatelessWidget {
           ),
           */
           // Gene - Nov, 30, 2026: Replaced duplicate Auto-check toggle (already in top AppBar) with a compact live Poll action button.
+          // Gene - Dec, 9, 2026: add quick on/off toggle for broker URL unreachable alerts
+          const SizedBox(width: 12),
+          SkeuoToggleSwitch(
+            key: const ValueKey('broker_unreachable_alerts_toggle'),
+            label: 'URL Alerts',
+            tooltip: c.settings.unreachableAlerts
+                ? 'Alerting when Broker URL is unreachable or down (after ${c.settings.unreachableAfterFailures} failed poll(s)). Click to turn off.'
+                : 'Broker URL unreachable alerts are turned off. Click to turn on.',
+            value: c.settings.unreachableAlerts,
+            onChanged: (val) => c.setUnreachableAlertsEnabled(val),
+          ),
           const SizedBox(width: 12),
           SkeuoButton(
             compact: true,
@@ -884,6 +950,7 @@ class _DashboardKpiRow extends StatelessWidget {
                 ? np.accentEmerald
                 : (hasCriticalFailing ? np.accentRose : np.accentAmber),
           ),
+          /*
           KpiMetricCard(
             title: 'Broker Alerts',
             value: '$failingCount',
@@ -897,6 +964,36 @@ class _DashboardKpiRow extends StatelessWidget {
             batteryRatio: failingCount == 0
                 ? 1.0
                 : (hasCriticalFailing ? 0.15 : 0.5),
+          ),
+          */
+          // Gene - Dec, 9, 2026: show broker URL down/retrying state in Broker Alerts KPI when no rows are failing
+          KpiMetricCard(
+            title: 'Broker Alerts',
+            value: failingCount > 0
+                ? '$failingCount'
+                : (c.isBrokerUrlUnreachableAlertActive
+                    ? 'DOWN'
+                    : (c.isBrokerUrlDown ? 'ERR' : '0')),
+            icon: Icons.warning_amber_rounded,
+            accentColor: failingCount > 0
+                ? (hasCriticalFailing ? np.accentRose : np.accentAmber)
+                : (c.isBrokerUrlUnreachableAlertActive
+                    ? np.accentRose
+                    : (c.isBrokerUrlDown ? np.accentAmber : np.accentEmerald)),
+            subtitle: failingCount > 0
+                ? (hasCriticalFailing ? 'Restart required' : 'Warning active')
+                : (c.isBrokerUrlUnreachableAlertActive
+                    ? 'Broker URL unreachable'
+                    : (c.isBrokerUrlDown
+                        ? (c.settings.unreachableAlerts
+                            ? 'Retrying (${c.consecutiveFailures}/${c.settings.unreachableAfterFailures})'
+                            : 'URL down (alerts off)')
+                        : 'All healthy')),
+            batteryRatio: failingCount > 0
+                ? (hasCriticalFailing ? 0.15 : 0.5)
+                : (c.isBrokerUrlUnreachableAlertActive
+                    ? 0.15
+                    : (c.isBrokerUrlDown ? 0.5 : 1.0)),
           ),
           KpiMetricCard(
             title: 'Client URLs',
@@ -1058,6 +1155,94 @@ class _HealthyBrokersBanner extends StatelessWidget {
             label: 'HEALTHY',
             color: np.accentEmerald,
             icon: Icons.verified_outlined,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// Gene - Dec, 9, 2026: banner shown when the broker monitor URL is failing or down
+class _BrokerUrlDownBanner extends StatelessWidget {
+  const _BrokerUrlDownBanner({required this.controller, super.key});
+
+  final MonitorController controller;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = controller;
+    final np = NeumorphicPalette.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    final alertActive = c.isBrokerUrlUnreachableAlertActive;
+    final alertsOff = !c.settings.unreachableAlerts;
+
+    final accent = alertActive ? np.accentRose : np.accentAmber;
+    final title = alertActive
+        ? 'Broker URL Unreachable / Down'
+        : alertsOff
+            ? 'Broker URL Unreachable (Alerts Off)'
+            : 'Broker URL Unreachable (${c.consecutiveFailures}/${c.settings.unreachableAfterFailures} before alert)';
+    final badgeLabel = alertActive
+        ? 'URL DOWN'
+        : alertsOff
+            ? 'ALERTS OFF'
+            : 'RETRYING';
+    final badgeIcon = alertActive
+        ? Icons.cloud_off_outlined
+        : alertsOff
+            ? Icons.notifications_off_outlined
+            : Icons.sync_problem_outlined;
+    final targetUrl = c.effectiveMonitorUrl;
+    final detail = alertActive || alertsOff
+        ? 'Failed ${c.consecutiveFailures}x${targetUrl.isEmpty ? '' : ' ($targetUrl)'}: ${c.lastError}'
+        : '${targetUrl.isEmpty ? 'Broker URL' : targetUrl}: ${c.lastError}';
+
+    return SkeuoPanel(
+      showScrews: true,
+      isAlert: alertActive,
+      accentBorderColor: accent.withValues(alpha: 0.6),
+      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+      child: Row(
+        children: [
+          SkeuoLed(color: accent, size: 14),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontWeight: FontWeight.w800,
+                    fontSize: 14,
+                    color: scheme.onSurface,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  detail,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          StatusBadge(
+            label: badgeLabel,
+            color: accent,
+            icon: badgeIcon,
+          ),
+          const SizedBox(width: 10),
+          SkeuoButton(
+            compact: true,
+            onPressed: c.polling ? null : () => c.pollNow(manual: true),
+            icon: const Icon(Icons.refresh, size: 15),
+            label: 'Retry',
           ),
         ],
       ),

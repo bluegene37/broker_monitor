@@ -297,6 +297,31 @@ class MonitorController extends ChangeNotifier {
   final List<String> log = [];
 
   int get consecutiveFailures => _state.consecutiveFetchFailures;
+  // Gene - Dec, 9, 2026: expose broker URL down and unreachable alert state and keep alarm keys synced
+  static const String _unreachableAlarmKey = '__broker_url_unreachable__';
+
+  bool get isBrokerUrlDown =>
+      settings.brokerCheckEnabled && lastError != null && internetConnected;
+
+  bool get isBrokerUrlUnreachableAlertActive =>
+      settings.brokerCheckEnabled &&
+      settings.unreachableAlerts &&
+      _state.unreachableAlertedAt != null;
+
+  Set<String> _currentCriticalAlarmKeys([List<RuleMatch>? sourceMatches]) {
+    final keys = <String>{
+      for (final m in (sourceMatches ?? matches))
+        if (!isIncidentDismissed(m.row) &&
+            m.rule.severity == Severity.critical &&
+            m.rule.sound)
+          AlertEngine.appKeyFor(m.row),
+    };
+    if (isBrokerUrlUnreachableAlertActive) {
+      keys.add(_unreachableAlarmKey);
+    }
+    return keys;
+  }
+
   Map<String, String> get invalidRules => _evaluator.invalid;
 
   Future<void> init() async {
@@ -351,6 +376,12 @@ class MonitorController extends ChangeNotifier {
     await updateSettings(settings.copyWith(brokerCheckEnabled: enabled));
   }
 
+  // Gene - Dec, 9, 2026: toggle broker URL unreachable alerts on or off
+  Future<void> setUnreachableAlertsEnabled(bool enabled) async {
+    if (settings.unreachableAlerts == enabled) return;
+    await updateSettings(settings.copyWith(unreachableAlerts: enabled));
+  }
+
   Future<void> toggleTheme(Brightness currentBrightness) async {
     final isDark = settings.themeMode == 'dark' ||
         (settings.themeMode == 'system' && currentBrightness == Brightness.dark);
@@ -372,6 +403,9 @@ class MonitorController extends ChangeNotifier {
         next.scheduleDays != settings.scheduleDays ||
         next.scheduleStartTime != settings.scheduleStartTime ||
         next.scheduleEndTime != settings.scheduleEndTime;
+    // Gene - Dec, 9, 2026: track unreachableAlerts flag changes
+    final unreachableAlertsChanged =
+        next.unreachableAlerts != settings.unreachableAlerts;
     settings = next;
     _applyAlarmSettings();
     await store.save(next);
@@ -385,6 +419,12 @@ class MonitorController extends ChangeNotifier {
     if (urlChanged) {
       activeMonitorUrl = null;
       lastError = null;
+      // Gene - Dec, 9, 2026: reset fetch failure counters and unreachable alarm when broker URL changes
+      _state = AlertState(
+        active: _state.active,
+        lastAlertedAt: _state.lastAlertedAt,
+      );
+      _alarm.update(_currentCriticalAlarmKeys(), DateTime.now());
       // Gene - Dec, 8, 2026: handle cleared broker URLs in status log
       // _log('Broker URL(s) updated: ${settings.configuredMonitorUrls.join(' | ')}');
       final configured = settings.configuredMonitorUrls;
@@ -436,6 +476,11 @@ class MonitorController extends ChangeNotifier {
         warning = null;
         polling = false;
         _pollInFlight = false;
+        // Gene - Dec, 9, 2026: clear fetch failure counters when broker checking is turned off
+        _state = AlertState(
+          active: _state.active,
+          lastAlertedAt: _state.lastAlertedAt,
+        );
         _alarm.update(const {}, DateTime.now());
       }
     /*
@@ -451,6 +496,20 @@ class MonitorController extends ChangeNotifier {
       _wasOutsideSchedule = false;
       if (settings.brokerCheckEnabled) {
         start();
+      }
+    }
+    // Gene - Dec, 9, 2026: clear active unreachable alert and alarm right away when turned off
+    if (unreachableAlertsChanged) {
+      _log(
+        'Broker URL unreachable alerts turned ${settings.unreachableAlerts ? 'on' : 'off'}',
+      );
+      if (!settings.unreachableAlerts) {
+        _state = AlertState(
+          active: _state.active,
+          lastAlertedAt: _state.lastAlertedAt,
+          consecutiveFetchFailures: _state.consecutiveFetchFailures,
+        );
+        _alarm.update(_currentCriticalAlarmKeys(), DateTime.now());
       }
     }
     onAlert?.call(failingRows, alarmActive);
@@ -690,6 +749,8 @@ class MonitorController extends ChangeNotifier {
     lastAttempt = now;
     notifyListeners();
 
+    // Gene - Dec, 9, 2026: keep ordered URLs visible in catch for single-URL unreachable details
+    var candidates = const <String>[];
     try {
       /*
       final html = await _fetch(Uri.parse(settings.monitorUrl), settings.requestTimeout);
@@ -731,7 +792,8 @@ class MonitorController extends ChangeNotifier {
       );
       */
       // Gene - Nov, 20, 2026: Poll configured broker URLs with sticky-first + staggered hedge failover and track the working URL.
-      final candidates = _orderedMonitorUrls();
+      // final candidates = _orderedMonitorUrls();
+      candidates = _orderedMonitorUrls();
       // Gene - Dec, 8, 2026: skip polling cleanly when no broker monitor URL is configured yet
       if (candidates.isEmpty) {
         activeMonitorUrl = null;
@@ -825,12 +887,41 @@ class MonitorController extends ChangeNotifier {
         }
       }
       internetConnected = true;
+      /*
       final result = _engine.onFetchFailure(_state, now, message);
       _state = result.state;
       await alertStateStore.save(_state);
       lastError = message;
       _log('Fetch failed (${_state.consecutiveFetchFailures}x): $message');
       await _dispatch(result.events, now);
+      */
+      // Gene - Dec, 9, 2026: gate unreachable alert state, alarm, and notifications on unreachableAlerts
+      final unreachableDetail = isAllFailed || candidates.isEmpty
+          ? message
+          : '${candidates.first}: $message';
+      if (settings.unreachableAlerts) {
+        final result = _engine.onFetchFailure(_state, now, unreachableDetail);
+        _state = result.state;
+        await alertStateStore.save(_state);
+        lastError = message;
+        _log('Fetch failed (${_state.consecutiveFetchFailures}x): $message');
+        if (isBrokerUrlUnreachableAlertActive) {
+          if (_alarm.update(_currentCriticalAlarmKeys(), now)) {
+            await _playAlarm();
+          }
+        }
+        await _dispatch(result.events, now);
+      } else {
+        _state = AlertState(
+          active: _state.active,
+          lastAlertedAt: _state.lastAlertedAt,
+          consecutiveFetchFailures: _state.consecutiveFetchFailures + 1,
+        );
+        lastError = message;
+        _log(
+          'Fetch failed (${_state.consecutiveFetchFailures}x, unreachable alerts off): $message',
+        );
+      }
     } finally {
       polling = false;
       _pollInFlight = false;
@@ -1448,11 +1539,15 @@ class MonitorController extends ChangeNotifier {
     await alertStateStore.save(_state);
     if (_disposed) return;
 
+    /*
     final criticalKeys = {
       for (final m in activeMatches)
         if (m.rule.severity == Severity.critical && m.rule.sound)
           AlertEngine.appKeyFor(m.row),
     };
+    */
+    // Gene - Dec, 9, 2026: preserve unreachable alarm key alongside active rule alarm keys
+    final criticalKeys = _currentCriticalAlarmKeys(activeMatches);
     if (_alarm.update(criticalKeys, now)) await _playAlarm();
 
     final displayApp = watch.appName.isEmpty ? watch.appKey : watch.appName;
@@ -1700,12 +1795,16 @@ class MonitorController extends ChangeNotifier {
     _state = result.state;
     await alertStateStore.save(_state);
 
+    /*
     // Gene - Nov, 24, 2026: Track critical alarm keys per App across polls.
     final criticalKeys = {
       for (final m in activeMatches)
         if (m.rule.severity == Severity.critical && m.rule.sound)
           AlertEngine.appKeyFor(m.row),
     };
+    */
+    // Gene - Dec, 9, 2026: include or clear unreachable alarm key across polls
+    final criticalKeys = _currentCriticalAlarmKeys(activeMatches);
     if (_alarm.update(criticalKeys, now)) await _playAlarm();
     final suppressedNote = suppressedCount > 0
         ? ' ($suppressedCount suppressed by base URL check)'
@@ -1715,11 +1814,32 @@ class MonitorController extends ChangeNotifier {
     for (final e in _evaluator.invalid.entries) {
       _log('Rule skipped (${e.key}): ${e.value}');
     }
+    /*
     final enrichedEvents = _attachClientUrlStatus(
       result.events,
       verificationsByWatchKey,
       byAppFallback: check1Verifications,
     );
+    */
+    // Gene - Dec, 9, 2026: attach active broker URL detail to reachable recovery events
+    final enrichedEvents = [
+      for (final event in _attachClientUrlStatus(
+        result.events,
+        verificationsByWatchKey,
+        byAppFallback: check1Verifications,
+      ))
+        if (event.kind == AlertKind.reachable &&
+            event.detail.isEmpty &&
+            activeMonitorUrl != null &&
+            activeMonitorUrl!.isNotEmpty)
+          AlertEvent(
+            AlertKind.reachable,
+            const [],
+            detail: '${activeMonitorUrl!} is responding again.',
+          )
+        else
+          event,
+    ];
     await _dispatch(enrichedEvents, now);
   }
 
@@ -1998,6 +2118,7 @@ class MonitorController extends ChangeNotifier {
           m.key,
     };
     */
+    /*
     // Gene - Nov, 24, 2026: Track critical alarm keys per App when dismissing an incident.
     final criticalKeys = {
       for (final m in matches)
@@ -2006,6 +2127,9 @@ class MonitorController extends ChangeNotifier {
             m.rule.sound)
           AlertEngine.appKeyFor(m.row),
     };
+    */
+    // Gene - Dec, 9, 2026: preserve unreachable alarm key when dismissing a broker row
+    final criticalKeys = _currentCriticalAlarmKeys();
     _alarm.update(criticalKeys, DateTime.now());
     _log('Alert disabled for ${row.app} (${row.program} on ${row.server})');
     onAlert?.call(failingRows, alarmActive);
@@ -2083,6 +2207,7 @@ class MonitorController extends ChangeNotifier {
           m.key,
     };
     */
+    /*
     // Gene - Nov, 24, 2026: Track critical alarm keys per App when marking an incident recovered.
     final criticalKeys = {
       for (final m in matches)
@@ -2091,6 +2216,9 @@ class MonitorController extends ChangeNotifier {
             m.rule.sound)
           AlertEngine.appKeyFor(m.row),
     };
+    */
+    // Gene - Dec, 9, 2026: preserve unreachable alarm key when marking a broker row recovered
+    final criticalKeys = _currentCriticalAlarmKeys();
     _alarm.update(criticalKeys, DateTime.now());
     _log('Broker marked as recovered: ${row.app} (${row.program} on ${row.server})');
 

@@ -57,12 +57,23 @@ Future<void> main() async {
     desktop: desktop,
     teams: TeamsNotifier(),
     alarm: AlarmService(),
+    /*
     onAlert: (failing, alarmActive) => tray.update(
       controller.settings.brokerCheckEnabled ? failing : const [],
       alarmActive: alarmActive,
       failingClients: controller.clientMonitor.failingResults
           .map((r) => r.subdomain)
           .toList(),
+    ),
+    */
+    // Gene - Dec, 9, 2026: pass broker URL unreachable state into tray updates
+    onAlert: (failing, alarmActive) => tray.update(
+      controller.settings.brokerCheckEnabled ? failing : const [],
+      alarmActive: alarmActive,
+      failingClients: controller.clientMonitor.failingResults
+          .map((r) => r.subdomain)
+          .toList(),
+      brokerUnreachable: controller.isBrokerUrlUnreachableAlertActive,
     ),
   );
   tray = TrayService(

@@ -51,6 +51,7 @@ class TrayService with TrayListener, WindowListener {
   }
   */
   // Gene - Nov, 12, 2026: Updated TrayService.update to reflect both Broker Table failures and Client URL outages in the tray icon and tooltip.
+  /*
   static String formatTooltip(
     List<BrokerRow> failing, {
     required bool alarmActive,
@@ -88,6 +89,55 @@ class TrayService with TrayListener, WindowListener {
         failing,
         alarmActive: alarmActive,
         failingClients: failingClients,
+      ),
+    );
+  }
+  */
+  // Gene - Dec, 9, 2026: reflect unreachable broker URL alerts in tray icon and tooltip
+  static String formatTooltip(
+    List<BrokerRow> failing, {
+    required bool alarmActive,
+    List<String> failingClients = const [],
+    bool brokerUnreachable = false,
+  }) {
+    if (failing.isEmpty && failingClients.isEmpty && !brokerUnreachable) {
+      return 'Broker Monitor: no failures';
+    }
+    final parts = <String>[];
+    if (brokerUnreachable) {
+      parts.add('Broker URL unreachable');
+    }
+    if (failing.isNotEmpty) {
+      parts.add(
+        '${failing.length} broker(s) (${failing.take(4).map((r) => '${r.program}@${r.server}').join(', ')})',
+      );
+    }
+    if (failingClients.isNotEmpty) {
+      parts.add(
+        '${failingClients.length} client URL(s) (${failingClients.take(4).join(', ')})',
+      );
+    }
+    return 'Broker Monitor${alarmActive ? ' [ALARM]' : ''}: ${parts.join(' • ')}';
+  }
+
+  Future<void> update(
+    List<BrokerRow> failing, {
+    required bool alarmActive,
+    List<String> failingClients = const [],
+    bool brokerUnreachable = false,
+  }) async {
+    final alerting =
+        failing.isNotEmpty || failingClients.isNotEmpty || brokerUnreachable;
+    if (alerting != _alerting) {
+      _alerting = alerting;
+      await trayManager.setIcon(_icon(alerting));
+    }
+    await trayManager.setToolTip(
+      formatTooltip(
+        failing,
+        alarmActive: alarmActive,
+        failingClients: failingClients,
+        brokerUnreachable: brokerUnreachable,
       ),
     );
   }

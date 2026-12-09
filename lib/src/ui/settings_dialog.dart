@@ -45,6 +45,9 @@ class _SettingsDialogState extends State<SettingsDialog> {
   late bool _sound = _initial.soundAlarm;
   late bool _alarmRepeat = _initial.alarmRepeat;
   late bool _unreachable = _initial.unreachableAlerts;
+  // Gene - Dec, 9, 2026: controller for consecutive failures threshold before unreachable alert fires
+  late final _unreachableAfter =
+      TextEditingController(text: '${_initial.unreachableAfterFailures}');
   late String _theme = _initial.themeMode;
   late bool _repeatOngoing = _initial.repeatOngoingAlerts;
   late bool _brokerCheck = _initial.brokerCheckEnabled;
@@ -76,10 +79,20 @@ class _SettingsDialogState extends State<SettingsDialog> {
       c.dispose();
     }
     */
+    /*
     // Gene - Nov, 20, 2026: Dispose _secondaryUrl controller alongside existing controllers.
     for (final c in [
       _url, _secondaryUrl, _interval, _timeout, _titleFilter, _indexes,
       _cooldown, _alarmEvery, _startTime, _endTime, _teamsAlertDescription,
+    ]) {
+      c.dispose();
+    }
+    */
+    // Gene - Dec, 9, 2026: dispose _unreachableAfter controller
+    for (final c in [
+      _url, _secondaryUrl, _interval, _timeout, _titleFilter, _indexes,
+      _cooldown, _alarmEvery, _unreachableAfter, _startTime, _endTime,
+      _teamsAlertDescription,
     ]) {
       c.dispose();
     }
@@ -106,6 +119,9 @@ class _SettingsDialogState extends State<SettingsDialog> {
         alarmRepeat: _alarmRepeat,
         alarmRepeatSeconds:
             _int(_alarmEvery, _initial.alarmRepeatSeconds, min: 10),
+        // Gene - Dec, 9, 2026: save consecutive failed poll threshold with minimum of 1
+        unreachableAfterFailures:
+            _int(_unreachableAfter, _initial.unreachableAfterFailures, min: 1),
         unreachableAlerts: _unreachable,
         themeMode: _theme,
         repeatOngoingAlerts: _repeatOngoing,
@@ -471,6 +487,36 @@ class _SettingsDialogState extends State<SettingsDialog> {
                         _cooldown,
                         'Repeat after (minutes, unless a rule overrides)',
                       ),
+                    // Gene - Dec, 9, 2026: place broker URL unreachable alert flag and threshold in Broker card
+                    SwitchListTile(
+                      key: const ValueKey('broker_unreachable_alerts_switch'),
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      title: const Text(
+                        'Alert when Broker URL is unreachable or down',
+                      ),
+                      subtitle: const Text(
+                        'Notify via Desktop, Teams, alarm sound, and tray when all configured Broker URLs fail to respond.',
+                      ),
+                      value: _unreachable,
+                      onChanged: (v) => setState(() => _unreachable = v),
+                    ),
+                    if (_unreachable)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 12),
+                        child: TextField(
+                          key: const ValueKey('broker_unreachable_after_field'),
+                          controller: _unreachableAfter,
+                          keyboardType: TextInputType.number,
+                          decoration: const InputDecoration(
+                            labelText: 'Alert after (consecutive failed polls)',
+                            helperText:
+                                'Minimum 1. Triggers after this many failed polls in a row.',
+                            isDense: true,
+                          ),
+                          onChanged: (_) => setState(() {}),
+                        ),
+                      ),
                   ],
                 ),
               ),
@@ -684,6 +730,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                       value: _teams,
                       onChanged: (v) => setState(() => _teams = v),
                     ),
+                    /*
                     SwitchListTile(
                       contentPadding: EdgeInsets.zero,
                       dense: true,
@@ -691,6 +738,8 @@ class _SettingsDialogState extends State<SettingsDialog> {
                       value: _unreachable,
                       onChanged: (v) => setState(() => _unreachable = v),
                     ),
+                    */
+                    // Gene - Dec, 9, 2026: moved unreachable alert toggle into the Broker Monitoring & URLs panel
                     const SizedBox(height: 8),
                     _buildTeamsAlertDescriptionField(context),
                     const SizedBox(height: 12),

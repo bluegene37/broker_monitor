@@ -155,7 +155,8 @@ it back on.
 | Repeat until acknowledged | on, every 60 s | Critical rules only |
 | Desktop notifications | on | OS-native alerts |
 | Post to Teams | off | Requires at least one enabled webhook |
-| Alert when the page is unreachable | on | Triggers after 3 consecutive fetch failures |
+| Alert when Broker URL is unreachable or down | on | Triggers Desktop, Teams, alarm sound, and tray after consecutive failed polls (also toggleable on dashboard via **URL Alerts**) |
+| Alert after (consecutive failed polls) | 3 | Minimum 1; configured under Settings > Broker Monitoring & URLs |
 
 ## Troubleshooting
 

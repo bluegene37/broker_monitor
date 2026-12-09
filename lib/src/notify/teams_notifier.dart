@@ -123,6 +123,7 @@ Map<String, Object?> buildTeamsCard(
   String descriptionTemplate = Settings.defaultTeamsAlertDescription,
 }) {
   final title = DesktopNotifier.titleFor(event);
+  /*
   final colour = switch (event.kind) {
     AlertKind.newFailure || AlertKind.stillFailing =>
       switch (event.rule?.severity ?? Severity.critical) {
@@ -132,6 +133,18 @@ Map<String, Object?> buildTeamsCard(
       },
     AlertKind.recovered || AlertKind.reachable => 'Good',
     AlertKind.unreachable => 'Warning',
+  };
+  */
+  // Gene - Dec, 9, 2026: treat unreachable broker URL cards as Attention so outages match down alerts
+  final colour = switch (event.kind) {
+    AlertKind.newFailure || AlertKind.stillFailing =>
+      switch (event.rule?.severity ?? Severity.critical) {
+        Severity.critical => 'Attention',
+        Severity.warning => 'Warning',
+        Severity.info => 'Accent',
+      },
+    AlertKind.recovered || AlertKind.reachable => 'Good',
+    AlertKind.unreachable => 'Attention',
   };
 
   final body = <Map<String, Object?>>[
@@ -223,6 +236,23 @@ Map<String, Object?> buildTeamsCard(
           {'title': 'Occurrences', 'value': '${group.totalOccurrences}'},
         if (clientUrlStatus != null && clientUrlStatus.isNotEmpty)
           {'title': 'Client URL', 'value': clientUrlStatus},
+      ],
+    });
+  }
+  // Gene - Dec, 9, 2026: include broker URL and status facts on unreachable/reachable Teams cards
+  if (event.kind == AlertKind.unreachable || event.kind == AlertKind.reachable) {
+    body.add({
+      'type': 'FactSet',
+      'separator': true,
+      'facts': [
+        if (monitorUrl.trim().isNotEmpty)
+          {'title': 'Broker URL', 'value': monitorUrl.trim()},
+        {
+          'title': 'Status',
+          'value': event.kind == AlertKind.unreachable
+              ? 'Unreachable / Down'
+              : 'Reachable',
+        },
       ],
     });
   }
