@@ -158,6 +158,11 @@ it back on.
 | Alert when Broker URL is unreachable or down | on | Triggers Desktop, Teams, alarm sound, and tray after consecutive failed polls (also toggleable on dashboard via **URL Alerts**) |
 | Alert after (consecutive failed polls) | 3 | Minimum 1; configured under Settings > Broker Monitoring & URLs |
 
+**Backup & Restore.** Open **Settings > Backup & Restore** to export or
+import all Settings, Rules, and Client URLs in a single
+`broker-monitor-config.json` file. Secret Teams webhook URLs are omitted from
+exports and preserved locally when matching chats exist on import.
+
 ## Troubleshooting
 
 - **Status says "No broker monitor URL configured".** Open **Settings** and

@@ -16,6 +16,8 @@ import 'models/broker_row.dart';
 // Gene - Nov, 24, 2026: Imported ClientEndpoint for per-rule base URL verification against configured Client URLs.
 import 'models/client_endpoint.dart';
 import 'models/settings.dart';
+// Gene - Dec, 9, 2026: import TeamsWebhook and AppConfigBackup for all-in-one config export/import
+import 'models/teams_webhook.dart';
 import 'notify/desktop_notifier.dart';
 // Gene - Dec, 8, 2026: import SentTeamsAlertHistory for shared sent Teams description log
 import 'notify/sent_teams_alert.dart';
@@ -24,6 +26,7 @@ import 'parser/broker_page_parser.dart';
 import 'rules/rule.dart';
 import 'rules/rule_evaluator.dart';
 import 'rules/rules_store.dart';
+import 'settings/app_config_backup.dart';
 import 'settings/settings_store.dart';
 
 typedef PageFetcher = Future<String> Function(Uri url, Duration timeout);
@@ -514,6 +517,49 @@ class MonitorController extends ChangeNotifier {
     }
     onAlert?.call(failingRows, alarmActive);
     notifyListeners();
+  }
+
+  // Gene - Dec, 9, 2026: export and import full app config across settings, rules, and client URLs
+  String exportAllConfigJson({Settings? settingsOverride, DateTime? now}) =>
+      encodeAppConfigBackup(
+        settings: settingsOverride ?? settings,
+        rules: rules,
+        clientUrls: clientMonitor.endpoints,
+        exportedAt: now,
+      );
+
+  Future<
+      ({
+        int rulesCount,
+        int clientUrlsCount,
+        List<TeamsWebhook> missingUrlWebhooks,
+      })> importAllConfig(AppConfigBackup backup) async {
+    final merged = mergeImportedSettingsWithLocalWebhooks(
+      imported: backup.settings,
+      current: settings,
+    );
+
+    rules = List.unmodifiable(backup.rules);
+    _evaluator = RuleEvaluator(rules);
+    _cancelAllUrlWatches(clearSignatures: true);
+    await rulesStore.save(rules);
+
+    await updateSettings(merged.settings);
+    await clientMonitor.updateEndpoints(backup.clientUrls);
+
+    _log(
+      'Imported full config: ${backup.rules.length} rule(s), '
+      '${backup.clientUrls.length} client URL(s)',
+    );
+    if (!_disposed) {
+      onAlert?.call(failingRows, alarmActive);
+      notifyListeners();
+    }
+    return (
+      rulesCount: backup.rules.length,
+      clientUrlsCount: backup.clientUrls.length,
+      missingUrlWebhooks: merged.missingUrlWebhooks,
+    );
   }
 
   // Gene - Nov, 12, 2026: Added unified refreshAll() so the top console Refresh action updates both active Broker Tables and Client URLs.

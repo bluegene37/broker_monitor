@@ -1,3 +1,8 @@
+// Gene - Dec, 9, 2026: import dart:convert, dart:io, file_picker, and app_config_backup for all-in-one config backup/restore
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 // Gene - Nov, 19, 2026: Imported BrokerRow and teams_notifier for live preview of the Teams alert description template.
@@ -6,21 +11,40 @@ import '../models/settings.dart';
 import '../models/teams_webhook.dart';
 import '../monitor_controller.dart';
 import '../notify/teams_notifier.dart';
+import '../settings/app_config_backup.dart';
 // Gene - Nov, 12, 2026: Imported skeuomorphic hardware panel widgets for SettingsDialog.
 import 'skeuomorphic_widgets.dart';
 import 'ui_components.dart';
 
 class SettingsDialog extends StatefulWidget {
+  /*
   const SettingsDialog({required this.controller, super.key});
 
   final MonitorController controller;
+  */
+  // Gene - Dec, 9, 2026: allow optional export/import file callbacks for widget tests
+  const SettingsDialog({
+    required this.controller,
+    this.onExportConfigFile,
+    this.onImportConfigFile,
+    super.key,
+  });
+
+  final MonitorController controller;
+  final Future<String?> Function(String jsonContent, String suggestedFileName)?
+      onExportConfigFile;
+  final Future<String?> Function()? onImportConfigFile;
 
   @override
   State<SettingsDialog> createState() => _SettingsDialogState();
 }
 
 class _SettingsDialogState extends State<SettingsDialog> {
-  late final Settings _initial = widget.controller.settings;
+  // late final Settings _initial = widget.controller.settings;
+  // Gene - Dec, 9, 2026: allow _initial to sync when importing a full config backup
+  late Settings _initial = widget.controller.settings;
+  String? _backupStatusMessage;
+  bool _backupStatusIsWarning = false;
   late final _url = TextEditingController(text: _initial.monitorUrl);
   // Gene - Nov, 20, 2026: Controller for the secondary (VPN off) Broker URL.
   late final _secondaryUrl =
@@ -169,6 +193,153 @@ class _SettingsDialogState extends State<SettingsDialog> {
         _testResults[id] = result;
       });
     }
+  }
+
+  // Gene - Dec, 9, 2026: refresh form controls after importing a full config backup
+  void _syncFromSettings(Settings s) {
+    _initial = s;
+    _url.text = s.monitorUrl;
+    _secondaryUrl.text = s.secondaryMonitorUrl;
+    _interval.text = '${s.pollIntervalSeconds}';
+    _timeout.text = '${s.requestTimeoutSeconds}';
+    _titleFilter.text = s.tableTitleFilter;
+    _indexes.text = s.tableIndexes.join(',');
+    _cooldown.text = '${s.cooldownMinutes}';
+    _alarmEvery.text = '${s.alarmRepeatSeconds}';
+    _unreachableAfter.text = '${s.unreachableAfterFailures}';
+    _startTime.text = s.scheduleStartTime;
+    _endTime.text = s.scheduleEndTime;
+    _teamsAlertDescription.text = s.teamsAlertDescription;
+    _desktop = s.desktopNotifications;
+    _teams = s.teamsEnabled;
+    _sound = s.soundAlarm;
+    _alarmRepeat = s.alarmRepeat;
+    _unreachable = s.unreachableAlerts;
+    _theme = s.themeMode;
+    _repeatOngoing = s.repeatOngoingAlerts;
+    _brokerCheck = s.brokerCheckEnabled;
+    _scheduleEnabled = s.scheduleEnabled;
+    _scheduleDays = Set<int>.from(s.scheduleDays);
+    _webhooks
+      ..clear()
+      ..addAll(s.effectiveWebhooks);
+    _testResults.clear();
+    _testingIds.clear();
+  }
+
+  Future<void> _exportAllConfig() async {
+    final json = widget.controller.exportAllConfigJson(
+      settingsOverride: _build(),
+    );
+    String? savedPath;
+    if (widget.onExportConfigFile != null) {
+      savedPath = await widget.onExportConfigFile!(
+        json,
+        'broker-monitor-config.json',
+      );
+    } else {
+      final saved = await FilePicker.saveFile(
+        dialogTitle: 'Export all settings',
+        fileName: 'broker-monitor-config.json',
+        mimeType: 'application/json',
+        type: FileType.custom,
+        allowedExtensions: const ['json'],
+        bytes: utf8.encode(json),
+      );
+      savedPath = saved?.toFilePath();
+    }
+    if (savedPath == null || !mounted) return;
+    final rulesCount = widget.controller.rules.length;
+    final urlsCount = widget.controller.clientMonitor.endpoints.length;
+    setState(() {
+      _backupStatusIsWarning = false;
+      _backupStatusMessage =
+          'Exported all settings, $rulesCount rule(s), and $urlsCount client URL(s) '
+          'to $savedPath (Teams webhook URLs omitted).';
+    });
+    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+      SnackBar(content: Text('Exported full config to $savedPath')),
+    );
+  }
+
+  Future<void> _importAllConfig() async {
+    String? raw;
+    if (widget.onImportConfigFile != null) {
+      raw = await widget.onImportConfigFile!();
+    } else {
+      final picked = await FilePicker.pickFiles(
+        dialogTitle: 'Import all settings',
+        type: FileType.custom,
+        allowedExtensions: const ['json'],
+      );
+      if (picked.isEmpty || picked.first.path == null) return;
+      raw = await File(picked.first.path!).readAsString();
+    }
+    if (raw == null || raw.trim().isEmpty || !mounted) return;
+
+    final AppConfigBackup backup;
+    try {
+      backup = decodeAppConfigBackup(raw);
+    } catch (e) {
+      final detail = e is FormatException ? e.message : e.toString();
+      if (!mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Import failed'),
+          content: Text('That file is not a valid config backup: $detail'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('OK'),
+            ),
+          ],
+        ),
+      );
+      return;
+    }
+    if (!mounted) return;
+
+    final currentRules = widget.controller.rules.length;
+    final currentUrls = widget.controller.clientMonitor.endpoints.length;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Import all settings?'),
+        content: Text(
+          'Replace your current Settings, $currentRules rule(s), and '
+          '$currentUrls client URL(s) with the backup (${backup.rules.length} '
+          'rule(s), ${backup.clientUrls.length} client URL(s))?\n\n'
+          'Matching local Teams webhook URLs are preserved automatically.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Import'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final result = await widget.controller.importAllConfig(backup);
+    if (!mounted) return;
+    final missingNames = [
+      for (final w in result.missingUrlWebhooks)
+        w.name.trim().isNotEmpty ? w.name.trim() : w.id,
+    ];
+    setState(() {
+      _syncFromSettings(widget.controller.settings);
+      _backupStatusIsWarning = missingNames.isNotEmpty;
+      _backupStatusMessage = missingNames.isEmpty
+          ? 'Imported Settings, ${result.rulesCount} rule(s), and ${result.clientUrlsCount} client URL(s).'
+          : 'Imported Settings, ${result.rulesCount} rule(s), and ${result.clientUrlsCount} client URL(s). '
+              'Re-enter Teams webhook URL(s) for ${missingNames.join(', ')} in Teams Webhooks & Chats.';
+    });
   }
 
   Future<void> _openWebhookDialog({TeamsWebhook? existing, int? index}) async {
@@ -744,6 +915,82 @@ class _SettingsDialogState extends State<SettingsDialog> {
                     _buildTeamsAlertDescriptionField(context),
                     const SizedBox(height: 12),
                     _buildTeamsWebhooksSection(context),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              // Gene - Dec, 9, 2026: all-in-one backup and restore card for settings, rules, and client URLs
+              NeumorphicPanel(
+                depth: 3.0,
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    _sectionHeading(
+                      context,
+                      np,
+                      Icons.import_export_outlined,
+                      'Backup & Restore',
+                      np.accentTeal,
+                    ),
+                    Text(
+                      'Export or import Settings, ${widget.controller.rules.length} rule(s), '
+                      'and ${widget.controller.clientMonitor.endpoints.length} client URL(s) '
+                      'in one JSON file. Teams webhook URLs are omitted for security.',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color:
+                                Theme.of(context).colorScheme.onSurfaceVariant,
+                          ),
+                    ),
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 10,
+                      runSpacing: 8,
+                      children: [
+                        NeumorphicButton(
+                          key: const ValueKey('export_all_config_button'),
+                          compact: true,
+                          onPressed: _exportAllConfig,
+                          icon: const Icon(
+                            Icons.file_download_outlined,
+                            size: 16,
+                          ),
+                          label: 'Export All',
+                        ),
+                        NeumorphicButton(
+                          key: const ValueKey('import_all_config_button'),
+                          compact: true,
+                          onPressed: _importAllConfig,
+                          icon: const Icon(
+                            Icons.file_upload_outlined,
+                            size: 16,
+                          ),
+                          label: 'Import All',
+                        ),
+                      ],
+                    ),
+                    if (_backupStatusMessage != null) ...[
+                      const SizedBox(height: 10),
+                      NeumorphicInsetWell(
+                        padding: const EdgeInsets.all(10),
+                        borderRadius: 10,
+                        child: Text(
+                          _backupStatusMessage!,
+                          key: const ValueKey('backup_status_message'),
+                          style:
+                              Theme.of(context).textTheme.bodySmall?.copyWith(
+                                    color: _backupStatusIsWarning
+                                        ? np.accentAmber
+                                        : Theme.of(context)
+                                            .colorScheme
+                                            .onSurfaceVariant,
+                                    fontWeight: _backupStatusIsWarning
+                                        ? FontWeight.w600
+                                        : FontWeight.normal,
+                                  ),
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -1359,6 +1606,7 @@ class _SettingsDialogState extends State<SettingsDialog> {
                         ),
                       ),
                       const SizedBox(width: 6),
+                      /*
                       StatusBadge(
                         label: isEnabled ? 'ACTIVE' : 'PAUSED',
                         color: isEnabled
@@ -1366,9 +1614,26 @@ class _SettingsDialogState extends State<SettingsDialog> {
                             : NeumorphicPalette.batterySlate,
                         isPill: false,
                       ),
+                      */
+                      // Gene - Dec, 9, 2026: highlight imported webhooks whose secret URL needs re-entry
+                      if (webhook.url.trim().isEmpty)
+                        StatusBadge(
+                          label: 'NEEDS URL',
+                          color: np.accentAmber,
+                          isPill: false,
+                        )
+                      else
+                        StatusBadge(
+                          label: isEnabled ? 'ACTIVE' : 'PAUSED',
+                          color: isEnabled
+                              ? np.accentEmerald
+                              : NeumorphicPalette.batterySlate,
+                          isPill: false,
+                        ),
                     ],
                   ),
                   const SizedBox(height: 2),
+                  /*
                   Text(
                     webhook.url,
                     maxLines: 1,
@@ -1390,6 +1655,28 @@ class _SettingsDialogState extends State<SettingsDialog> {
                       color: isEnabled
                           ? scheme.outline
                           : scheme.outline.withValues(alpha: 0.5),
+                    ),
+                  ),
+                  */
+                  // Gene - Dec, 9, 2026: show clear prompt when webhook URL is empty after import
+                  Text(
+                    webhook.url.trim().isEmpty
+                        ? 'Webhook URL not set - click edit to add'
+                        : webhook.url,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontFamily:
+                          webhook.url.trim().isEmpty ? null : kMonoFontFamily,
+                      fontFamilyFallback: webhook.url.trim().isEmpty
+                          ? null
+                          : kMonoFontFallback,
+                      fontSize: 11,
+                      color: webhook.url.trim().isEmpty
+                          ? np.accentAmber
+                          : (isEnabled
+                              ? scheme.outline
+                              : scheme.outline.withValues(alpha: 0.5)),
                     ),
                   ),
                 ],
